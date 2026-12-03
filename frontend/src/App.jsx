@@ -18,6 +18,8 @@ import { AUTH_EXPIRED_EVENT } from './services/api';
 import useSession from './utils/useSession';
 import { getDashboardPath } from './utils/routes';
 
+const BlogIndexPage = lazy(() => import('./pages/BlogIndexPage'));
+const BlogPostPage = lazy(() => import('./pages/BlogPostPage'));
 const StaffDashboard = lazy(() => import('./pages/StaffDashboard'));
 const QueueDashboard = lazy(() => import('./pages/QueueDashboard'));
 const PatientsPage = lazy(() => import('./pages/PatientsPage'));
@@ -80,6 +82,8 @@ function App() {
                     <Route path="/about" element={<AboutPage />} />
                     <Route path="/services" element={<ServicesPage />} />
                     <Route path="/contact" element={<ContactPage />} />
+                    <Route path="/blog" element={<BlogIndexPage />} />
+                    <Route path="/blog/:slug" element={<BlogPostPage />} />
                     <Route path="/booking" element={<BookingPage />} />
                     <Route path="/booking/success" element={<BookingSuccessPage />} />
                     <Route path="/privacy" element={<PrivacyPolicyPage />} />

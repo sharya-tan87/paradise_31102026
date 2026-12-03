@@ -109,6 +109,9 @@ const Header = () => {
                             <NavLink to="/services" className={navLinkClass}>
                                 {t('header.services')}
                             </NavLink>
+                            <NavLink to="/blog" className={navLinkClass}>
+                                {t('header.blog')}
+                            </NavLink>
                             <NavLink to="/contact" className={navLinkClass}>
                                 {t('header.contact')}
                             </NavLink>
@@ -240,7 +243,7 @@ const Header = () => {
             {/* Mobile Navigation Menu */}
             <div
                 id="mobile-navigation"
-                className={`lg:hidden bg-white border-t border-brand-light overflow-hidden transition-all duration-300 ease-in-out motion-reduce:transition-none ${isMobileMenuOpen ? 'max-h-[500px] opacity-100' : 'max-h-0 opacity-0 invisible'
+                className={`lg:hidden bg-white border-t border-brand-light overflow-hidden transition-all duration-300 ease-in-out motion-reduce:transition-none ${isMobileMenuOpen ? 'max-h-[600px] opacity-100' : 'max-h-0 opacity-0 invisible'
                     }`}
             >
                 <div className="px-4 pt-4 pb-6 space-y-2 shadow-inner">
@@ -254,6 +257,9 @@ const Header = () => {
                             </NavLink>
                             <NavLink to="/services" onClick={() => setMobileMenuOpen(false)} className={mobileNavLinkClass}>
                                 {t('header.services')}
+                            </NavLink>
+                            <NavLink to="/blog" onClick={() => setMobileMenuOpen(false)} className={mobileNavLinkClass}>
+                                {t('header.blog')}
                             </NavLink>
                             <NavLink to="/contact" onClick={() => setMobileMenuOpen(false)} className={mobileNavLinkClass}>
                                 {t('header.contact')}

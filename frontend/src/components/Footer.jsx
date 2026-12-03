@@ -83,6 +83,12 @@ const Footer = () => {
                                     {t('footer.links.about')}
                                 </Link>
                                 <Link
+                                    to="/blog"
+                                    className="text-text-secondary hover:text-brand transition-colors text-sm"
+                                >
+                                    {t('footer.links.blog')}
+                                </Link>
+                                <Link
                                     to="/contact"
                                     className="text-text-secondary hover:text-brand transition-colors text-sm"
                                 >

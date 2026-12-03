@@ -1,0 +1,51 @@
+import imageSizes from '../../content/blog/imageSizes.json';
+
+const INTERNAL_HREF = /^\/(blog\/[a-z0-9]+(-[a-z0-9]+)*|booking|services|contact)$/;
+
+// Thai is written without spaces, so reading time is estimated from characters.
+const READING_CHARS_PER_MINUTE = 900;
+
+/** True only for the internal paths articles may link to. */
+export const isAllowedHref = (href) => typeof href === 'string' && INTERNAL_HREF.test(href);
+
+/** Public URL of a content image (`src` is relative, e.g. img/blog/scaling/image1.jpg). */
+export const blogImageUrl = (src) => `${import.meta.env.BASE_URL}${src}`;
+
+/** Natural size of a content image as [width, height], or null when it is not in the manifest. */
+export const getImageSize = (src) => imageSizes[src] ?? null;
+
+export const getInlineText = (content) => {
+    if (typeof content === 'string') return content;
+    if (!Array.isArray(content)) return '';
+    return content.map((part) => (typeof part === 'string' ? part : part?.text ?? '')).join('');
+};
+
+const getBlockText = (block) => {
+    switch (block?.type) {
+        case 'heading':
+            return block.text ?? '';
+        case 'paragraph':
+            return getInlineText(block.content);
+        case 'list':
+            return (block.items ?? []).map(getInlineText).join(' ');
+        case 'priceList':
+            return (block.items ?? []).map((item) => `${item.label} ${item.price}`).join(' ');
+        case 'table':
+            return [...(block.headers ?? []), ...(block.rows ?? []).flat()].map(getInlineText).join(' ');
+        default:
+            return '';
+    }
+};
+
+export const getReadingMinutes = (blocks) => {
+    const characters = (blocks ?? []).reduce((total, block) => total + getBlockText(block).replace(/\s/g, '').length, 0);
+    return Math.max(1, Math.ceil(characters / READING_CHARS_PER_MINUTE));
+};
+
+/** Index-based anchor id: safe for any script, stable for a given article. */
+export const headingId = (blockIndex) => `section-${blockIndex}`;
+
+export const getTocItems = (blocks) =>
+    (blocks ?? []).flatMap((block, index) =>
+        block?.type === 'heading' && block.level === 2 ? [{ id: headingId(index), text: block.text }] : []
+    );
