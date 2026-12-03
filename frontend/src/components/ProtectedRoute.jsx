@@ -1,57 +1,20 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import useSession from '../utils/useSession';
 
-// Role hierarchy levels (must match backend)
-const ROLE_HIERARCHY = {
-    admin: 5,
-    manager: 4,
-    dentist: 3,
-    staff: 2,
-    patient: 1
-};
-
+/**
+ * Admits only a signed-in user whose role is listed in `allowedRoles` (exact match,
+ * mirroring the backend's authorizeRole). An empty list admits any signed-in user.
+ */
 const ProtectedRoute = ({ children, allowedRoles = [] }) => {
-    const token = localStorage.getItem('accessToken');
-    const userStr = localStorage.getItem('user');
+    const user = useSession();
     const location = useLocation();
 
-    if (!token) {
+    if (!user?.accessToken) {
         return <Navigate to="/login" state={{ from: location }} replace />;
     }
 
-    if (allowedRoles.length > 0) {
-        if (!userStr) {
-            return <Navigate to="/login" state={{ from: location }} replace />;
-        }
-
-        let user = null;
-        try {
-            user = JSON.parse(userStr);
-        } catch {
-            // If JSON parse fails, force login
-            return <Navigate to="/login" state={{ from: location }} replace />;
-        }
-
-        const userRole = user.role;
-        const userLevel = ROLE_HIERARCHY[userRole] || 0;
-
-        // Check if user's role is in allowed roles (exact match)
-        if (allowedRoles.includes(userRole)) {
-            return children;
-        }
-
-        // Check hierarchy: user can access if their level >= highest required level
-        // Use Math.min because if ANY of the allowed roles is lower than or equal to user's level, they should pass?
-        // Actually, we want the BASE requirement.
-        // If allowed=['staff', 'admin'], base is Staff (2). Manager(4) should access.
-        // So we need MIN level.
-        const requiredLevel = Math.min(...allowedRoles.map(r => ROLE_HIERARCHY[r] || 0));
-
-        if (userLevel >= requiredLevel) {
-            return children;
-        }
-
-        // Not authorized
+    if (allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
         return <Navigate to="/unauthorized" replace />;
     }
 

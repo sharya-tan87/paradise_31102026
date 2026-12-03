@@ -9,34 +9,18 @@ const {
 const authenticate = require('../middleware/authenticate');
 const authorizeRole = require('../middleware/authorizeRole');
 
-// All routes are protected - staff, admin and manager can access
+router.use(authenticate, authorizeRole(['staff', 'manager', 'admin']));
 
-router.get(
-    '/',
-    authenticate,
-    authorizeRole(['staff', 'admin', 'manager']),
-    listExpenses
-);
+// GET /api/expenses
+router.get('/', listExpenses);
 
-router.post(
-    '/',
-    authenticate,
-    authorizeRole(['staff', 'admin', 'manager']),
-    createExpense
-);
+// POST /api/expenses
+router.post('/', createExpense);
 
-router.patch(
-    '/:id',
-    authenticate,
-    authorizeRole(['staff', 'admin', 'manager']),
-    updateExpense
-);
+// PATCH /api/expenses/:id
+router.patch('/:id', updateExpense);
 
-router.delete(
-    '/:id',
-    authenticate,
-    authorizeRole(['staff', 'admin', 'manager']),
-    deleteExpense
-);
+// DELETE /api/expenses/:id
+router.delete('/:id', deleteExpense);
 
 module.exports = router;

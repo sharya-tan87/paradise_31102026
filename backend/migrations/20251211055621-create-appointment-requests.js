@@ -1,5 +1,7 @@
 'use strict';
 
+const { addIndexIfMissing } = require('./helpers/schema');
+
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
   async up(queryInterface, Sequelize) {
@@ -91,23 +93,23 @@ module.exports = {
     });
 
     // Add indexes
-    await queryInterface.addIndex('appointment_requests', ['request_id'], {
+    await addIndexIfMissing(queryInterface, 'appointment_requests', ['request_id'], {
       unique: true,
       name: 'idx_appointment_requests_request_id'
     });
-    await queryInterface.addIndex('appointment_requests', ['email'], {
+    await addIndexIfMissing(queryInterface, 'appointment_requests', ['email'], {
       name: 'idx_appointment_requests_email'
     });
-    await queryInterface.addIndex('appointment_requests', ['phone'], {
+    await addIndexIfMissing(queryInterface, 'appointment_requests', ['phone'], {
       name: 'idx_appointment_requests_phone'
     });
-    await queryInterface.addIndex('appointment_requests', ['status'], {
+    await addIndexIfMissing(queryInterface, 'appointment_requests', ['status'], {
       name: 'idx_appointment_requests_status'
     });
-    await queryInterface.addIndex('appointment_requests', ['preferred_date'], {
+    await addIndexIfMissing(queryInterface, 'appointment_requests', ['preferred_date'], {
       name: 'idx_appointment_requests_preferred_date'
     });
-    await queryInterface.addIndex('appointment_requests', ['created_at'], {
+    await addIndexIfMissing(queryInterface, 'appointment_requests', ['created_at'], {
       name: 'idx_appointment_requests_created_at'
     });
   },

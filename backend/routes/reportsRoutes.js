@@ -8,30 +8,16 @@ const {
 const authenticate = require('../middleware/authenticate');
 const authorizeRole = require('../middleware/authorizeRole');
 
-// All routes are protected and restricted to manager and admin only
+// Financial reports are for management only.
+router.use(authenticate, authorizeRole(['manager', 'admin']));
 
-// GET /api/reports/p-and-l
-router.get(
-    '/p-and-l',
-    authenticate,
-    authorizeRole(['manager', 'admin']),
-    generatePandL
-);
+// GET /api/reports/p-and-l?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD&format=pdf|csv
+router.get('/p-and-l', generatePandL);
 
-// GET /api/reports/daily-collections
-router.get(
-    '/daily-collections',
-    authenticate,
-    authorizeRole(['manager', 'admin']),
-    generateDailyCollections
-);
+// GET /api/reports/daily-collections?startDate=...&endDate=...&format=pdf|csv
+router.get('/daily-collections', generateDailyCollections);
 
-// GET /api/reports/monthly-summary
-router.get(
-    '/monthly-summary',
-    authenticate,
-    authorizeRole(['manager', 'admin']),
-    generateMonthlySummary
-);
+// GET /api/reports/monthly-summary?startDate=...&endDate=...&format=pdf|csv
+router.get('/monthly-summary', generateMonthlySummary);
 
 module.exports = router;

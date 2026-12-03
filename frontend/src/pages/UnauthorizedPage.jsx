@@ -1,52 +1,52 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { ShieldAlert } from 'lucide-react';
+import { clearSession } from '../services/api';
+import useSession from '../utils/useSession';
 
 const UnauthorizedPage = () => {
+    const { t } = useTranslation();
     const navigate = useNavigate();
-    const userRole = JSON.parse(localStorage.getItem('user') || '{}').role || 'unknown';
+    const session = useSession();
+
+    const switchUser = () => {
+        clearSession();
+        navigate('/login', { replace: true });
+    };
 
     return (
         <div className="min-h-screen bg-white flex items-center justify-center p-4 font-prompt">
             <div className="max-w-md w-full text-center">
-                <div className="mb-6">
-                    <svg
-                        className="w-20 h-20 text-red-500 mx-auto"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                    >
-                        <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                        />
-                    </svg>
-                </div>
+                <ShieldAlert className="w-20 h-20 text-status-danger mx-auto mb-6" aria-hidden="true" />
 
-                <h1 className="text-3xl font-bold text-gradient-brand mb-4">
-                    Access Denied
+                <h1 className="text-3xl font-bold text-brand-dark mb-4">
+                    {t('unauthorized.title')}
                 </h1>
 
-                <p className="text-text-secondary mb-2">
-                    You do not have permission to view this page.
+                <p className="text-body mb-2">
+                    {t('unauthorized.message')}
                 </p>
-                <p className="text-text-secondary text-sm mb-8"> :
-                    Your current role: <span className="font-semibold">{userRole}</span>
-                </p>
+                {session?.role && (
+                    <p className="text-body text-sm mb-8">
+                        {t('unauthorized.currentRole')}: <span className="font-semibold">{t(`roles.${session.role}`, session.role)}</span>
+                    </p>
+                )}
 
-                <div className="space-x-4">
+                <div className="flex flex-col sm:flex-row gap-3 justify-center">
                     <button
+                        type="button"
                         onClick={() => navigate(-1)}
-                        className="bg-white border border-primary-500 text-primary-500 px-6 py-2 rounded-lg hover:bg-gray-50 transition-colors font-semibold"
+                        className="bg-white border border-brand text-brand px-6 py-2 rounded-lg hover:bg-brand-light transition-colors font-semibold"
                     >
-                        Go Back
+                        {t('unauthorized.goBack')}
                     </button>
                     <button
-                        onClick={() => navigate('/login')}
-                        className="bg-primary-500 text-white px-6 py-2 rounded-lg hover:bg-primary-900 transition-colors font-semibold"
+                        type="button"
+                        onClick={switchUser}
+                        className="bg-brand text-white px-6 py-2 rounded-lg hover:bg-brand-dark transition-colors font-semibold"
                     >
-                        Login as Different User
+                        {t('unauthorized.switchUser')}
                     </button>
                 </div>
             </div>

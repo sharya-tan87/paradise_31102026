@@ -1,226 +1,108 @@
-require('dotenv').config();
-const express = require('express');
-const cors = require('cors');
-const helmet = require('helmet');
-const { sequelize } = require('./models');
+/**
+ * Process entry point: validates configuration, checks the database schema,
+ * starts the HTTP server and the token-cleanup job, and shuts down cleanly.
+ *
+ * The schema is owned by the migrations (npx sequelize-cli db:migrate); the
+ * server never creates or alters tables and refuses to start while
+ * migrations are pending.
+ */
+require('dotenv').config({ quiet: true });
+const fs = require('fs');
+const path = require('path');
+const { validateEnv } = require('./config/env');
+const app = require('./app');
+const { sequelize, TokenBlacklist, RefreshToken } = require('./models');
 const logger = require('./utils/logger');
 
-// Import routes
-const appointmentRoutes = require('./routes/appointmentRoutes');
-const authRoutes = require('./routes/authRoutes');
-const testRoutes = require('./routes/testRoutes');
-
-const app = express();
 const PORT = process.env.PORT || 3000;
+const TOKEN_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+const SHUTDOWN_TIMEOUT_MS = 30 * 1000;
 
-// Security middleware - Helmet for HTTP security headers
-app.use(helmet({
-    contentSecurityPolicy: {
-        directives: {
-            defaultSrc: ["'self'"],
-            styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-            fontSrc: ["'self'", "https://fonts.gstatic.com"],
-            imgSrc: ["'self'", "data:", "blob:"],
-            scriptSrc: ["'self'"],
-        },
-    },
-    crossOriginEmbedderPolicy: false,
-}));
-
-// CORS middleware - environment-aware configuration
-const corsOrigins = [
-    'http://localhost:5173',
-    'http://localhost:5174',
-    'http://127.0.0.1:5173',
-    'http://127.0.0.1:5174',
-    'https://sharya-tan87.github.io',
-    process.env.FRONTEND_URL,
-].filter(Boolean);
-
-if (corsOrigins.length === 0) {
-    logger.warn('WARNING: No CORS origins configured!');
-}
-
-app.use(cors({
-    origin: (origin, callback) => {
-        // Allow requests with no origin (mobile apps, Postman)
-        if (!origin) return callback(null, true);
-
-        if (corsOrigins.includes(origin)) {
-            callback(null, true);
-        } else {
-            logger.warn(`CORS blocked origin: ${origin}`);
-            callback(new Error('Not allowed by CORS'));
-        }
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization']
-}));
-
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-
-// Static file serving with security headers
-app.use('/uploads', express.static('uploads', {
-    setHeaders: (res, path) => {
-        res.set('X-Content-Type-Options', 'nosniff');
-    }
-}));
-
-// Request logging in development
-if (process.env.NODE_ENV !== 'production') {
-    app.use((req, res, next) => {
-        logger.info(`${req.method} ${req.path}`, {
-            ip: req.ip,
-            userAgent: req.headers['user-agent']
-        });
-        next();
-    });
-}
-
-// Health check endpoints for monitoring/load balancers
-app.get('/health', (req, res) => {
-    res.status(200).json({
-        status: 'ok',
-        timestamp: new Date().toISOString()
-    });
-});
-
-app.get('/ready', async (req, res) => {
-    try {
-        await sequelize.authenticate();
-        res.status(200).json({
-            status: 'ready',
-            database: 'connected',
-            timestamp: new Date().toISOString()
-        });
-    } catch (error) {
-        res.status(503).json({
-            status: 'not ready',
-            database: 'disconnected',
-            error: error.message,
-            timestamp: new Date().toISOString()
-        });
-    }
-});
-
-// Root route
-app.get('/', (req, res) => {
-    res.json({ message: 'Welcome to Paradise Dental API' });
-});
-
-app.get('/api/test', (req, res) => {
-    res.json({ message: 'API connection successful' });
-});
-
-// API Routes
-app.use('/api/appointments', appointmentRoutes);
-app.use('/api/auth', authRoutes);
-app.use('/api/patients', require('./routes/patientRoutes'));
-app.use('/api/users', require('./routes/userRoutes'));
-app.use('/api/treatments', require('./routes/treatmentRoutes'));
-app.use('/api/invoices', require('./routes/invoiceRoutes'));
-app.use('/api/analytics', require('./routes/analyticsRoutes'));
-app.use('/api/reports', require('./routes/reportsRoutes'));
-app.use('/api/admin', require('./routes/adminRoutes'));
-app.use('/api/expenses', require('./routes/expenseRoutes'));
-app.use('/api/inventory', require('./routes/inventoryRoutes'));
-app.use('/api/services', require('./routes/serviceRoutes'));
-app.use('/api/dentist-profiles', require('./routes/dentistProfileRoutes'));
-// Test routes - only available in development
-if (process.env.NODE_ENV !== 'production') {
-    app.use('/api/test', testRoutes);
-}
-
-// Server instance for graceful shutdown
 let server;
+let cleanupTimer;
 
-// Graceful shutdown handler
-async function gracefulShutdown(signal) {
-    logger.info(`${signal} received. Starting graceful shutdown...`);
-
-    // Stop accepting new connections
-    if (server) {
-        server.close(async () => {
-            logger.info('HTTP server closed');
-
-            try {
-                // Close database connections
-                await sequelize.close();
-                logger.info('Database connections closed');
-                process.exit(0);
-            } catch (error) {
-                logger.error('Error during shutdown:', error);
-                process.exit(1);
-            }
-        });
+async function findPendingMigrations() {
+    const files = fs.readdirSync(path.join(__dirname, 'migrations')).filter((file) => file.endsWith('.js'));
+    const queryInterface = sequelize.getQueryInterface();
+    if (!(await queryInterface.tableExists('SequelizeMeta'))) {
+        return files;
     }
+    const applied = await sequelize.query('SELECT name FROM SequelizeMeta', { type: sequelize.QueryTypes.SELECT });
+    const appliedNames = new Set(applied.map((row) => row.name));
+    return files.filter((file) => !appliedNames.has(file));
+}
 
-    // Force shutdown after 30 seconds
+async function cleanupTokens() {
+    try {
+        const [blacklistRemoved, refreshTokensRemoved] = await Promise.all([
+            TokenBlacklist.cleanupExpired(),
+            RefreshToken.cleanup()
+        ]);
+        logger.info('Token cleanup finished', { blacklistRemoved, refreshTokensRemoved });
+    } catch (error) {
+        logger.error('Token cleanup failed', { error: error.message });
+    }
+}
+
+function shutdown(signal) {
+    logger.info(`${signal} received, shutting down`);
+    clearInterval(cleanupTimer);
     setTimeout(() => {
         logger.error('Forced shutdown after timeout');
         process.exit(1);
-    }, 30000);
-}
+    }, SHUTDOWN_TIMEOUT_MS).unref();
 
-// Auto-seed demo users if Users table is empty
-async function seedDemoUsers() {
-    try {
-        const { User } = require('./models');
-        const count = await User.count();
-        if (count === 0) {
-            const bcrypt = require('bcryptjs');
-            const hash = await bcrypt.hash('password123', 10);
-            const demoUsers = [
-                { username: 'admin', email: 'admin@paradisedental.com', role: 'admin' },
-                { username: 'manager', email: 'manager@paradisedental.com', role: 'manager' },
-                { username: 'dentist', email: 'dentist@paradisedental.com', role: 'dentist' },
-                { username: 'staff', email: 'staff@paradisedental.com', role: 'staff' },
-                { username: 'patient', email: 'patient@paradisedental.com', role: 'patient' },
-            ];
-            for (const u of demoUsers) {
-                await User.create({ ...u, passwordHash: hash });
-            }
-            logger.info('Demo users seeded successfully.');
+    server.close(async () => {
+        try {
+            await sequelize.close();
+            logger.info('Shutdown complete');
+            process.exit(0);
+        } catch (error) {
+            logger.error('Error while closing database connections', { error: error.message });
+            process.exit(1);
         }
-    } catch (err) {
-        logger.warn('Auto-seed skipped:', err.message);
-    }
+    });
 }
 
-// Database Connection and Server Start
-const startServer = async () => {
+/** Logs why the server cannot start and lets the process exit with status 1. */
+async function abortStartup(message, meta) {
+    logger.error(message, meta);
+    process.exitCode = 1;
+    await sequelize.close();
+}
+
+async function start() {
+    try {
+        validateEnv();
+    } catch (error) {
+        console.error(error.message);
+        process.exitCode = 1;
+        return;
+    }
+
     try {
         await sequelize.authenticate();
-        logger.info('Database connection has been established successfully.');
-
-        // Sync models - creates tables if they don't exist
-        await sequelize.sync();
-        logger.info('Database models synced.');
-
-        // Auto-seed demo users if Users table is empty
-        await seedDemoUsers();
-
-        server = app.listen(PORT, () => {
-            logger.info(`Server is running on port ${PORT}`);
-        });
-
-        // Register graceful shutdown handlers
-        process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
-        process.on('SIGINT', () => gracefulShutdown('SIGINT'));
-
     } catch (error) {
-        logger.error('Unable to connect to the database:', error);
-        // In production, exit on DB failure; in development, continue for testing
-        if (process.env.NODE_ENV === 'production') {
-            process.exit(1);
-        } else {
-            server = app.listen(PORT, () => {
-                logger.warn(`Server is running on port ${PORT} (DB Connection Failed)`);
-            });
-        }
+        await abortStartup('Unable to connect to the database', { error: error.message });
+        return;
     }
-};
 
-startServer();
+    const pending = await findPendingMigrations();
+    if (pending.length > 0) {
+        await abortStartup('Database schema is out of date: run `npx sequelize-cli db:migrate`', { pending });
+        return;
+    }
+
+    server = app.listen(PORT, () => {
+        logger.info(`Server is running on port ${PORT}`);
+    });
+
+    cleanupTokens();
+    cleanupTimer = setInterval(cleanupTokens, TOKEN_CLEANUP_INTERVAL_MS);
+    cleanupTimer.unref();
+
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
+    process.on('SIGINT', () => shutdown('SIGINT'));
+}
+
+start();

@@ -1,8 +1,9 @@
 /**
  * RefreshToken Model
  *
- * Stores refresh token hashes for secure token management.
- * Enables token rotation and revocation.
+ * Stores the SHA-256 hash of every issued refresh token so tokens can be
+ * rotated and revoked. Revoked rows are kept until they expire: presenting a
+ * revoked token again is treated as token theft (see authController.refresh).
  */
 
 const { Model, DataTypes, Op } = require('sequelize');
@@ -10,90 +11,79 @@ const crypto = require('crypto');
 
 module.exports = (sequelize) => {
     class RefreshToken extends Model {
-        /**
-         * Hash a token for storage
-         * @param {string} token - Plain refresh token
-         * @returns {string} SHA-256 hash
-         */
         static hashToken(token) {
             return crypto.createHash('sha256').update(token).digest('hex');
         }
 
         /**
-         * Store a new refresh token
-         * @param {number} userId - User ID
-         * @param {string} token - Plain refresh token
-         * @param {number} expiresInDays - Days until expiration
-         * @returns {Promise<RefreshToken>}
+         * @param {string} userId
+         * @param {string} token - Raw refresh JWT
+         * @param {Date} expiresAt - Must equal the JWT's own `exp`
+         * @param {object} [options] - Sequelize options (e.g. transaction)
          */
-        static async storeToken(userId, token, expiresInDays = 30) {
-            const tokenHash = RefreshToken.hashToken(token);
-            const expiresAt = new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000);
-
+        static async storeToken(userId, token, expiresAt, options = {}) {
             return RefreshToken.create({
                 userId,
-                tokenHash,
+                tokenHash: RefreshToken.hashToken(token),
                 expiresAt
-            });
+            }, options);
         }
 
         /**
-         * Validate a refresh token
-         * @param {number} userId - User ID
-         * @param {string} token - Plain refresh token
-         * @returns {Promise<RefreshToken|null>} Token entry if valid
+         * @param {string} token - Raw refresh JWT
+         * @returns {Promise<RefreshToken|null>} The stored entry, revoked or not
          */
-        static async validateToken(userId, token) {
-            const tokenHash = RefreshToken.hashToken(token);
-
+        static async findByToken(token) {
             return RefreshToken.findOne({
-                where: {
-                    userId,
-                    tokenHash,
-                    isRevoked: false,
-                    expiresAt: { [Op.gt]: new Date() }
-                }
+                where: { tokenHash: RefreshToken.hashToken(token) }
             });
         }
 
         /**
-         * Revoke a specific token (used during rotation)
-         * @param {number} tokenId - Token ID
-         * @returns {Promise<boolean>}
+         * Atomically revokes one active token.
+         * @returns {Promise<boolean>} false if it was already revoked (lost a race)
          */
-        static async revokeToken(tokenId) {
+        static async revokeById(id, options = {}) {
             const [updated] = await RefreshToken.update(
                 { isRevoked: true },
-                { where: { id: tokenId } }
+                { ...options, where: { id, isRevoked: false } }
             );
             return updated > 0;
         }
 
         /**
-         * Revoke all tokens for a user (used during logout)
-         * @param {number} userId - User ID
-         * @returns {Promise<number>} Number of revoked tokens
+         * Revokes the given token if it belongs to the user.
+         * @returns {Promise<boolean>}
          */
-        static async revokeAllUserTokens(userId) {
+        static async revokeUserToken(userId, token) {
             const [updated] = await RefreshToken.update(
                 { isRevoked: true },
-                { where: { userId, isRevoked: false } }
+                { where: { userId, tokenHash: RefreshToken.hashToken(token), isRevoked: false } }
+            );
+            return updated > 0;
+        }
+
+        /**
+         * Ends every session of the user (password change, deactivation, token reuse).
+         * @returns {Promise<number>} Number of revoked tokens
+         */
+        static async revokeAllUserTokens(userId, options = {}) {
+            const [updated] = await RefreshToken.update(
+                { isRevoked: true },
+                { ...options, where: { userId, isRevoked: false } }
             );
             return updated;
         }
 
         /**
-         * Clean up expired and revoked tokens
+         * Called periodically by the server's maintenance job. Only expired
+         * rows are deleted so reuse of a revoked token stays detectable for
+         * the token's whole lifetime.
          * @returns {Promise<number>} Number of deleted tokens
          */
         static async cleanup() {
             return RefreshToken.destroy({
-                where: {
-                    [Op.or]: [
-                        { expiresAt: { [Op.lt]: new Date() } },
-                        { isRevoked: true }
-                    ]
-                }
+                where: { expiresAt: { [Op.lt]: new Date() } }
             });
         }
     }
@@ -122,6 +112,7 @@ module.exports = (sequelize) => {
         },
         isRevoked: {
             type: DataTypes.BOOLEAN,
+            allowNull: false,
             defaultValue: false
         }
     }, {
@@ -132,15 +123,9 @@ module.exports = (sequelize) => {
         createdAt: 'created_at',
         updatedAt: 'updated_at',
         indexes: [
-            {
-                fields: ['userId']
-            },
-            {
-                fields: ['tokenHash']
-            },
-            {
-                fields: ['expiresAt']
-            }
+            { fields: ['userId'] },
+            { unique: true, fields: ['tokenHash'] },
+            { fields: ['expiresAt'] }
         ]
     });
 

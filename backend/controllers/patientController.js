@@ -1,80 +1,67 @@
-const { Patient, Sequelize } = require('../models');
-const { Op } = Sequelize;
-const logger = require('../utils/logger');
 const Joi = require('joi');
+const { Patient, sequelize, Sequelize } = require('../models');
+const logger = require('../utils/logger');
+const { parsePagination, sendValidationError } = require('../utils/validation');
+const { validateInput, notFound, sendError } = require('../services/errors');
+const {
+    createPatientSchema,
+    updatePatientSchema,
+    blankToNull,
+    isSearchablePhone,
+    createPatient: createPatientRecord
+} = require('../services/patientService');
 
-const patientSchema = Joi.object({
-    title: Joi.string().valid('Mr.', 'Ms.', 'Mrs.', 'Dr.').required(),
-    firstName: Joi.string().required(),
-    lastName: Joi.string().required(),
-    dateOfBirth: Joi.date().iso().less('now').required(),
-    gender: Joi.string().valid('male', 'female', 'other').required(),
-    phone: Joi.string().pattern(/^0[2-9]-?[0-9]{3,4}-?[0-9]{4}$/).required(),
-    email: Joi.string().email().allow(null, ''),
-    address: Joi.string().allow(null, ''),
-    emergencyContactName: Joi.string().allow(null, ''),
-    emergencyContactPhone: Joi.string().allow(null, ''),
-    dentalComplaint: Joi.string().allow(null, ''),
-    lastDentalVisit: Joi.string().allow(null, ''),
-    medicalHistory: Joi.string().allow(null, ''),
-    allergies: Joi.string().allow(null, ''),
-    currentMedications: Joi.string().allow(null, '')
-});
+const { Op } = Sequelize;
+
+const searchSchema = Joi.string().trim().max(100).allow('');
+
+const escapeLike = (value) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
+
+const buildSearchClause = (search) => {
+    const pattern = `%${escapeLike(search)}%`;
+    const conditions = [
+        { hn: { [Op.like]: pattern } },
+        { firstName: { [Op.like]: pattern } },
+        { lastName: { [Op.like]: pattern } },
+        { email: { [Op.like]: pattern } }
+    ];
+    // Phone is encrypted at rest, so it can only be matched exactly through its hash.
+    if (isSearchablePhone(search)) {
+        conditions.push({ phoneHash: Patient.hashPhone(search) });
+    }
+    return { [Op.or]: conditions };
+};
 
 const createPatient = async (req, res) => {
     try {
-        const { error, value } = patientSchema.validate(req.body);
-        if (error) {
-            return res.status(400).json({
-                success: false,
-                message: error.details[0].message
-            });
-        }
+        const { force, ...data } = validateInput(createPatientSchema, req.body, { stripUnknown: true });
+        const patient = await sequelize.transaction((transaction) =>
+            createPatientRecord(data, { force, transaction })
+        );
 
-        // Generate HN
-        const hn = await Patient.generateHN();
+        logger.info('Patient created', { hn: patient.hn, userId: req.user.userId });
 
-        const patient = await Patient.create({
-            ...value,
-            hn
-        });
-
-        logger.info('Patient created', { hn: patient.hn });
-
-        return res.status(201).json({
-            success: true,
-            data: patient
-        });
+        return res.status(201).json({ success: true, data: patient });
     } catch (error) {
-        logger.error('Failed to create patient', { error: error.message });
-        return res.status(500).json({
-            success: false,
-            message: 'Failed to create patient record'
-        });
+        return sendError(res, error, 'Failed to create patient record');
     }
 };
 
 const listPatients = async (req, res) => {
     try {
-        const { page = 1, limit = 20, search } = req.query;
-        const offset = (page - 1) * limit;
-
-        const whereClause = { active: true };
-
-        if (search) {
-            whereClause[Op.or] = [
-                { hn: { [Op.like]: `%${search}%` } },
-                { firstName: { [Op.like]: `%${search}%` } },
-                { lastName: { [Op.like]: `%${search}%` } },
-                { phone: { [Op.like]: `%${search}%` } },
-                { email: { [Op.like]: `%${search}%` } }
-            ];
+        const pagination = parsePagination(req.query, { maxLimit: 100 });
+        if (pagination.error) {
+            return sendValidationError(res, pagination.error);
         }
+        const { page, limit, offset } = pagination.value;
+        const search = validateInput(searchSchema.label('search'), req.query.search ?? '');
+
+        const where = { active: true, ...(search ? buildSearchClause(search) : {}) };
 
         const { count, rows } = await Patient.findAndCountAll({
-            where: whereClause,
-            limit: parseInt(limit),
-            offset: parseInt(offset),
+            where,
+            limit,
+            offset,
             order: [['created_at', 'DESC']]
         });
 
@@ -83,74 +70,46 @@ const listPatients = async (req, res) => {
             data: rows,
             pagination: {
                 total: count,
-                page: parseInt(page),
-                limit: parseInt(limit),
+                page,
+                limit,
                 totalPages: Math.ceil(count / limit)
             }
         });
     } catch (error) {
-        logger.error('Failed to list patients', { error: error.message });
-        return res.status(500).json({
-            success: false,
-            message: 'Failed to fetch patients list'
-        });
+        return sendError(res, error, 'Failed to fetch patients list');
     }
 };
 
 const getPatient = async (req, res) => {
     try {
-        const { hn } = req.params;
-        const patient = await Patient.findOne({
-            where: { hn, active: true }
-        });
-
+        const patient = await Patient.findOne({ where: { hn: req.params.hn, active: true } });
         if (!patient) {
-            return res.status(404).json({
-                success: false,
-                message: 'Patient not found'
-            });
+            throw notFound('Patient not found');
         }
-
-        return res.status(200).json({
-            success: true,
-            data: patient
-        });
+        return res.status(200).json({ success: true, data: patient });
     } catch (error) {
-        logger.error('Failed to get patient', { hn: req.params.hn, error: error.message });
-        return res.status(500).json({
-            success: false,
-            message: 'Failed to fetch patient details'
-        });
+        return sendError(res, error, 'Failed to fetch patient details', { hn: req.params.hn });
     }
 };
 
 const updatePatient = async (req, res) => {
     try {
         const { hn } = req.params;
-        const { error, value } = patientSchema.validate(req.body, { allowUnknown: true });
+        const changes = blankToNull(validateInput(updatePatientSchema, req.body, { stripUnknown: true }));
 
-        if (error) {
-            return res.status(400).json({
-                success: false,
-                message: error.details[0].message
+        const patient = await sequelize.transaction(async (transaction) => {
+            const existing = await Patient.findOne({
+                where: { hn, active: true },
+                transaction,
+                lock: transaction.LOCK.UPDATE
             });
-        }
-
-        const [updated] = await Patient.update(value, {
-            where: { hn, active: true }
+            if (!existing) {
+                throw notFound('Patient not found');
+            }
+            return existing.update(changes, { transaction });
         });
 
-        if (!updated) {
-            return res.status(404).json({
-                success: false,
-                message: 'Patient not found'
-            });
-        }
-
-        // Fetch updated patient
-        const patient = await Patient.findOne({ where: { hn } });
-
-        logger.info('Patient updated', { hn });
+        logger.info('Patient updated', { hn, userId: req.user.userId, fields: Object.keys(changes) });
 
         return res.status(200).json({
             success: true,
@@ -158,40 +117,27 @@ const updatePatient = async (req, res) => {
             message: 'Patient record updated successfully'
         });
     } catch (error) {
-        logger.error('Failed to update patient', { hn: req.params.hn, error: error.message });
-        return res.status(500).json({
-            success: false,
-            message: 'Failed to update patient record'
-        });
+        return sendError(res, error, 'Failed to update patient record', { hn: req.params.hn });
     }
 };
 
 const deletePatient = async (req, res) => {
     try {
         const { hn } = req.params;
-        const [updated] = await Patient.update({ active: false }, {
-            where: { hn, active: true }
-        });
-
-        if (!updated) {
-            return res.status(404).json({
-                success: false,
-                message: 'Patient not found'
-            });
+        const patient = await Patient.findOne({ where: { hn, active: true } });
+        if (!patient) {
+            throw notFound('Patient not found');
         }
+        await patient.update({ active: false });
 
-        logger.info('Patient deactivated', { hn });
+        logger.info('Patient deactivated', { hn, userId: req.user.userId });
 
         return res.status(200).json({
             success: true,
             message: 'Patient record deactivated successfully'
         });
     } catch (error) {
-        logger.error('Failed to delete patient', { hn: req.params.hn, error: error.message });
-        return res.status(500).json({
-            success: false,
-            message: 'Failed to delete patient record'
-        });
+        return sendError(res, error, 'Failed to delete patient record', { hn: req.params.hn });
     }
 };
 

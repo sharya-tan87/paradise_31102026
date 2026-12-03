@@ -1,21 +1,23 @@
 const express = require('express');
-const router = express.Router();
 const serviceController = require('../controllers/serviceController');
 const authenticate = require('../middleware/authenticate');
 const authorizeRole = require('../middleware/authorizeRole');
 
-// Public routes (for booking form, etc.)
-router.get('/public', serviceController.getAllServices);
+const router = express.Router();
+
+const readers = [authenticate, authorizeRole(['staff', 'dentist', 'manager', 'admin'])];
+const managers = [authenticate, authorizeRole(['manager', 'admin'])];
+
+// Public (website services page, booking form)
+router.get('/public', serviceController.getPublicServices);
 router.get('/categories', serviceController.getCategories);
 
-// Protected routes
-router.get('/', authenticate, authorizeRole(['admin', 'manager', 'dentist', 'staff']), serviceController.getAllServices);
-router.get('/:id', authenticate, authorizeRole(['admin', 'manager', 'dentist', 'staff']), serviceController.getServiceById);
+router.get('/', ...readers, serviceController.getAllServices);
+router.get('/:id', ...readers, serviceController.getServiceById);
 
-// Admin/Manager only routes
-router.post('/', authenticate, authorizeRole(['admin', 'manager']), serviceController.createService);
-router.put('/:id', authenticate, authorizeRole(['admin', 'manager']), serviceController.updateService);
-router.delete('/:id', authenticate, authorizeRole(['admin', 'manager']), serviceController.deleteService);
-router.patch('/:id/toggle', authenticate, authorizeRole(['admin', 'manager']), serviceController.toggleServiceStatus);
+router.post('/', ...managers, serviceController.createService);
+router.put('/:id', ...managers, serviceController.updateService);
+router.delete('/:id', ...managers, serviceController.deleteService);
+router.patch('/:id/toggle', ...managers, serviceController.toggleServiceStatus);
 
 module.exports = router;

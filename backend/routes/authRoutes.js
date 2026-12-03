@@ -1,48 +1,53 @@
 const express = require('express');
-const router = express.Router();
-const rateLimit = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const authController = require('../controllers/authController');
 const authenticate = require('../middleware/authenticate');
 
-// Rate limiting for authentication endpoints (security: prevent brute force)
-const loginLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 5, // 5 attempts per window per IP
-    message: {
-        success: false,
-        error: 'Too many login attempts. Please try again in 15 minutes.'
-    },
-    standardHeaders: true,
-    legacyHeaders: false
-    // Uses default IP-based key generator
+const router = express.Router();
+
+const FIFTEEN_MINUTES = 15 * 60 * 1000;
+
+// Only failed requests count, so a clinic whose staff share one public IP is
+// not locked out by its own successful logins.
+const failureLimiter = ({ limit, keyGenerator, message }) => rateLimit({
+    windowMs: FIFTEEN_MINUTES,
+    limit,
+    keyGenerator,
+    skipSuccessfulRequests: true,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (req, res) => res.status(429).json({ success: false, message })
 });
 
-const refreshLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    max: 10,
-    message: {
-        success: false,
-        error: 'Too many refresh attempts. Please try again later.'
-    },
-    standardHeaders: true,
-    legacyHeaders: false
+const usernameKey = (req) => {
+    const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase().slice(0, 50) : '';
+    return `${ipKeyGenerator(req.ip)}|${username}`;
+};
+
+// Guessing one account's password from one address.
+const loginAccountLimiter = failureLimiter({
+    limit: 10,
+    keyGenerator: usernameKey,
+    message: 'Too many failed login attempts. Please try again in 15 minutes.'
 });
 
-// Login Route (rate limited)
-router.post('/login', loginLimiter, authController.login);
+// Spraying many usernames from one address.
+const loginAddressLimiter = failureLimiter({
+    limit: 50,
+    keyGenerator: (req) => ipKeyGenerator(req.ip),
+    message: 'Too many failed login attempts. Please try again in 15 minutes.'
+});
 
-// Refresh Token Route (rate limited)
+const refreshLimiter = failureLimiter({
+    limit: 30,
+    keyGenerator: (req) => ipKeyGenerator(req.ip),
+    message: 'Too many failed refresh attempts. Please try again later.'
+});
+
+router.post('/login', loginAddressLimiter, loginAccountLimiter, authController.login);
 router.post('/refresh', refreshLimiter, authController.refresh);
-
-// Protected Route for Testing/User Info
-router.get('/me', authenticate, (req, res) => {
-    res.json({ user: req.user });
-});
-
-// Logout Route - Invalidates current token
+router.get('/me', authenticate, authController.me);
 router.post('/logout', authenticate, authController.logout);
-
-// Logout All - Invalidates all refresh tokens for user
 router.post('/logout-all', authenticate, authController.logoutAll);
 
 module.exports = router;

@@ -254,7 +254,7 @@
 1. Logout from phpMyAdmin
 2. Login with these credentials:
    - Username: `antimize`
-   - Password: `@Nt!mize09122025`
+   - Password: `<DB_PASSWORD>`
    - Server: `127.0.0.1`
 3. Navigate to `paradisedental` database
 4. All 9 tables will now be visible!

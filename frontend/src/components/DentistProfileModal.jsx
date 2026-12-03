@@ -1,558 +1,389 @@
-import React, { useState, useEffect } from 'react';
-import { useForm, useFieldArray } from 'react-hook-form';
-import {
-    X, Save, Loader2, User, Award, GraduationCap, Stethoscope,
-    Plus, Trash2, Clock, Calendar, BadgeCheck, Camera
-} from 'lucide-react';
+import React, { useEffect, useId, useState } from 'react';
+import { useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { Save, Loader2, User, Award, GraduationCap, Stethoscope, Plus, Trash2, Clock, BadgeCheck, Camera, FileText } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import {
-    getDentistProfileByUserId, upsertDentistProfile,
-    getServices, getSpecializations
-} from '../services/api';
+import Modal from './ui/Modal';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, ICON_BUTTON, INPUT, LABEL } from './ui/styles';
+import { getDentistProfileByUserId, upsertDentistProfile, getServices, getSpecializations } from '../services/api';
+import { IMAGE_ACCEPT, assetUrl, imageFileError, localeFor } from './clinical/format';
+import { CLINIC_CLOSE, CLINIC_OPEN } from './clinical/appointments';
+import businessConfig from '../config/business';
 
-const DentistProfileModal = ({ isOpen, onClose, userId, userName }) => {
+const FORM_ID = 'dentist-profile-form';
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const JSON_FIELDS = ['availableDays', 'workingHours', 'serviceIds', 'specializations', 'certificates', 'education'];
+const OPEN_DAYS = WEEK_ORDER.filter((day) => !businessConfig.businessHours.closedDays.includes(day));
+
+const DEFAULT_VALUES = {
+    licenseNumber: '',
+    specializations: [],
+    certificates: [],
+    education: [],
+    experience: '',
+    bio: '',
+    bioTh: '',
+    consultationFee: '',
+    availableDays: OPEN_DAYS,
+    workingHours: { start: CLINIC_OPEN, end: CLINIC_CLOSE },
+    serviceIds: [],
+};
+
+const toFormValues = (profile) => ({
+    licenseNumber: profile.licenseNumber || '',
+    specializations: profile.specializations || [],
+    certificates: profile.certificates || [],
+    education: profile.education || [],
+    experience: profile.experience || '',
+    bio: profile.bio || '',
+    bioTh: profile.bioTh || '',
+    consultationFee: profile.consultationFee ?? '',
+    availableDays: profile.availableDays || DEFAULT_VALUES.availableDays,
+    workingHours: profile.workingHours || DEFAULT_VALUES.workingHours,
+    serviceIds: profile.services?.map((service) => service.id) || [],
+});
+
+// Jan 7 2024 is a Sunday, so day index d maps to Jan (7 + d)
+const weekdayLabel = (day, language) =>
+    new Date(2024, 0, 7 + day).toLocaleDateString(localeFor(language), { weekday: 'short' });
+
+const toggleValue = (values = [], value) =>
+    (values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
+
+const Section = ({ icon, title, action = null, children }) => (
+    <section className="rounded-xl border border-brand-light p-4">
+        <div className="mb-4 flex items-center justify-between gap-3">
+            <h3 className="flex items-center gap-2 font-semibold text-brand-dark">
+                <span className="text-brand" aria-hidden="true">{icon}</span>
+                {title}
+            </h3>
+            {action}
+        </div>
+        {children}
+    </section>
+);
+
+// Mounted per open and per dentist (keyed by userId): one dentist's data can never show in another's form
+const DentistProfileDialog = ({ onClose, onSaved, userId, userName }) => {
     const { t, i18n } = useTranslation();
+    const idPrefix = useId();
+    const fieldId = (name) => `${idPrefix}-${name}`;
+
     const [loading, setLoading] = useState(true);
-    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState(null);
     const [services, setServices] = useState([]);
     const [specializations, setSpecializations] = useState([]);
-    const [message, setMessage] = useState({ type: '', text: '' });
-    const [previewImage, setPreviewImage] = useState(null);
+    const [savedImagePath, setSavedImagePath] = useState(null);
     const [imageFile, setImageFile] = useState(null);
+    const [previewUrl, setPreviewUrl] = useState(null);
+    const [imageError, setImageError] = useState(null);
 
-    const { register, handleSubmit, reset, control, watch, setValue, formState: { errors: _errors } } = useForm({
-        defaultValues: {
-            licenseNumber: '',
-            specializations: [],
-            certificates: [],
-            education: [],
-            experience: '',
-            bio: '',
-            bioTh: '',
-            consultationFee: '',
-            availableDays: [1, 2, 3, 4, 5],
-            workingHours: { start: '09:00', end: '17:00' },
-            serviceIds: []
-        }
+    const { register, handleSubmit, reset, control, setValue, formState: { isSubmitting } } = useForm({
+        defaultValues: DEFAULT_VALUES,
     });
-
-    const { fields: certFields, append: appendCert, remove: removeCert } = useFieldArray({
+    const { fields: certFields, append: appendCert, remove: removeCert } = useFieldArray({ control, name: 'certificates' });
+    const { fields: eduFields, append: appendEdu, remove: removeEdu } = useFieldArray({ control, name: 'education' });
+    const [watchedDays, watchedServiceIds, watchedSpecializations] = useWatch({
         control,
-        name: 'certificates'
+        name: ['availableDays', 'serviceIds', 'specializations'],
     });
-
-    const { fields: eduFields, append: appendEdu, remove: removeEdu } = useFieldArray({
-        control,
-        name: 'education'
-    });
-
-    const watchedDays = watch('availableDays');
-    const watchedServiceIds = watch('serviceIds');
-
-    const DAYS = [
-        { value: 1, label: 'Mon', labelTh: 'จ.' },
-        { value: 2, label: 'Tue', labelTh: 'อ.' },
-        { value: 3, label: 'Wed', labelTh: 'พ.' },
-        { value: 4, label: 'Thu', labelTh: 'พฤ.' },
-        { value: 5, label: 'Fri', labelTh: 'ศ.' },
-        { value: 6, label: 'Sat', labelTh: 'ส.' },
-        { value: 0, label: 'Sun', labelTh: 'อา.' }
-    ];
 
     useEffect(() => {
-        if (isOpen && userId) {
-            loadData();
-        }
-    }, [isOpen, userId]);
-
-    const loadData = async () => {
-        setLoading(true);
-        try {
-            // Load services and specializations in parallel
-            const [servicesRes, specializationsRes] = await Promise.all([
-                getServices({ active: true }),
-                getSpecializations()
-            ]);
-
-            setServices(servicesRes || []);
-            setSpecializations(specializationsRes || []);
-
-            // Try to load existing profile
-            try {
-                const profile = await getDentistProfileByUserId(userId);
+        let cancelled = false;
+        const loadProfile = () => getDentistProfileByUserId(userId).catch((loadError) => {
+            if (loadError?.status === 404) return null;
+            throw loadError;
+        });
+        Promise.all([getServices({ active: true }), getSpecializations(), loadProfile()])
+            .then(([servicesResponse, specializationsResponse, profile]) => {
+                if (cancelled) return;
+                setServices(Array.isArray(servicesResponse) ? servicesResponse : servicesResponse?.data || []);
+                setSpecializations(Array.isArray(specializationsResponse) ? specializationsResponse : specializationsResponse?.data || []);
                 if (profile) {
-                    reset({
-                        licenseNumber: profile.licenseNumber || '',
-                        specializations: profile.specializations || [],
-                        certificates: profile.certificates || [],
-                        education: profile.education || [],
-                        experience: profile.experience || '',
-                        bio: profile.bio || '',
-                        bioTh: profile.bioTh || '',
-                        consultationFee: profile.consultationFee || '',
-                        availableDays: profile.availableDays || [1, 2, 3, 4, 5],
-                        workingHours: profile.workingHours || { start: '09:00', end: '17:00' },
-                        serviceIds: profile.services?.map(s => s.id) || []
-                    });
-
-                    if (profile.imagePath) {
-                        const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001';
-                        const host = API_BASE.replace('/api', '');
-                        setPreviewImage(`${host}${profile.imagePath}`);
-                    }
+                    reset(toFormValues(profile));
+                    setSavedImagePath(profile.imagePath || null);
                 }
-            } catch {
-                // Profile doesn't exist yet, use defaults
-            }
-        } catch {
-            setMessage({ type: 'error', text: t('dentistProfile.error.loadFailed') });
-        } finally {
-            setLoading(false);
-        }
+            })
+            .catch((loadError) => {
+                if (!cancelled) setError(loadError);
+            })
+            .finally(() => {
+                if (!cancelled) setLoading(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [userId, reset]);
+
+    useEffect(() => () => {
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+    }, [previewUrl]);
+
+    const handleImageChange = (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+        const rejection = imageFileError(file);
+        setImageError(rejection ? t(rejection) : null);
+        if (rejection) return;
+        setImageFile(file);
+        setPreviewUrl(URL.createObjectURL(file));
     };
 
     const onSubmit = async (data) => {
-        setSaving(true);
+        setError(null);
+        const formData = new FormData();
+        Object.entries(data).forEach(([key, value]) => {
+            if (JSON_FIELDS.includes(key)) formData.append(key, JSON.stringify(value));
+            else formData.append(key, value ?? '');
+        });
+        if (imageFile) formData.append('image', imageFile);
         try {
-            const formData = new FormData();
-
-            // Append regular fields
-            Object.keys(data).forEach(key => {
-                if (['availableDays', 'workingHours', 'serviceIds', 'specializations', 'certificates', 'education'].includes(key)) {
-                    formData.append(key, JSON.stringify(data[key]));
-                } else if (data[key] !== null && data[key] !== undefined) {
-                    formData.append(key, data[key]);
-                }
-            });
-
-            if (imageFile) {
-                formData.append('image', imageFile);
-            }
-
-            await upsertDentistProfile(userId, formData);
-            setMessage({ type: 'success', text: t('dentistProfile.success.saved') });
-            setTimeout(() => {
-                onClose();
-            }, 1500);
-        } catch (error) {
-            console.error('Error saving profile:', error);
-            setMessage({ type: 'error', text: error.error || t('dentistProfile.error.saveFailed') });
-        } finally {
-            setSaving(false);
+            const saved = await upsertDentistProfile(userId, formData);
+            onSaved?.(saved);
+            onClose();
+        } catch (saveError) {
+            setError(saveError);
         }
     };
 
-    const toggleDay = (day) => {
-        const current = watchedDays || [];
-        if (current.includes(day)) {
-            setValue('availableDays', current.filter(d => d !== day));
-        } else {
-            setValue('availableDays', [...current, day].sort((a, b) => a - b));
-        }
-    };
+    const imageSrc = previewUrl || assetUrl(savedImagePath);
+    const chipClass = (selected) =>
+        `min-h-[44px] rounded-full px-4 text-sm font-medium transition-colors ${selected ? 'bg-brand text-white' : 'border border-brand-light bg-white text-body hover:border-brand'}`;
 
-    const toggleService = (serviceId) => {
-        const current = watchedServiceIds || [];
-        if (current.includes(serviceId)) {
-            setValue('serviceIds', current.filter(id => id !== serviceId));
-        } else {
-            setValue('serviceIds', [...current, serviceId]);
-        }
-    };
-
-    const toggleSpecialization = (spec) => {
-        const current = watch('specializations') || [];
-        if (current.includes(spec)) {
-            setValue('specializations', current.filter(s => s !== spec));
-        } else {
-            setValue('specializations', [...current, spec]);
-        }
-    };
-
-    if (!isOpen) return null;
+    const footer = (
+        <>
+            <button type="button" onClick={onClose} className={BUTTON_SECONDARY} disabled={isSubmitting}>
+                {t('dentistProfile.cancel')}
+            </button>
+            <button type="submit" form={FORM_ID} disabled={isSubmitting || loading} className={BUTTON_PRIMARY}>
+                {isSubmitting ? <Loader2 className="animate-spin" size={18} aria-hidden="true" /> : <Save size={18} aria-hidden="true" />}
+                {t('dentistProfile.save')}
+            </button>
+        </>
+    );
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm overflow-y-auto">
-            <div className="bg-white rounded-xl shadow-xl w-full max-w-4xl my-8 max-h-[90vh] overflow-hidden flex flex-col">
-                {/* Header */}
-                <div className="flex justify-between items-center p-6 border-b border-gray-100 shrink-0">
-                    <div className="flex items-center gap-3">
-                        <div className="bg-teal-50 p-2 rounded-lg">
-                            <User className="text-teal-600" size={24} />
-                        </div>
-                        <div>
-                            <h2 className="text-xl font-bold text-primary-900">
-                                {t('dentistProfile.title')}
-                            </h2>
-                            <p className="text-sm text-gray-500">{userName}</p>
-                        </div>
-                    </div>
-                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
-                        <X size={24} />
-                    </button>
+        <Modal open onClose={onClose} title={`${t('dentistProfile.title')}${userName ? ` · ${userName}` : ''}`} error={error} footer={footer} size="xl">
+            {loading ? (
+                <div className="flex items-center justify-center py-20" role="status">
+                    <Loader2 className="h-10 w-10 animate-spin text-brand" aria-hidden="true" />
+                    <span className="sr-only">{t('dentistProfile.loading')}</span>
                 </div>
-
-                {/* Content */}
-                {loading ? (
-                    <div className="flex justify-center items-center py-20">
-                        <Loader2 className="h-10 w-10 text-primary-500 animate-spin" />
+            ) : (
+                <form id={FORM_ID} onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+                    <div className="flex flex-col items-center">
+                        <div className="relative">
+                            <div className="flex h-32 w-32 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-brand-light shadow-soft">
+                                {imageSrc ? (
+                                    <img src={imageSrc} alt={t('dentistProfile.photoAlt', { name: userName })} className="h-full w-full object-cover" />
+                                ) : (
+                                    <User size={64} className="text-brand" aria-hidden="true" />
+                                )}
+                            </div>
+                            <label className="absolute bottom-0 right-0 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-brand text-white shadow-soft transition-colors hover:bg-brand-dark focus-within:ring-2 focus-within:ring-brand focus-within:ring-offset-2">
+                                <Camera size={20} aria-hidden="true" />
+                                <span className="sr-only">{t('profilePhoto.change')}</span>
+                                <input type="file" className="sr-only" accept={IMAGE_ACCEPT} onChange={handleImageChange} />
+                            </label>
+                        </div>
+                        <p className="mt-2 text-sm text-body">{t('profilePhoto.hint')}</p>
+                        {imageError && <p className={FIELD_ERROR} role="alert">{imageError}</p>}
                     </div>
-                ) : (
-                    <form onSubmit={handleSubmit(onSubmit)} className="flex-1 overflow-y-auto">
-                        <div className="p-6 space-y-6">
-                            {/* Message */}
-                            {message.text && (
-                                <div className={`p-4 rounded-lg ${message.type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
-                                    {message.text}
-                                </div>
-                            )}
 
-                            {/* Basic Info */}
-                            <div className="flex justify-center mb-6">
-                                <div className="relative group">
-                                    <div className="w-32 h-32 rounded-full overflow-hidden border-4 border-white shadow-lg bg-gray-100 flex items-center justify-center">
-                                        {previewImage ? (
-                                            <img src={previewImage} alt="Profile" className="w-full h-full object-cover" />
-                                        ) : (
-                                            <User size={64} className="text-gray-300" />
-                                        )}
-                                    </div>
-                                    <label className="absolute bottom-0 right-0 p-2 bg-teal-600 rounded-full text-white shadow-md cursor-pointer hover:bg-teal-700 transition-colors">
-                                        <Camera size={20} />
+                    <Section icon={<BadgeCheck size={18} />} title={t('dentistProfile.section.basicInfo')}>
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <div>
+                                <label htmlFor={fieldId('licenseNumber')} className={LABEL}>{t('dentistProfile.form.licenseNumber')}</label>
+                                <input id={fieldId('licenseNumber')} type="text" maxLength={50} {...register('licenseNumber')} className={INPUT} />
+                            </div>
+                            <div>
+                                <label htmlFor={fieldId('consultationFee')} className={LABEL}>{t('dentistProfile.form.consultationFee')}</label>
+                                <input
+                                    id={fieldId('consultationFee')}
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    inputMode="decimal"
+                                    {...register('consultationFee')}
+                                    className={INPUT}
+                                />
+                            </div>
+                        </div>
+                    </Section>
+
+                    <Section icon={<Award size={18} />} title={t('dentistProfile.section.specializations')}>
+                        <div className="flex flex-wrap gap-2">
+                            {specializations.map((spec) => {
+                                const selected = (watchedSpecializations || []).includes(spec.value);
+                                return (
+                                    <button
+                                        key={spec.value}
+                                        type="button"
+                                        aria-pressed={selected}
+                                        onClick={() => setValue('specializations', toggleValue(watchedSpecializations, spec.value), { shouldDirty: true })}
+                                        className={chipClass(selected)}
+                                    >
+                                        {i18n.language === 'th' ? spec.labelTh : spec.label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </Section>
+
+                    <Section icon={<Stethoscope size={18} />} title={t('dentistProfile.section.services')}>
+                        <div className="grid max-h-48 grid-cols-1 gap-2 overflow-y-auto md:grid-cols-2 lg:grid-cols-3">
+                            {services.map((service) => {
+                                const checked = (watchedServiceIds || []).includes(service.id);
+                                return (
+                                    <label
+                                        key={service.id}
+                                        className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border p-2 transition-colors ${checked ? 'border-brand bg-brand-light/40' : 'border-brand-light hover:border-brand'}`}
+                                    >
                                         <input
-                                            type="file"
-                                            className="hidden"
-                                            accept="image/*"
-                                            onChange={(e) => {
-                                                const file = e.target.files[0];
-                                                if (file) {
-                                                    setImageFile(file);
-                                                    setPreviewImage(URL.createObjectURL(file));
-                                                }
-                                            }}
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={() => setValue('serviceIds', toggleValue(watchedServiceIds, service.id), { shouldDirty: true })}
+                                            className="h-4 w-4 accent-brand"
                                         />
+                                        <span className="text-sm text-body">
+                                            {i18n.language === 'th' && service.nameTh ? service.nameTh : service.name}
+                                        </span>
                                     </label>
-                                </div>
-                            </div>
+                                );
+                            })}
+                        </div>
+                    </Section>
 
-                            {/* Basic Info */}
-                            <div className="bg-gray-50 p-4 rounded-lg">
-                                <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
-                                    <BadgeCheck size={18} className="text-teal-600" />
-                                    {t('dentistProfile.section.basicInfo')}
-                                </h3>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <Section
+                        icon={<Award size={18} />}
+                        title={t('dentistProfile.section.certificates')}
+                        action={(
+                            <button type="button" onClick={() => appendCert({ name: '', issuedBy: '', issuedDate: '', expiryDate: '' })} className={BUTTON_SECONDARY}>
+                                <Plus size={16} aria-hidden="true" /> {t('dentistProfile.form.addCertificate')}
+                            </button>
+                        )}
+                    >
+                        <ul className="space-y-3">
+                            {certFields.map((field, index) => (
+                                <li key={field.id} className="grid grid-cols-1 gap-3 rounded-lg border border-brand-light p-3 md:grid-cols-[1fr_1fr_auto_auto_auto] md:items-end">
                                     <div>
-                                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                                            {t('dentistProfile.form.licenseNumber')}
-                                        </label>
-                                        <input
-                                            type="text"
-                                            {...register('licenseNumber')}
-                                            className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                                            placeholder="ท.1234"
-                                        />
+                                        <label htmlFor={fieldId(`cert-name-${index}`)} className={LABEL}>{t('dentistProfile.form.certName')}</label>
+                                        <input id={fieldId(`cert-name-${index}`)} {...register(`certificates.${index}.name`)} className={INPUT} />
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                                            {t('dentistProfile.form.consultationFee')}
-                                        </label>
-                                        <input
-                                            type="number"
-                                            {...register('consultationFee')}
-                                            min="0"
-                                            step="0.01"
-                                            className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                                            placeholder="500"
-                                        />
+                                        <label htmlFor={fieldId(`cert-issuer-${index}`)} className={LABEL}>{t('dentistProfile.form.issuedBy')}</label>
+                                        <input id={fieldId(`cert-issuer-${index}`)} {...register(`certificates.${index}.issuedBy`)} className={INPUT} />
                                     </div>
-                                </div>
-                            </div>
+                                    <div>
+                                        <label htmlFor={fieldId(`cert-issued-${index}`)} className={LABEL}>{t('dentistProfile.form.issuedDate')}</label>
+                                        <input id={fieldId(`cert-issued-${index}`)} type="date" {...register(`certificates.${index}.issuedDate`)} className={INPUT} />
+                                    </div>
+                                    <div>
+                                        <label htmlFor={fieldId(`cert-expiry-${index}`)} className={LABEL}>{t('dentistProfile.form.expiryDate')}</label>
+                                        <input id={fieldId(`cert-expiry-${index}`)} type="date" {...register(`certificates.${index}.expiryDate`)} className={INPUT} />
+                                    </div>
+                                    <button type="button" onClick={() => removeCert(index)} className={`${ICON_BUTTON} hover:!bg-white hover:!text-status-danger`} aria-label={t('dentistProfile.form.removeCertificate')}>
+                                        <Trash2 size={18} aria-hidden="true" />
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                        {certFields.length === 0 && <p className="py-4 text-center text-sm text-body">{t('dentistProfile.form.noCertificates')}</p>}
+                    </Section>
 
-                            {/* Specializations */}
-                            <div className="bg-gray-50 p-4 rounded-lg">
-                                <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
-                                    <Award size={18} className="text-teal-600" />
-                                    {t('dentistProfile.section.specializations')}
-                                </h3>
-                                <div className="flex flex-wrap gap-2">
-                                    {specializations.map(spec => (
+                    <Section
+                        icon={<GraduationCap size={18} />}
+                        title={t('dentistProfile.section.education')}
+                        action={(
+                            <button type="button" onClick={() => appendEdu({ degree: '', institution: '', year: '' })} className={BUTTON_SECONDARY}>
+                                <Plus size={16} aria-hidden="true" /> {t('dentistProfile.form.addEducation')}
+                            </button>
+                        )}
+                    >
+                        <ul className="space-y-3">
+                            {eduFields.map((field, index) => (
+                                <li key={field.id} className="grid grid-cols-1 gap-3 rounded-lg border border-brand-light p-3 md:grid-cols-[1fr_2fr_8rem_auto] md:items-end">
+                                    <div>
+                                        <label htmlFor={fieldId(`edu-degree-${index}`)} className={LABEL}>{t('dentistProfile.form.degree')}</label>
+                                        <input id={fieldId(`edu-degree-${index}`)} {...register(`education.${index}.degree`)} className={INPUT} />
+                                    </div>
+                                    <div>
+                                        <label htmlFor={fieldId(`edu-institution-${index}`)} className={LABEL}>{t('dentistProfile.form.institution')}</label>
+                                        <input id={fieldId(`edu-institution-${index}`)} {...register(`education.${index}.institution`)} className={INPUT} />
+                                    </div>
+                                    <div>
+                                        <label htmlFor={fieldId(`edu-year-${index}`)} className={LABEL}>{t('dentistProfile.form.year')}</label>
+                                        <input id={fieldId(`edu-year-${index}`)} type="number" min="1900" max="2100" {...register(`education.${index}.year`)} className={INPUT} />
+                                    </div>
+                                    <button type="button" onClick={() => removeEdu(index)} className={`${ICON_BUTTON} hover:!bg-white hover:!text-status-danger`} aria-label={t('dentistProfile.form.removeEducation')}>
+                                        <Trash2 size={18} aria-hidden="true" />
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                        {eduFields.length === 0 && <p className="py-4 text-center text-sm text-body">{t('dentistProfile.form.noEducation')}</p>}
+                    </Section>
+
+                    <Section icon={<Clock size={18} />} title={t('dentistProfile.section.schedule')}>
+                        <fieldset className="mb-4">
+                            <legend className={LABEL}>{t('dentistProfile.form.availableDays')}</legend>
+                            <div className="flex flex-wrap gap-2">
+                                {WEEK_ORDER.map((day) => {
+                                    const selected = (watchedDays || []).includes(day);
+                                    return (
                                         <button
-                                            key={spec.value}
+                                            key={day}
                                             type="button"
-                                            onClick={() => toggleSpecialization(spec.value)}
-                                            className={`px-3 py-1.5 rounded-full text-sm font-medium transition-all ${watch('specializations')?.includes(spec.value)
-                                                ? 'bg-teal-600 text-white'
-                                                : 'bg-white border border-gray-300 text-gray-700 hover:border-teal-400'
-                                                }`}
+                                            aria-pressed={selected}
+                                            onClick={() => setValue('availableDays', toggleValue(watchedDays, day).sort((a, b) => a - b), { shouldDirty: true })}
+                                            className={`min-h-[44px] min-w-[3.5rem] rounded-lg px-3 font-medium transition-colors ${selected ? 'bg-brand text-white' : 'border border-brand-light bg-white text-body hover:border-brand'}`}
                                         >
-                                            {i18n.language === 'th' ? spec.labelTh : spec.label}
+                                            {weekdayLabel(day, i18n.language)}
                                         </button>
-                                    ))}
-                                </div>
+                                    );
+                                })}
                             </div>
-
-                            {/* Services Offered */}
-                            <div className="bg-gray-50 p-4 rounded-lg">
-                                <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
-                                    <Stethoscope size={18} className="text-teal-600" />
-                                    {t('dentistProfile.section.services')}
-                                </h3>
-                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 max-h-48 overflow-y-auto">
-                                    {services.map(service => (
-                                        <label
-                                            key={service.id}
-                                            className={`flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-all ${watchedServiceIds?.includes(service.id)
-                                                ? 'bg-teal-50 border border-teal-300'
-                                                : 'bg-white border border-gray-200 hover:border-teal-300'
-                                                }`}
-                                        >
-                                            <input
-                                                type="checkbox"
-                                                checked={watchedServiceIds?.includes(service.id) || false}
-                                                onChange={() => toggleService(service.id)}
-                                                className="rounded text-teal-600 focus:ring-teal-500"
-                                            />
-                                            <span className="text-sm text-gray-700">
-                                                {i18n.language === 'th' && service.nameTh ? service.nameTh : service.name}
-                                            </span>
-                                        </label>
-                                    ))}
-                                </div>
+                        </fieldset>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label htmlFor={fieldId('start')} className={LABEL}>{t('dentistProfile.form.startTime')}</label>
+                                <input id={fieldId('start')} type="time" {...register('workingHours.start')} className={INPUT} />
                             </div>
-
-                            {/* Certificates */}
-                            <div className="bg-gray-50 p-4 rounded-lg">
-                                <div className="flex justify-between items-center mb-4">
-                                    <h3 className="font-semibold text-gray-900 flex items-center gap-2">
-                                        <Award size={18} className="text-teal-600" />
-                                        {t('dentistProfile.section.certificates')}
-                                    </h3>
-                                    <button
-                                        type="button"
-                                        onClick={() => appendCert({ name: '', issuedBy: '', issuedDate: '', expiryDate: '' })}
-                                        className="text-teal-600 hover:text-teal-700 text-sm font-medium flex items-center gap-1"
-                                    >
-                                        <Plus size={16} /> {t('dentistProfile.form.addCertificate')}
-                                    </button>
-                                </div>
-                                <div className="space-y-3">
-                                    {certFields.map((field, index) => (
-                                        <div key={field.id} className="bg-white p-3 rounded-lg border border-gray-200">
-                                            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                                                <input
-                                                    {...register(`certificates.${index}.name`)}
-                                                    placeholder={t('dentistProfile.form.certName')}
-                                                    className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                                                />
-                                                <input
-                                                    {...register(`certificates.${index}.issuedBy`)}
-                                                    placeholder={t('dentistProfile.form.issuedBy')}
-                                                    className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                                                />
-                                                <input
-                                                    {...register(`certificates.${index}.issuedDate`)}
-                                                    type="date"
-                                                    className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                                                />
-                                                <div className="flex gap-2">
-                                                    <input
-                                                        {...register(`certificates.${index}.expiryDate`)}
-                                                        type="date"
-                                                        className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                                                    />
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => removeCert(index)}
-                                                        className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
-                                                    >
-                                                        <Trash2 size={16} />
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    ))}
-                                    {certFields.length === 0 && (
-                                        <p className="text-sm text-gray-500 text-center py-4">
-                                            {t('dentistProfile.form.noCertificates')}
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* Education */}
-                            <div className="bg-gray-50 p-4 rounded-lg">
-                                <div className="flex justify-between items-center mb-4">
-                                    <h3 className="font-semibold text-gray-900 flex items-center gap-2">
-                                        <GraduationCap size={18} className="text-teal-600" />
-                                        {t('dentistProfile.section.education')}
-                                    </h3>
-                                    <button
-                                        type="button"
-                                        onClick={() => appendEdu({ degree: '', institution: '', year: '' })}
-                                        className="text-teal-600 hover:text-teal-700 text-sm font-medium flex items-center gap-1"
-                                    >
-                                        <Plus size={16} /> {t('dentistProfile.form.addEducation')}
-                                    </button>
-                                </div>
-                                <div className="space-y-3">
-                                    {eduFields.map((field, index) => (
-                                        <div key={field.id} className="bg-white p-3 rounded-lg border border-gray-200">
-                                            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                                                <input
-                                                    {...register(`education.${index}.degree`)}
-                                                    placeholder={t('dentistProfile.form.degree')}
-                                                    className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                                                />
-                                                <input
-                                                    {...register(`education.${index}.institution`)}
-                                                    placeholder={t('dentistProfile.form.institution')}
-                                                    className="md:col-span-2 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                                                />
-                                                <div className="flex gap-2">
-                                                    <input
-                                                        {...register(`education.${index}.year`)}
-                                                        type="number"
-                                                        placeholder={t('dentistProfile.form.year')}
-                                                        className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                                                    />
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => removeEdu(index)}
-                                                        className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
-                                                    >
-                                                        <Trash2 size={16} />
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    ))}
-                                    {eduFields.length === 0 && (
-                                        <p className="text-sm text-gray-500 text-center py-4">
-                                            {t('dentistProfile.form.noEducation')}
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* Working Schedule */}
-                            <div className="bg-gray-50 p-4 rounded-lg">
-                                <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
-                                    <Clock size={18} className="text-teal-600" />
-                                    {t('dentistProfile.section.schedule')}
-                                </h3>
-                                <div className="space-y-4">
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                                            {t('dentistProfile.form.availableDays')}
-                                        </label>
-                                        <div className="flex flex-wrap gap-2">
-                                            {DAYS.map(day => (
-                                                <button
-                                                    key={day.value}
-                                                    type="button"
-                                                    onClick={() => toggleDay(day.value)}
-                                                    className={`w-12 h-10 rounded-lg font-medium transition-all ${watchedDays?.includes(day.value)
-                                                        ? 'bg-teal-600 text-white'
-                                                        : 'bg-white border border-gray-300 text-gray-700 hover:border-teal-400'
-                                                        }`}
-                                                >
-                                                    {i18n.language === 'th' ? day.labelTh : day.label}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-4">
-                                        <div>
-                                            <label className="block text-sm font-medium text-gray-700 mb-1">
-                                                {t('dentistProfile.form.startTime')}
-                                            </label>
-                                            <input
-                                                type="time"
-                                                {...register('workingHours.start')}
-                                                className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="block text-sm font-medium text-gray-700 mb-1">
-                                                {t('dentistProfile.form.endTime')}
-                                            </label>
-                                            <input
-                                                type="time"
-                                                {...register('workingHours.end')}
-                                                className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Bio */}
-                            <div className="bg-gray-50 p-4 rounded-lg">
-                                <h3 className="font-semibold text-gray-900 mb-4">
-                                    {t('dentistProfile.section.bio')}
-                                </h3>
-                                <div className="space-y-4">
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                                            {t('dentistProfile.form.bio')} (English)
-                                        </label>
-                                        <textarea
-                                            {...register('bio')}
-                                            rows={3}
-                                            className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none resize-none"
-                                            placeholder="Professional bio..."
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                                            {t('dentistProfile.form.bio')} (ภาษาไทย)
-                                        </label>
-                                        <textarea
-                                            {...register('bioTh')}
-                                            rows={3}
-                                            className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none resize-none"
-                                            placeholder="ประวัติ..."
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                                            {t('dentistProfile.form.experience')}
-                                        </label>
-                                        <textarea
-                                            {...register('experience')}
-                                            rows={3}
-                                            className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none resize-none"
-                                            placeholder="Work experience and achievements..."
-                                        />
-                                    </div>
-                                </div>
+                            <div>
+                                <label htmlFor={fieldId('end')} className={LABEL}>{t('dentistProfile.form.endTime')}</label>
+                                <input id={fieldId('end')} type="time" {...register('workingHours.end')} className={INPUT} />
                             </div>
                         </div>
+                    </Section>
 
-                        {/* Footer */}
-                        <div className="flex justify-end gap-3 p-6 border-t border-gray-100 shrink-0 bg-white">
-                            <button
-                                type="button"
-                                onClick={onClose}
-                                className="px-5 py-2.5 border border-gray-300 rounded-lg text-gray-700 font-medium hover:bg-gray-50"
-                            >
-                                {t('dentistProfile.cancel')}
-                            </button>
-                            <button
-                                type="submit"
-                                disabled={saving}
-                                className="px-5 py-2.5 bg-teal-600 text-white rounded-lg font-medium hover:bg-teal-700 flex items-center gap-2 disabled:opacity-70"
-                            >
-                                {saving ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />}
-                                {t('dentistProfile.save')}
-                            </button>
+                    <Section icon={<FileText size={18} />} title={t('dentistProfile.section.bio')}>
+                        <div className="space-y-4">
+                            <div>
+                                <label htmlFor={fieldId('bio')} className={LABEL}>{t('dentistProfile.form.bioEn')}</label>
+                                <textarea id={fieldId('bio')} {...register('bio')} rows={3} maxLength={5000} className={`${INPUT} resize-none`} placeholder={t('dentistProfile.form.bioPlaceholder')} />
+                            </div>
+                            <div>
+                                <label htmlFor={fieldId('bioTh')} className={LABEL}>{t('dentistProfile.form.bioTh')}</label>
+                                <textarea id={fieldId('bioTh')} {...register('bioTh')} rows={3} maxLength={5000} className={`${INPUT} resize-none`} placeholder={t('dentistProfile.form.bioPlaceholder')} />
+                            </div>
+                            <div>
+                                <label htmlFor={fieldId('experience')} className={LABEL}>{t('dentistProfile.form.experience')}</label>
+                                <textarea id={fieldId('experience')} {...register('experience')} rows={3} maxLength={5000} className={`${INPUT} resize-none`} placeholder={t('dentistProfile.form.experiencePlaceholder')} />
+                            </div>
                         </div>
-                    </form>
-                )}
-            </div>
-        </div>
+                    </Section>
+                </form>
+            )}
+        </Modal>
     );
 };
+
+/**
+ * Dentist profile editor (admin, manager, or the dentist themself).
+ * Props: isOpen, onClose, userId, userName, onSaved? (called with the saved profile).
+ */
+const DentistProfileModal = ({ isOpen, userId, ...props }) => (
+    isOpen && userId ? <DentistProfileDialog key={userId} userId={userId} {...props} /> : null
+);
 
 export default DentistProfileModal;

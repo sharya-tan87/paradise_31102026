@@ -1,51 +1,64 @@
 const jwt = require('jsonwebtoken');
-const { TokenBlacklist } = require('../models');
+const { User, TokenBlacklist } = require('../models');
 const logger = require('../utils/logger');
 
+const unauthorized = (res, message) => res.status(401).json({ success: false, message });
+
+const extractBearerToken = (header) => {
+    if (typeof header !== 'string') return null;
+    const [scheme, token] = header.split(' ');
+    return scheme === 'Bearer' && token ? token : null;
+};
+
+/**
+ * Verifies the access token, rejects revoked tokens and tokens of users that
+ * no longer exist or are deactivated, and sets `req.user = { userId, username,
+ * role }` from the current database record (so a role change applies at once).
+ */
 const authenticate = async (req, res, next) => {
-    try {
-        const authHeader = req.headers.authorization;
-
-        if (!authHeader || !authHeader.startsWith('Bearer ')) {
-            return res.status(401).json({ message: 'Authentication required' });
-        }
-
-        const token = authHeader.split(' ')[1];
-
-        if (!token) {
-            return res.status(401).json({ message: 'Authentication required' });
-        }
-
-        // Verify JWT first (fast, no DB call)
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-        // Check if token is blacklisted (logged out)
-        // If blacklist check fails due to DB error, allow the request through
-        // rather than incorrectly returning 401
-        try {
-            const isBlacklisted = await TokenBlacklist.isBlacklisted(token);
-            if (isBlacklisted) {
-                return res.status(401).json({ message: 'Token has been revoked' });
-            }
-        } catch (dbError) {
-            logger.warn('Token blacklist check failed, allowing request:', dbError.message);
-        }
-
-        // Attach user to request
-        req.user = decoded;
-        req.token = token; // Store token for potential logout
-        next();
-    } catch (error) {
-        if (error.name === 'TokenExpiredError') {
-            return res.status(401).json({ message: 'Token expired' });
-        }
-        if (error.name === 'JsonWebTokenError') {
-            return res.status(401).json({ message: 'Invalid token' });
-        }
-        // For unexpected errors (not JWT-related), return 500 not 401
-        logger.error('Authentication middleware error:', error.message);
-        return res.status(500).json({ message: 'Internal server error' });
+    const token = extractBearerToken(req.headers.authorization);
+    if (!token) {
+        return unauthorized(res, 'Authentication required');
     }
+
+    let decoded;
+    try {
+        decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    } catch (error) {
+        if (error instanceof jwt.TokenExpiredError) {
+            return unauthorized(res, 'Token expired');
+        }
+        return unauthorized(res, 'Invalid token');
+    }
+
+    if (typeof decoded.userId !== 'string' || typeof decoded.exp !== 'number') {
+        return unauthorized(res, 'Invalid token');
+    }
+
+    let revoked;
+    let user;
+    try {
+        [revoked, user] = await Promise.all([
+            TokenBlacklist.isBlacklisted(token),
+            User.findByPk(decoded.userId, { attributes: ['id', 'username', 'role', 'active'] })
+        ]);
+    } catch (error) {
+        // Fail closed: without the database we cannot tell whether the token was revoked.
+        logger.error('Authentication lookup failed', { error: error.message });
+        return res.status(503).json({ success: false, message: 'Service temporarily unavailable' });
+    }
+
+    if (revoked) {
+        return unauthorized(res, 'Token has been revoked');
+    }
+    if (!user || !user.active) {
+        return unauthorized(res, 'Session is no longer valid');
+    }
+
+    req.user = { userId: user.id, username: user.username, role: user.role };
+    req.token = token;
+    req.tokenExpiresAt = new Date(decoded.exp * 1000);
+    return next();
 };
 
 module.exports = authenticate;

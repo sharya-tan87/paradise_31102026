@@ -1,60 +1,44 @@
-import React, { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import React from 'react';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle, Home } from 'lucide-react';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
+import businessConfig from '../config/business';
 
 const BookingSuccessPage = () => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const location = useLocation();
     const navigate = useNavigate();
-    const [countdown, setCountdown] = useState(5);
 
-    // Extract state or use defaults
     const { requestId, name, date, time, service } = location.state || {};
 
-    // Auto-redirect to home after 5 seconds
-    useEffect(() => {
-        const timer = setInterval(() => {
-            setCountdown((prev) => {
-                if (prev <= 1) {
-                    clearInterval(timer);
-                    navigate('/');
-                    return 0;
-                }
-                return prev - 1;
-            });
-        }, 1000);
+    // Opened directly (reload or bookmark): there is no request to confirm
+    if (!requestId) {
+        return <Navigate to="/booking" replace />;
+    }
 
-        return () => clearInterval(timer);
-    }, [navigate]);
-
-    // Format date for display
-    const formatDate = (dateValue) => {
-        if (!dateValue) return '-';
-        try {
-            const dateObj = new Date(dateValue);
-            return dateObj.toLocaleDateString('th-TH', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric'
-            });
-        } catch {
-            return dateValue;
-        }
+    const formatDate = (dateString) => {
+        const [year, month, day] = dateString.split('-').map(Number);
+        return new Date(year, month - 1, day).toLocaleDateString(i18n.language === 'th' ? 'th-TH' : 'en-GB', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric'
+        });
     };
 
+    const serviceLabel = businessConfig.booking.serviceTypes.find((item) => item.value === service);
+
     return (
-        <div className="min-h-screen bg-gradient-to-b from-white to-brand-light/10 font-prompt flex flex-col">
+        <div className="min-h-screen bg-white font-prompt flex flex-col">
             <Header />
 
             <main className="flex-grow container mx-auto px-4 py-12 flex items-center justify-center">
                 <div className="max-w-2xl w-full text-center">
                     {/* Success Animation Container */}
-                    <div className="mb-8 animate-bounce-slow">
+                    <div className="mb-8 motion-safe:animate-bounce-slow">
                         <div className="inline-flex items-center justify-center w-24 h-24 bg-brand/10 rounded-full">
-                            <CheckCircle className="h-16 w-16 text-brand" />
+                            <CheckCircle className="h-16 w-16 text-brand" aria-hidden="true" />
                         </div>
                     </div>
 
@@ -74,14 +58,14 @@ const BookingSuccessPage = () => {
                             {t('booking.successPage.reference')}
                         </p>
                         <p className="text-brand font-bold text-2xl mt-2">
-                            {requestId || 'PENDING'}
+                            {requestId}
                         </p>
                     </div>
 
                     {/* Appointment Summary - Only show if we have data */}
                     {(name || date || time || service) && (
-                        <div className="bg-white border border-gray-200 rounded-xl p-6 mb-8 text-left shadow-lg max-w-md mx-auto">
-                            <h2 className="text-gradient-brand font-semibold text-xl mb-4 pb-2 border-b border-gray-100">
+                        <div className="bg-white border border-brand-light rounded-xl p-6 mb-8 text-left shadow-lg max-w-md mx-auto">
+                            <h2 className="text-gradient-brand font-semibold text-xl mb-4 pb-2 border-b border-brand-light">
                                 {t('booking.successPage.summaryTitle')}
                             </h2>
                             <div className="space-y-4">
@@ -106,7 +90,7 @@ const BookingSuccessPage = () => {
                                 {service && (
                                     <div className="flex justify-between items-center">
                                         <span className="text-text-secondary">{t('booking.successPage.service')}:</span>
-                                        <span className="font-semibold text-text-secondary">{service}</span>
+                                        <span className="font-semibold text-text-secondary">{serviceLabel ? t(serviceLabel.labelKey) : service}</span>
                                     </div>
                                 )}
                             </div>
@@ -123,16 +107,13 @@ const BookingSuccessPage = () => {
                         </p>
                     </div>
 
-                    {/* Countdown and CTA Button */}
-                    <div className="space-y-4">
-                        <p className="text-text-secondary text-sm">
-                            กำลังนำคุณกลับสู่หน้าหลักใน <span className="font-bold text-brand">{countdown}</span> วินาที...
-                        </p>
+                    {/* Back to home */}
+                    <div>
                         <button
                             onClick={() => navigate('/')}
                             className="inline-flex items-center gap-2 bg-brand text-white font-semibold py-3 px-8 rounded-lg hover:bg-brand-dark transition-colors duration-300 shadow-lg shadow-brand/20"
                         >
-                            <Home className="w-5 h-5" />
+                            <Home className="w-5 h-5" aria-hidden="true" />
                             {t('booking.successPage.returnHome')}
                         </button>
                     </div>
@@ -140,17 +121,6 @@ const BookingSuccessPage = () => {
             </main>
 
             <Footer />
-
-            {/* Add custom animation styles */}
-            <style>{`
-                @keyframes bounce-slow {
-                    0%, 100% { transform: translateY(0); }
-                    50% { transform: translateY(-10px); }
-                }
-                .animate-bounce-slow {
-                    animation: bounce-slow 2s ease-in-out infinite;
-                }
-            `}</style>
         </div>
     );
 };

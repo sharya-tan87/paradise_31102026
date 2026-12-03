@@ -30,11 +30,11 @@ module.exports = (sequelize, DataTypes) => {
         },
         email: {
             type: DataTypes.STRING(255),
-            allowNull: false,
+            allowNull: true,
             validate: {
                 isEmail: true
             },
-            comment: 'Patient email address'
+            comment: 'Patient email address (optional for requests entered by staff)'
         },
         preferredDate: {
             type: DataTypes.DATEONLY,
@@ -131,30 +131,14 @@ module.exports = (sequelize, DataTypes) => {
     });
 
     /**
-     * Generate a unique request ID
-     * Format: REQ-YYYY-XXXXX (e.g., REQ-2025-00001)
+     * Allocates the next request ID for the current (clinic) year:
+     * REQ-2026-00001, ... Safe under concurrency.
+     * @param {{ transaction?: import('sequelize').Transaction }} [options]
+     * @returns {Promise<string>}
      */
-    AppointmentRequest.generateRequestId = async function () {
-        const year = new Date().getFullYear();
-        const prefix = `REQ-${year}-`;
-
-        // Get the latest request ID for this year
-        const latestRequest = await this.findOne({
-            where: {
-                requestId: {
-                    [sequelize.Sequelize.Op.like]: `${prefix}%`
-                }
-            },
-            order: [['id', 'DESC']]
-        });
-
-        let nextNumber = 1;
-        if (latestRequest) {
-            const lastNumber = parseInt(latestRequest.requestId.split('-')[2], 10);
-            nextNumber = lastNumber + 1;
-        }
-
-        return `${prefix}${String(nextNumber).padStart(5, '0')}`;
+    AppointmentRequest.generateRequestId = async function (options = {}) {
+        const { year, value } = await sequelize.models.SequenceCounter.nextForCurrentYear('appointment_request', options);
+        return `REQ-${year}-${String(value).padStart(5, '0')}`;
     };
 
     /**

@@ -1,193 +1,102 @@
-# 🔒 Database Security Configuration
+# Security
 
-## Medical Data Protection
+This system stores patient health information (contact details, medical
+history, allergies, medications, treatment records). Treat every environment
+that holds real patient data as sensitive, and handle it in line with Thailand's
+Personal Data Protection Act (PDPA).
 
-This system handles **sensitive medical information** (patient records, dental history, treatment data). Security is paramount at all stages of development and deployment.
+## Reporting a vulnerability
 
-## Current Security Setup (Development)
+Report suspected vulnerabilities privately to the repository owner (GitHub
+private vulnerability reporting, or direct contact). Do not open a public issue
+containing exploit details or patient data.
 
-### Database: `paradisedental`
-- **Character Set:** UTF-8 (utf8mb4_unicode_ci) for international character support
-- **Isolation:** Dedicated database for Paradise Dental Clinic only
+## Secrets and configuration
 
-### User: `antimize`
-- **Purpose:** Application-only database user
-- **Password:** Strong password with special characters (`@Nt!mize09122025`)
-- **Privileges:** ALL PRIVILEGES on `paradisedental` database ONLY
-  - SELECT, INSERT, UPDATE, DELETE (data operations)
-  - CREATE, DROP, ALTER, INDEX (schema management)
-  - CREATE TEMPORARY TABLES, LOCK TABLES, REFERENCES
-- **Restrictions:**
-  - ❌ NO access to other databases
-  - ❌ NO global privileges
-  - ❌ NO GRANT option (cannot create other users)
-  - ✅ localhost access only
+- All configuration comes from environment variables, documented in
+  `backend/.env.example` and `frontend/.env.example`. `.env` files are never
+  committed (see `.gitignore`).
+- Generate `JWT_SECRET`, `JWT_REFRESH_SECRET` and `ENCRYPTION_KEY` with
+  `openssl rand -hex 32`, separately for each environment. The server refuses to
+  start if any of them is missing or malformed.
+- `VITE_*` variables are compiled into the public JavaScript bundle; never put a
+  secret in one.
+- CI generates throwaway secrets per run. Deployment credentials live only in
+  GitHub environment secrets and the hosting dashboards.
+- Credentials that were ever committed to this repository (including its
+  history) must be considered leaked and rotated.
 
-### Root User
-- **Status:** Secured with password
-- **Purpose:** Database administration only (not used by application)
-- **Access:** localhost only
-- **Usage:** phpMyAdmin, database backups, user management
+## Patient data at rest
 
-## Security Principles Applied
+- `phone`, `medicalHistory`, `allergies` and `currentMedications` are encrypted
+  in the application with AES-256-GCM (`backend/utils/encryption.js`); the
+  database only ever holds ciphertext. Exact-match phone lookup uses a keyed
+  HMAC (`phoneHash`), never the plaintext.
+- `ENCRYPTION_KEY` cannot be changed or lost without losing access to that
+  data. Store it in a password manager or secret store, separately from
+  database backups.
 
-### 1. Principle of Least Privilege
-The `antimize` user has **exactly** the permissions needed for the application - nothing more.
+## Database
 
-### 2. Defense in Depth
-- Strong passwords with special characters
-- User-specific database access only
-- No remote access (localhost binding)
-- Application credentials in `.env` file (not in code)
+- Run the application with a dedicated database user that has privileges on
+  the application database only, no global privileges and no `GRANT OPTION`.
+  Restrict the user's host to the application server.
+- Schema changes go through migrations only (`npm run migrate` in `backend/`);
+  the server never creates or alters tables.
+- For a database reached over a network, set `DB_SSL=true` (certificate
+  verification stays on) and `DB_SSL_CA` when the provider uses a private CA.
+- Back up the database daily, keep backups encrypted, and test a restore
+  periodically:
 
-### 3. Secure Password Management
-```bash
-# Password requirements met:
-✓ Minimum 12 characters
-✓ Uppercase letters (N, A)
-✓ Lowercase letters (ntmize)
-✓ Numbers (09122025)
-✓ Special characters (@, !)
-```
+  ```bash
+  mysqldump --single-transaction -u <admin-user> -p <database> > backup_$(date +%Y%m%d_%H%M%S).sql
+  ```
 
-### 4. No Backdoor Access
-- Anonymous users: REMOVED
-- Test databases: Not accessible
-- Remote root access: DISABLED
-- Only `antimize` can access application data
+## Application controls
 
-## Verification Commands
+- Authentication: short-lived JWT access tokens plus rotating refresh tokens
+  stored server-side; logout and password changes revoke refresh tokens;
+  deactivated accounts lose access immediately.
+- Authorization: every route lists the exact roles it admits (no implicit role
+  hierarchy).
+- Failed logins are rate limited and accounts lock after repeated failures,
+  without revealing whether a username exists.
+- Uploads: JPEG, PNG and WebP only, at most 5 MB, type checked from the file
+  content, stored under a server-generated name.
+- Error responses never contain stack traces, SQL or internal error messages.
 
-### Test Application User Connection
-```bash
-mysql -u antimize --password='@Nt!mize09122025' paradisedental -e "SELECT DATABASE(), USER();"
-```
+## Dependencies
 
-### Check User Privileges
-```bash
-mysql -u root -p -e "SHOW GRANTS FOR 'antimize'@'localhost';"
-```
+CI fails when `npm audit --omit=dev` reports a high or critical advisory in
+either package. Known moderate advisories that remain, with the reason they are
+accepted (reviewed 2026-11-30):
 
-### Verify Database Isolation
-```bash
-# This should FAIL (antimize cannot access other databases)
-mysql -u antimize --password='@Nt!mize09122025' mysql -e "SELECT 1;"
-```
+| Package (path) | Advisory | Why it is accepted |
+|---|---|---|
+| `uuid` < 11.1.1 (via `sequelize` 6) | GHSA-w5hq-g745-h8pq, missing bounds check when a `buf` argument is passed to v3/v5/v6 | Sequelize 6 pins `uuid` ^8 and only calls v1/v4 without `buf`; no fixed Sequelize 6 release exists. |
+| `glob`, `minimatch`, `editorconfig`, `js-beautify` (via `sequelize-cli`) | GHSA-3g3m-2fjr-6pw4 (glob AbortSignal), minimatch pattern ReDoS | Used only by `sequelize-cli` to format files it generates, with patterns from its own code. Not reachable from HTTP requests. The only "fix" npm offers is downgrading `sequelize-cli`. |
 
-## Backend Configuration
+Development-only tools (Jest, nodemon) carry further moderate `glob` and
+`minimatch` advisories; they never run in production.
 
-### `.env` File (Development)
-```env
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_NAME=paradisedental
-DB_USER=antimize
-DB_PASSWORD=@Nt!mize09122025
-```
+## Production checklist
 
-### Sequelize Connection
-```javascript
-const sequelize = new Sequelize(
-  process.env.DB_NAME,
-  process.env.DB_USER,
-  process.env.DB_PASSWORD,
-  {
-    host: process.env.DB_HOST,
-    port: process.env.DB_PORT,
-    dialect: 'mysql',
-    logging: false,  // Disable SQL logging in production
-    pool: {
-      max: 5,
-      min: 0,
-      acquire: 30000,
-      idle: 10000
-    }
-  }
-);
-```
+- [ ] Fresh secrets generated for this environment; `ENCRYPTION_KEY` stored safely
+- [ ] Dedicated least-privilege database user; TLS to the database if remote
+- [ ] `npm run migrate` applied; demo seed users NOT created
+- [ ] HTTPS only (HSTS enabled once HTTPS is confirmed)
+- [ ] `FRONTEND_URL` set to the real frontend origin (CORS)
+- [ ] Automated, encrypted database backups with a tested restore
+- [ ] Logs reviewed regularly and kept free of patient data
 
-## Production Deployment Checklist
+## Incident response
 
-When deploying to Hostinger (production):
-
-- [ ] Generate NEW strong password for production `antimize` user
-- [ ] Use Hostinger-provided database credentials
-- [ ] Update `.env` with production values
-- [ ] Ensure `.env` is in `.gitignore` (never commit!)
-- [ ] Enable SSL/TLS for database connections if available
-- [ ] Restrict database user to Hostinger application server IP only
-- [ ] Set up automated database backups
-- [ ] Enable database audit logging
-- [ ] Review and minimize user privileges if possible
-- [ ] Implement connection pooling limits
-- [ ] Set up database monitoring and alerts
-
-## Compliance Notes
-
-### HIPAA Considerations (if applicable)
-- ✅ Access controls implemented (user-specific privileges)
-- ✅ Strong authentication (complex passwords)
-- ✅ Audit capability (MySQL logs user actions)
-- ⚠️ Encryption at rest: Implement on production server
-- ⚠️ Encryption in transit: Use SSL/TLS for database connections
-
-### Data Protection Best Practices
-- Patient data encrypted in database (implement in application layer)
-- Access logged and monitored
-- Regular security audits
-- Principle of least privilege enforced
-- No unnecessary data retention
-
-## Emergency Access
-
-### Lost Application Password
-1. Login to phpMyAdmin as root
-2. Reset `antimize` password:
-```sql
-ALTER USER 'antimize'@'localhost' IDENTIFIED BY 'new-strong-password';
-FLUSH PRIVILEGES;
-```
-3. Update backend `.env` file with new password
-4. Restart backend server
-
-### Database Backup
-```bash
-# Backup paradisedental database
-mysqldump -u root -p paradisedental > backup_$(date +%Y%m%d_%H%M%S).sql
-
-# Restore from backup
-mysql -u root -p paradisedental < backup_20251210_140000.sql
-```
-
-## Security Incident Response
-
-If you suspect unauthorized database access:
-
-1. **Immediate Actions:**
-   - Change `antimize` password immediately
-   - Review MySQL error logs: `/Applications/XAMPP/logs/mysql_error.log`
-   - Check for unauthorized schema changes
-   - Verify data integrity
-
-2. **Investigation:**
-   - Review application logs for suspicious queries
-   - Check database connection logs
-   - Audit recent data modifications
-
-3. **Remediation:**
-   - Update passwords for all database users
-   - Review and restrict privileges if needed
-   - Implement additional monitoring
-   - Document the incident
-
-## Contact & Support
-
-For security questions or concerns:
-- Review: `/Users/anchana/Dev/paradiserev6/docs/architecture/`
-- Database admin: Use phpMyAdmin (http://localhost/phpmyadmin)
-- Application logs: `/Users/anchana/Dev/paradiserev6/backend/logs/`
-
----
-
-**Last Updated:** 2025-12-10
-**Security Review:** Required before production deployment
+1. Contain: rotate the affected credentials (database password, JWT secrets,
+   deploy keys); rotating the JWT secrets signs everyone out.
+2. Investigate: application logs (`backend/logs/`), database logs, recent
+   deployments and schema changes.
+3. Recover: restore from a known-good backup if data integrity is in doubt.
+4. Notify: under PDPA, a breach that risks individuals' rights must be reported
+   to the PDPC within 72 hours of becoming aware of it, and affected patients
+   informed when the risk is high.
+5. Document the incident and the follow-up actions.

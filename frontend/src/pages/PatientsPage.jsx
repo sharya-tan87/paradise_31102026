@@ -1,414 +1,339 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import {
-    Plus, Search, Edit, Trash2, Eye, User, Phone,
-    ChevronLeft, ChevronRight, AlertTriangle, Loader2
-} from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Plus, Search, Edit, Trash2, Eye, User, Phone, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import DashboardLayout from '../components/DashboardLayout';
 import PatientForm from '../components/PatientForm';
 import ViewPatientModal from '../components/ViewPatientModal';
+import Modal from '../components/ui/Modal';
+import ErrorNotice from '../components/ui/ErrorNotice';
+import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, ICON_BUTTON, INPUT } from '../components/ui/styles';
 import { searchPatients, createPatient, updatePatient, deletePatient } from '../services/api';
+import { ageInYears, formatDate, personName } from '../components/clinical/format';
+
+const PAGE_SIZE = 20;
 
 const PatientsPage = () => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const location = useLocation();
     const navigate = useNavigate();
-    const [user, setUser] = useState(null);
 
-    // Data & UI State
     const [patients, setPatients] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [searchTerm, setSearchTerm] = useState('');
+    const [loadError, setLoadError] = useState(null);
+    const [searchInput, setSearchInput] = useState('');
+    const [query, setQuery] = useState('');
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
-    const [totalRecords, setTotalRecords] = useState(0); // eslint-disable-line no-unused-vars
+    const [totalRecords, setTotalRecords] = useState(0);
 
-    // Modal States
-    const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-    const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-    const [isViewModalOpen, setIsViewModalOpen] = useState(false);
-    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+    // modal: null | 'create' | 'edit' | 'view' | 'delete'; the dashboard's "register patient" shortcut opens 'create'
+    const openCreateRequested = Boolean(location.state?.openCreate);
+    const [modal, setModal] = useState(openCreateRequested ? 'create' : null);
     const [selectedPatient, setSelectedPatient] = useState(null);
     const [actionLoading, setActionLoading] = useState(false);
+    const [actionError, setActionError] = useState(null);
+    const [pendingDuplicate, setPendingDuplicate] = useState(null);
 
-    // Verify Auth
-    useEffect(() => {
-        const userStr = localStorage.getItem('user');
-        if (userStr) {
-            try {
-                setUser(JSON.parse(userStr));
-            } catch {
-                navigate('/login');
-            }
-        } else {
-            navigate('/login');
-        }
-    }, [navigate]);
+    const requestId = useRef(0);
 
-    // Fetch Patients
-    const fetchPatients = async () => {
+    const fetchPatients = useCallback(async () => {
+        const currentRequest = ++requestId.current;
         setLoading(true);
+        setLoadError(null);
         try {
-            const params = {
-                page,
-                limit: 20,
-                search: searchTerm
-            };
-            const response = await searchPatients(params);
-            if (response.success) {
-                setPatients(response.data);
-                setTotalPages(response.pagination.totalPages);
-                setTotalRecords(response.pagination.total);
-            }
+            const response = await searchPatients({ page, limit: PAGE_SIZE, search: query });
+            if (currentRequest !== requestId.current) return;
+            setPatients(response?.data || []);
+            setTotalPages(Math.max(1, response?.pagination?.totalPages || 1));
+            setTotalRecords(response?.pagination?.total || 0);
         } catch (error) {
-            console.error('Failed to fetch patients', error);
+            if (currentRequest !== requestId.current) return;
+            setPatients([]);
+            setLoadError(error);
         } finally {
-            setLoading(false);
+            if (currentRequest === requestId.current) setLoading(false);
         }
-    };
+    }, [page, query]);
 
     useEffect(() => {
-        if (user) {
-            fetchPatients();
-        }
-    }, [user, page]); // Re-fetch on page change, search is manual
+        fetchPatients();
+    }, [fetchPatients]);
 
-    // Actions
+    // Consume the shortcut so a reload or Back does not reopen the form
+    useEffect(() => {
+        if (!openCreateRequested) return;
+        navigate(location.pathname, { replace: true, state: null });
+    }, [openCreateRequested, location.pathname, navigate]);
+
+    const handleSearch = (event) => {
+        event.preventDefault();
+        setPage(1);
+        setQuery(searchInput.trim());
+    };
+
+    const openModal = (type, patient = null) => {
+        setSelectedPatient(patient);
+        setActionError(null);
+        setPendingDuplicate(null);
+        setModal(type);
+    };
+    const closeModal = () => setModal(null);
+
+    const runAction = async (action) => {
+        setActionLoading(true);
+        setActionError(null);
+        try {
+            await action();
+            setModal(null);
+            fetchPatients();
+        } catch (error) {
+            setActionError(error);
+            return error;
+        } finally {
+            setActionLoading(false);
+        }
+        return null;
+    };
+
     const handleCreate = async (data) => {
-        setActionLoading(true);
-        try {
-            await createPatient(data);
-            setIsCreateModalOpen(false);
-            fetchPatients();
-        } catch (error) {
-            alert(error.message || 'Failed to create patient');
-        } finally {
-            setActionLoading(false);
-        }
+        setPendingDuplicate(null);
+        const error = await runAction(() => createPatient(data));
+        if (error?.status === 409) setPendingDuplicate(data);
     };
 
-    const handleUpdate = async (data) => {
-        setActionLoading(true);
-        try {
-            await updatePatient(selectedPatient.hn, data);
-            setIsEditModalOpen(false);
-            fetchPatients();
-        } catch (error) {
-            alert(error.message || 'Failed to update patient');
-        } finally {
-            setActionLoading(false);
-        }
+    const handleCreateDuplicate = () => {
+        const data = pendingDuplicate;
+        setPendingDuplicate(null);
+        runAction(() => createPatient({ ...data, force: true }));
     };
 
-    const handleDelete = async () => {
-        setActionLoading(true);
-        try {
-            await deletePatient(selectedPatient.hn);
-            setIsDeleteModalOpen(false);
-            fetchPatients();
-        } catch (error) {
-            alert(error.message || 'Failed to delete patient');
-        } finally {
-            setActionLoading(false);
-        }
+    const handleUpdate = (data) => runAction(() => updatePatient(selectedPatient.hn, data));
+    const handleDelete = () => runAction(() => deletePatient(selectedPatient.hn));
+
+    const ageAndGender = (patient) => {
+        const age = ageInYears(patient.dateOfBirth);
+        const gender = patient.gender ? t(`patientForm.options.${patient.gender}`) : '-';
+        return `${age === null ? '-' : t('patientsPage.age', { count: age })} / ${gender}`;
     };
 
-    if (!user) return null;
+    const rowActions = (patient, compact = false) => (
+        <>
+            <button
+                type="button"
+                onClick={() => openModal('view', patient)}
+                className={compact ? `${BUTTON_SECONDARY} flex-1` : ICON_BUTTON}
+                aria-label={compact ? undefined : t('patientsPage.actions.viewLabel', { name: personName(patient) })}
+            >
+                <Eye size={18} aria-hidden="true" />
+                {compact && t('patientsPage.actions.view')}
+            </button>
+            <button
+                type="button"
+                onClick={() => openModal('edit', patient)}
+                className={compact ? `${BUTTON_SECONDARY} flex-1` : ICON_BUTTON}
+                aria-label={compact ? undefined : t('patientsPage.actions.editLabel', { name: personName(patient) })}
+            >
+                <Edit size={18} aria-hidden="true" />
+                {compact && t('patientsPage.actions.edit')}
+            </button>
+            <button
+                type="button"
+                onClick={() => openModal('delete', patient)}
+                className={`${ICON_BUTTON} hover:!bg-white hover:!text-status-danger`}
+                aria-label={t('patientsPage.actions.deactivateLabel', { name: personName(patient) })}
+            >
+                <Trash2 size={18} aria-hidden="true" />
+            </button>
+        </>
+    );
+
+    let content;
+    if (loading) {
+        content = (
+            <div className="flex justify-center py-20" role="status">
+                <Loader2 className="h-10 w-10 animate-spin text-brand" aria-hidden="true" />
+                <span className="sr-only">{t('patientsPage.loading')}</span>
+            </div>
+        );
+    } else if (loadError) {
+        content = null;
+    } else if (patients.length === 0) {
+        content = (
+            <div className="rounded-xl border border-dashed border-brand-light bg-white p-12 text-center">
+                <User className="mx-auto mb-4 h-12 w-12 text-brand" aria-hidden="true" />
+                <h2 className="text-lg font-semibold text-brand-dark">{t('patientsPage.noData')}</h2>
+                <p className="mt-1 text-body">{t('patientsPage.noDataDesc')}</p>
+            </div>
+        );
+    } else {
+        content = (
+            <>
+                <div className={`${CARD} hidden overflow-hidden md:block`}>
+                    <table className="w-full border-collapse text-left">
+                        <thead>
+                            <tr className="border-b border-brand-light bg-brand-light text-sm text-brand-dark">
+                                <th scope="col" className="px-6 py-4 font-semibold">{t('patientsPage.table.hn')}</th>
+                                <th scope="col" className="px-6 py-4 font-semibold">{t('patientsPage.table.name')}</th>
+                                <th scope="col" className="px-6 py-4 font-semibold">{t('patientsPage.table.ageGender')}</th>
+                                <th scope="col" className="px-6 py-4 font-semibold">{t('patientsPage.table.contact')}</th>
+                                <th scope="col" className="px-6 py-4 font-semibold">{t('patientsPage.table.registered')}</th>
+                                <th scope="col" className="px-6 py-4 text-right font-semibold">{t('patientsPage.table.actions')}</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-brand-light">
+                            {patients.map((patient) => (
+                                <tr key={patient.hn} className="transition-colors hover:bg-brand-light/20">
+                                    <td className="px-6 py-4">
+                                        <span className="rounded bg-brand-light px-2 py-1 font-mono text-sm font-medium text-brand-dark">{patient.hn}</span>
+                                    </td>
+                                    <td className="px-6 py-4 font-medium text-body">{patient.title} {personName(patient)}</td>
+                                    <td className="px-6 py-4 text-sm text-body">{ageAndGender(patient)}</td>
+                                    <td className="px-6 py-4 text-sm text-body">
+                                        <span className="block">{patient.phone}</span>
+                                        <span className="block text-xs">{patient.email || '-'}</span>
+                                    </td>
+                                    <td className="px-6 py-4 text-sm text-body">{formatDate(patient.created_at || patient.createdAt, i18n.language)}</td>
+                                    <td className="px-6 py-4">
+                                        <div className="flex items-center justify-end gap-1">{rowActions(patient)}</div>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+
+                <ul className="space-y-4 md:hidden">
+                    {patients.map((patient) => (
+                        <li key={patient.hn} className={`${CARD} p-5`}>
+                            <span className="mb-2 inline-block rounded bg-brand-light px-2 py-0.5 text-xs font-semibold text-brand-dark">{patient.hn}</span>
+                            <h2 className="text-lg font-semibold text-brand-dark">{patient.title} {personName(patient)}</h2>
+                            <p className="text-sm text-body">{ageAndGender(patient)}</p>
+                            <p className="my-4 flex items-center gap-2 rounded-lg border border-brand-light p-3 text-sm text-body">
+                                <Phone className="h-4 w-4 text-brand" aria-hidden="true" />
+                                {patient.phone}
+                            </p>
+                            <div className="flex gap-2 border-t border-brand-light pt-3">{rowActions(patient, true)}</div>
+                        </li>
+                    ))}
+                </ul>
+
+                {totalPages > 1 && (
+                    <nav className={`${CARD} mt-6 flex items-center justify-between p-4`} aria-label={t('patientsPage.paginationLabel')}>
+                        <button
+                            type="button"
+                            onClick={() => setPage((current) => Math.max(1, current - 1))}
+                            disabled={page === 1}
+                            className={ICON_BUTTON}
+                            aria-label={t('patientsPage.previousPage')}
+                        >
+                            <ChevronLeft size={20} aria-hidden="true" />
+                        </button>
+                        <span className="text-sm font-medium text-body">{t('patientsPage.pagination', { page, total: totalPages })}</span>
+                        <button
+                            type="button"
+                            onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+                            disabled={page === totalPages}
+                            className={ICON_BUTTON}
+                            aria-label={t('patientsPage.nextPage')}
+                        >
+                            <ChevronRight size={20} aria-hidden="true" />
+                        </button>
+                    </nav>
+                )}
+            </>
+        );
+    }
 
     return (
         <DashboardLayout title={t('patientsPage.title')}>
-            {/* Header Section */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+            <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-center">
                 <div>
-                    <h1 className="text-2xl sm:text-3xl font-bold text-gradient-brand flex items-center gap-3">
+                    <h1 className="flex items-center gap-3 text-2xl font-semibold text-brand-dark sm:text-3xl">
                         {t('patientsPage.title')}
-                        <span className="text-sm font-normal text-text-secondary bg-gray-100 px-2 py-0.5 rounded-full">
-                            {totalRecords}
-                        </span>
+                        <span className="rounded-full bg-brand-light px-2 py-0.5 text-sm font-normal text-brand-dark">{totalRecords}</span>
                     </h1>
-                    <p className="text-text-secondary mt-1">{t('patientsPage.subtitle')}</p>
+                    <p className="mt-1 text-body">{t('patientsPage.subtitle')}</p>
                 </div>
-                <button
-                    onClick={() => setIsCreateModalOpen(true)}
-                    className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2.5 rounded-lg font-medium flex items-center gap-2 shadow-sm transition-all"
-                >
-                    <Plus size={20} />
+                <button type="button" onClick={() => openModal('create')} className={BUTTON_PRIMARY}>
+                    <Plus size={20} aria-hidden="true" />
                     {t('patientsPage.newPatient')}
                 </button>
             </div>
 
-            {/* Search & Toolbar */}
-            <div className="bg-white p-4 rounded-xl border border-primary-100 shadow-sm mb-6 flex flex-col sm:flex-row gap-4">
+            <form onSubmit={handleSearch} className={`${CARD} mb-6 flex flex-col gap-4 p-4 sm:flex-row`} role="search">
+                <label htmlFor="patients-search" className="sr-only">{t('patientsPage.searchPlaceholder')}</label>
                 <div className="relative flex-grow">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 h-5 w-5" />
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-brand" aria-hidden="true" />
                     <input
-                        type="text"
+                        id="patients-search"
+                        type="search"
                         placeholder={t('patientsPage.searchPlaceholder')}
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && (setPage(1), fetchPatients())}
-                        className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
+                        value={searchInput}
+                        onChange={(event) => setSearchInput(event.target.value)}
+                        className={`${INPUT} pl-10`}
                     />
                 </div>
-                <button
-                    onClick={() => { setPage(1); fetchPatients(); }}
-                    className="px-6 py-2.5 bg-primary-50 text-primary-700 font-medium rounded-lg hover:bg-primary-100 transition-colors border border-primary-100"
-                >
-                    {t('patientsPage.search')}
-                </button>
-            </div>
+                <button type="submit" className={BUTTON_SECONDARY}>{t('patientsPage.search')}</button>
+            </form>
 
-            {/* Content */}
-            {loading ? (
-                <div className="flex justify-center py-20">
-                    <Loader2 className="h-10 w-10 text-primary-500 animate-spin" />
-                </div>
-            ) : patients.length === 0 ? (
-                <div className="bg-white rounded-xl border border-dashed border-gray-300 p-12 text-center">
-                    <User className="h-12 w-12 text-gray-300 mx-auto mb-4" />
-                    <h3 className="text-lg font-medium text-gradient-brand">{t('patientsPage.noData')}</h3>
-                    <p className="text-text-secondary mt-1">{t('patientsPage.noDataDesc')}</p>
-                </div>
-            ) : (
-                <>
-                    {/* Table View (Desktop) */}
-                    <div className="hidden md:block bg-white rounded-xl shadow-soft border border-primary-100 overflow-hidden">
-                        <table className="w-full text-left border-collapse">
-                            <thead>
-                                <tr className="bg-primary-50/50 text-primary-900 text-sm border-b border-primary-100">
-                                    <th className="px-6 py-4 font-semibold">{t('patientsPage.table.hn')}</th>
-                                    <th className="px-6 py-4 font-semibold">{t('patientsPage.table.name')}</th>
-                                    <th className="px-6 py-4 font-semibold">{t('patientsPage.table.ageGender')}</th>
-                                    <th className="px-6 py-4 font-semibold">{t('patientsPage.table.contact')}</th>
-                                    <th className="px-6 py-4 font-semibold">{t('patientsPage.table.registered')}</th>
-                                    <th className="px-6 py-4 font-semibold text-right">{t('patientsPage.table.actions')}</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-100">
-                                {patients.map((patient) => (
-                                    <tr key={patient.hn} className="hover:bg-gray-50 transition-colors group">
-                                        <td className="px-6 py-4">
-                                            <span className="font-mono text-sm text-primary-600 bg-primary-50 px-2 py-1 rounded font-medium">
-                                                {patient.hn}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <div className="font-medium text-text-secondary">{patient.title} {patient.firstName} {patient.lastName}</div>
-                                        </td>
-                                        <td className="px-6 py-4 text-sm text-text-secondary capitalize">
-                                            {new Date().getFullYear() - new Date(patient.dateOfBirth).getFullYear()} yrs / {patient.gender}
-                                        </td>
-                                        <td className="px-6 py-4 text-sm text-gray-500">
-                                            <div className="flex flex-col">
-                                                <span className="text-gray-900">{patient.phone}</span>
-                                                <span className="text-xs">{patient.email || '-'}</span>
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-4 text-sm text-gray-500">
-                                            {new Date(patient.created_at).toLocaleDateString()}
-                                        </td>
-                                        <td className="px-6 py-4 text-right">
-                                            <div className="flex items-center justify-end gap-2 opacity-50 group-hover:opacity-100 transition-opacity">
-                                                <button
-                                                    onClick={() => { setSelectedPatient(patient); setIsViewModalOpen(true); }}
-                                                    className="p-1.5 text-teal-600 hover:bg-teal-50 rounded-lg transition-colors"
-                                                    title={t('queueDashboard.actions.view')}
-                                                >
-                                                    <Eye size={18} />
-                                                </button>
-                                                <button
-                                                    onClick={() => { setSelectedPatient(patient); setIsEditModalOpen(true); }}
-                                                    className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                                    title={t('queueDashboard.actions.update')}
-                                                >
-                                                    <Edit size={18} />
-                                                </button>
-                                                <button
-                                                    onClick={() => { setSelectedPatient(patient); setIsDeleteModalOpen(true); }}
-                                                    className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                                    title={t('patientsPage.modal.deactivate')}
-                                                >
-                                                    <Trash2 size={18} />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+            <ErrorNotice error={loadError} title={t('patientsPage.loadFailed')} onRetry={fetchPatients} />
+            {content}
+
+            <Modal
+                open={modal === 'create'}
+                onClose={closeModal}
+                title={t('patientsPage.modal.createTitle')}
+                error={actionError}
+                size="xl"
+            >
+                {pendingDuplicate && (
+                    <div className="mb-5 flex flex-wrap items-center gap-3">
+                        <p className="text-sm text-body">{t('patientsPage.modal.duplicateHint')}</p>
+                        <button type="button" onClick={handleCreateDuplicate} className={BUTTON_SECONDARY} disabled={actionLoading}>
+                            {t('patientsPage.modal.createAnyway')}
+                        </button>
                     </div>
+                )}
+                <PatientForm onSubmit={handleCreate} onCancel={closeModal} isLoading={actionLoading} submitLabel={t('patientsPage.modal.register')} />
+            </Modal>
 
-                    {/* Card View (Mobile) */}
-                    <div className="md:hidden space-y-4">
-                        {patients.map((patient) => (
-                            <div key={patient.hn} className="bg-white p-5 rounded-xl shadow-sm border border-primary-100">
-                                <div className="flex justify-between items-start mb-4">
-                                    <div>
-                                        <span className="text-xs font-bold text-primary-600 bg-primary-50 px-2 py-0.5 rounded mb-2 inline-block">
-                                            {patient.hn}
-                                        </span>
-                                        <h3 className="font-bold text-gradient-brand text-lg">
-                                            {patient.firstName} {patient.lastName}
-                                        </h3>
-                                        <p className="text-sm text-text-secondary capitalize">
-                                            {patient.gender} • {new Date().getFullYear() - new Date(patient.dateOfBirth).getFullYear()} years old
-                                        </p>
-                                    </div>
-                                </div>
+            <Modal
+                open={modal === 'edit' && Boolean(selectedPatient)}
+                onClose={closeModal}
+                title={`${t('patientsPage.modal.editTitle')} · ${selectedPatient?.hn || ''}`}
+                error={actionError}
+                size="xl"
+            >
+                <PatientForm key={selectedPatient?.hn} initialData={selectedPatient} onSubmit={handleUpdate} onCancel={closeModal} isLoading={actionLoading} />
+            </Modal>
 
-                                <div className="flex items-center gap-2 text-sm text-gray-600 mb-4 bg-gray-50 p-3 rounded-lg">
-                                    <Phone className="w-4 h-4 text-gray-400" />
-                                    <span>{patient.phone}</span>
-                                </div>
+            <ViewPatientModal isOpen={modal === 'view'} onClose={closeModal} patient={selectedPatient} />
 
-                                <div className="flex gap-2 pt-2 border-t border-gray-100">
-                                    <button
-                                        onClick={() => { setSelectedPatient(patient); setIsViewModalOpen(true); }}
-                                        className="flex-1 py-2 text-sm font-medium text-teal-700 bg-teal-50 rounded-lg hover:bg-teal-100"
-                                    >
-                                        {t('queueDashboard.actions.view')}
-                                    </button>
-                                    <button
-                                        onClick={() => { setSelectedPatient(patient); setIsEditModalOpen(true); }}
-                                        className="flex-1 py-2 text-sm font-medium text-blue-700 bg-blue-50 rounded-lg hover:bg-blue-100"
-                                    >
-                                        {t('queueDashboard.actions.update')}
-                                    </button>
-                                    <button
-                                        onClick={() => { setSelectedPatient(patient); setIsDeleteModalOpen(true); }}
-                                        className="p-2 text-red-600 bg-red-50 rounded-lg hover:bg-red-100"
-                                    >
-                                        <Trash2 size={20} />
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-
-                    {/* Pagination */}
-                    {totalPages > 1 && (
-                        <div className="flex items-center justify-between mt-6 bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
-                            <button
-                                onClick={() => setPage(p => Math.max(1, p - 1))}
-                                disabled={page === 1}
-                                className="p-2 rounded-lg hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed text-gray-600"
-                            >
-                                <ChevronLeft size={20} />
-                            </button>
-                            <span className="text-sm font-medium text-gray-700">
-                                Page {page} of {totalPages}
-                            </span>
-                            <button
-                                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                                disabled={page === totalPages}
-                                className="p-2 rounded-lg hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed text-gray-600"
-                            >
-                                <ChevronRight size={20} />
-                            </button>
-                        </div>
-                    )}
-                </>
-            )}
-
-            {/* Create Modal */}
-            {isCreateModalOpen && (
-                <div
-                    className="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-sm"
-                    onClick={() => setIsCreateModalOpen(false)}
-                >
-                    <div className="flex min-h-full items-center justify-center p-4">
-                        <div
-                            className="bg-white rounded-xl shadow-xl w-full max-w-2xl my-8 p-6 animate-in fade-in zoom-in-95 duration-200 relative"
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <h2 className="text-2xl font-bold text-gradient-brand mb-6">{t('patientsPage.modal.createTitle')}</h2>
-                            <PatientForm
-                                onSubmit={handleCreate}
-                                onCancel={() => setIsCreateModalOpen(false)}
-                                isLoading={actionLoading}
-                            />
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* Edit Modal */}
-            {isEditModalOpen && selectedPatient && (
-                <div
-                    className="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-sm"
-                    onClick={() => setIsEditModalOpen(false)}
-                >
-                    <div className="flex min-h-full items-center justify-center p-4">
-                        <div
-                            className="bg-white rounded-xl shadow-xl w-full max-w-2xl my-8 p-6 animate-in fade-in zoom-in-95 duration-200 relative"
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <div className="flex justify-between items-center mb-6">
-                                <h2 className="text-2xl font-bold text-gradient-brand">{t('patientsPage.modal.editTitle')}</h2>
-                                <span className="bg-primary-100 text-primary-800 text-xs font-bold px-2 py-1 rounded">
-                                    {selectedPatient.hn}
-                                </span>
-                            </div>
-                            <PatientForm
-                                initialData={selectedPatient}
-                                onSubmit={handleUpdate}
-                                onCancel={() => setIsEditModalOpen(false)}
-                                isLoading={actionLoading}
-                            />
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* View Modal */}
-            <ViewPatientModal
-                isOpen={isViewModalOpen}
-                onClose={() => setIsViewModalOpen(false)}
-                patient={selectedPatient}
-            />
-
-            {/* Delete Modal */}
-            {isDeleteModalOpen && selectedPatient && (
-                <div
-                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-                    onClick={() => setIsDeleteModalOpen(false)}
-                >
-                    <div
-                        className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 animate-in fade-in zoom-in-95 duration-200"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="flex items-center gap-4 mb-4 text-red-600">
-                            <div className="bg-red-50 p-3 rounded-full">
-                                <AlertTriangle className="w-8 h-8" />
-                            </div>
-                            <h2 className="text-xl font-bold text-gray-900">{t('patientsPage.modal.deleteTitle')}</h2>
-                        </div>
-
-                        <p className="text-gray-600 mb-6">
-                            {t('patientsPage.modal.deleteConfirm')} <span className="font-bold text-gray-900">{selectedPatient.firstName} {selectedPatient.lastName}</span> ({selectedPatient.hn})?
-                            {t('patientsPage.modal.deleteWarning')}
-                        </p>
-
-                        <div className="flex justify-end gap-3">
-                            <button
-                                onClick={() => setIsDeleteModalOpen(false)}
-                                className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 font-medium hover:bg-gray-50"
-                                disabled={actionLoading}
-                            >
-                                {t('patientsPage.modal.cancel')}
-                            </button>
-                            <button
-                                onClick={handleDelete}
-                                className="px-4 py-2 bg-red-600 text-white rounded-lg font-medium hover:bg-red-700 flex items-center gap-2"
-                                disabled={actionLoading}
-                            >
-                                {actionLoading && <Loader2 className="animate-spin w-4 h-4" />}
-                                {t('patientsPage.modal.deactivate')}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <Modal
+                open={modal === 'delete' && Boolean(selectedPatient)}
+                onClose={closeModal}
+                title={t('patientsPage.modal.deleteTitle')}
+                error={actionError}
+                size="sm"
+                footer={(
+                    <>
+                        <button type="button" onClick={closeModal} className={BUTTON_SECONDARY} disabled={actionLoading}>
+                            {t('patientsPage.modal.cancel')}
+                        </button>
+                        <button type="button" onClick={handleDelete} className={BUTTON_DANGER} disabled={actionLoading}>
+                            {actionLoading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                            {t('patientsPage.modal.deactivate')}
+                        </button>
+                    </>
+                )}
+            >
+                <p className="text-body">
+                    {t('patientsPage.modal.deleteConfirm')}{' '}
+                    <span className="font-semibold text-brand-dark">{personName(selectedPatient)}</span> ({selectedPatient?.hn})?{' '}
+                    {t('patientsPage.modal.deleteWarning')}
+                </p>
+            </Modal>
         </DashboardLayout>
     );
 };

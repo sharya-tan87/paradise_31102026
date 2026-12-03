@@ -1,5 +1,7 @@
 'use strict';
 
+const { addIndexIfMissing } = require('./helpers/schema');
+
 module.exports = {
     up: async (queryInterface, Sequelize) => {
         await queryInterface.createTable('invoices', {
@@ -69,7 +71,7 @@ module.exports = {
                 type: Sequelize.UUID,
                 allowNull: false,
                 references: {
-                    model: 'users',
+                    model: 'Users',
                     key: 'id'
                 },
                 onUpdate: 'CASCADE',
@@ -88,10 +90,10 @@ module.exports = {
         });
 
         // Add indexes
-        await queryInterface.addIndex('invoices', ['invoiceNumber']);
-        await queryInterface.addIndex('invoices', ['patientHN']);
-        await queryInterface.addIndex('invoices', ['paymentStatus']);
-        await queryInterface.addIndex('invoices', ['invoiceDate']);
+        await addIndexIfMissing(queryInterface, 'invoices', ['invoiceNumber']);
+        await addIndexIfMissing(queryInterface, 'invoices', ['patientHN']);
+        await addIndexIfMissing(queryInterface, 'invoices', ['paymentStatus']);
+        await addIndexIfMissing(queryInterface, 'invoices', ['invoiceDate']);
     },
 
     down: async (queryInterface, Sequelize) => {

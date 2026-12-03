@@ -53,12 +53,11 @@ const logger = winston.createLogger({
     ]
 });
 
-// Add console transport in development
-if (process.env.NODE_ENV !== 'production') {
-    logger.add(new winston.transports.Console({
-        format: logFormat
-    }));
-}
+// Console output in every environment: hosts such as Render only keep what
+// the process writes to stdout/stderr. Production gets one JSON object per line.
+logger.add(new winston.transports.Console({
+    format: process.env.NODE_ENV === 'production' ? jsonFormat : logFormat
+}));
 
 /**
  * Log a notification attempt

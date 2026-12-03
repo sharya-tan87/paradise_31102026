@@ -1,5 +1,7 @@
 'use strict';
 
+const { addIndexIfMissing } = require('./helpers/schema');
+
 module.exports = {
     up: async (queryInterface, Sequelize) => {
         await queryInterface.createTable('patients', {
@@ -81,9 +83,9 @@ module.exports = {
         });
 
         // Add indexes for performance
-        await queryInterface.addIndex('patients', ['hn']);
-        await queryInterface.addIndex('patients', ['email']);
-        await queryInterface.addIndex('patients', ['phone']);
+        await addIndexIfMissing(queryInterface, 'patients', ['hn']);
+        await addIndexIfMissing(queryInterface, 'patients', ['email']);
+        await addIndexIfMissing(queryInterface, 'patients', ['phone']);
     },
 
     down: async (queryInterface, Sequelize) => {

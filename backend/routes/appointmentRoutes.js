@@ -1,11 +1,12 @@
 /**
  * Appointment Routes
- * API routes for appointment request handling
+ * Public booking requests, the staff request queue and calendar appointments.
  */
 const express = require('express');
-const router = express.Router();
+const rateLimit = require('express-rate-limit');
 const {
     createAppointmentRequest,
+    createStaffAppointmentRequest,
     getAppointmentRequest,
     listAppointmentRequests,
     updateAppointmentStatus
@@ -16,91 +17,44 @@ const {
     updateAppointment,
     deleteAppointment
 } = require('../controllers/calendarController');
-const {
-    appointmentValidationRules,
-    validateAppointmentRequest
-} = require('../middleware/validateAppointmentRequest');
+const { validatePublicRequest, validateStaffRequest } = require('../middleware/validateAppointmentRequest');
 const authenticate = require('../middleware/authenticate');
 const authorizeRole = require('../middleware/authorizeRole');
+const { booking } = require('../config/business');
 
-/**
- * Public Routes
- */
+const router = express.Router();
 
-// Create a new appointment request
-// POST /api/appointments/request
-router.post(
-    '/request',
-    appointmentValidationRules,
-    validateAppointmentRequest,
-    createAppointmentRequest
-);
+const CLINICAL_ROLES = ['staff', 'dentist', 'manager', 'admin'];
+const clinical = [authenticate, authorizeRole(CLINICAL_ROLES)];
 
-/**
- * Protected Routes
- */
+const bookingLimiter = rateLimit({
+    windowMs: booking.rateLimit.windowMinutes * 60 * 1000,
+    limit: booking.rateLimit.maxRequests,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    // Only accepted requests count: they are what store data and send email/SMS.
+    skipFailedRequests: true,
+    message: {
+        success: false,
+        message: 'Too many booking requests from this device. Please try again later or call the clinic.'
+    }
+});
 
-// Calendar Events
-// GET /api/appointments/calendar
-router.get(
-    '/calendar',
-    authenticate,
-    authorizeRole(['admin', 'manager', 'staff', 'dentist']),
-    getCalendarAppointments
-);
+// Public booking form: POST /api/appointments/request
+router.post('/request', bookingLimiter, validatePublicRequest, createAppointmentRequest);
 
-// Create actual appointment (internal)
-// POST /api/appointments
-router.post(
-    '/',
-    authenticate,
-    authorizeRole(['admin', 'manager', 'staff', 'dentist']),
-    createAppointment
-);
+// Staff walk-in / phone request: POST /api/appointments/requests
+router.post('/requests', ...clinical, validateStaffRequest, createStaffAppointmentRequest);
 
-// Update actual appointment
-// PATCH /api/appointments/:id
-router.patch(
-    '/:id',
-    authenticate,
-    authorizeRole(['admin', 'manager', 'staff', 'dentist']),
-    updateAppointment
-);
+// Calendar appointments
+router.get('/calendar', ...clinical, getCalendarAppointments);
+router.post('/', ...clinical, createAppointment);
+router.patch('/:id', ...clinical, updateAppointment);
+router.delete('/:id', ...clinical, deleteAppointment);
 
-// Delete actual appointment
-// DELETE /api/appointments/:id
-router.delete(
-    '/:id',
-    authenticate,
-    authorizeRole(['admin', 'manager', 'staff', 'dentist']),
-    deleteAppointment
-);
-
-// List all appointment requests
-// GET /api/appointments
-router.get(
-    '/',
-    authenticate,
-    authorizeRole(['admin', 'manager', 'staff']),
-    listAppointmentRequests
-);
-
-// Update appointment status (Requests)
-// PATCH /api/appointments/:requestId/status
-router.patch(
-    '/:requestId/status',
-    authenticate,
-    authorizeRole(['admin', 'manager', 'staff']),
-    updateAppointmentStatus
-);
-
-// Get a specific appointment request
-// GET /api/appointments/:requestId
-router.get(
-    '/:requestId',
-    authenticate,
-    authorizeRole(['admin', 'manager', 'staff']),
-    getAppointmentRequest
-);
+// Request queue
+router.get('/', ...clinical, listAppointmentRequests);
+router.patch('/:requestId/status', ...clinical, updateAppointmentStatus);
+router.get('/:requestId', ...clinical, getAppointmentRequest);
 
 module.exports = router;

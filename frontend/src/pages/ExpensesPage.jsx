@@ -1,80 +1,105 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
-    DollarSign, Package, Plus, Search, Filter, Loader2,
-    Trash2, Edit, AlertCircle, FileText
+    DollarSign, Package, Plus, Search, Loader2, Trash2, Edit, AlertCircle, AlertTriangle, CheckCircle
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import DashboardLayout from '../components/DashboardLayout';
 import ExpenseFormModal from '../components/ExpenseFormModal';
 import InventoryFormModal from '../components/InventoryFormModal';
+import Modal from '../components/ui/Modal';
+import ErrorNotice from '../components/ui/ErrorNotice';
+import { formatDate as formatDateOnly } from '../components/clinical/format';
+import {
+    BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, FIELD_ERROR, ICON_BUTTON, INPUT, LABEL
+} from '../components/ui/styles';
 import {
     getExpenses, createExpense, updateExpense, deleteExpense,
     getInventory, createInventoryItem, updateInventoryItem, deleteInventoryItem
 } from '../services/api';
+import { formatTHB, sumMoney } from '../utils/money';
 
-const CATEGORIES = [
-    'Salaries', 'Supplies', 'Utilities', 'Rent', 'Equipment', 'Marketing', 'Other'
-];
+// Must match the Expense.category ENUM on the server.
+const CATEGORIES = ['Salaries', 'Supplies', 'Utilities', 'Rent', 'Equipment', 'Marketing', 'Other'];
+
+const CLOSED_MODAL = { open: false, data: null };
+
+const toError = (error, fallback) => ({ message: error.message || fallback, details: error.details });
+
+const TabButton = ({ active, onClick, icon, children, controls }) => (
+    <button
+        type="button"
+        role="tab"
+        aria-selected={active}
+        aria-controls={controls}
+        onClick={onClick}
+        className={`min-h-[44px] pb-3 px-4 font-semibold border-b-2 flex items-center gap-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${active
+            ? 'border-brand text-brand-dark'
+            : 'border-transparent text-body hover:text-brand-dark'
+            }`}
+    >
+        {icon}
+        {children}
+    </button>
+);
 
 const ExpensesPage = () => {
-    const { t } = useTranslation();
-    const [activeTab, setActiveTab] = useState('expenses'); // 'expenses' | 'inventory'
-    const [loading, setLoading] = useState(true);
+    const { t, i18n } = useTranslation();
+    const [activeTab, setActiveTab] = useState('expenses');
+    const [notice, setNotice] = useState('');
 
-    // Expense State
     const [expenses, setExpenses] = useState([]);
-    const [expenseFilters, setExpenseFilters] = useState({
-        category: '',
-        startDate: '',
-        endDate: ''
-    });
+    const [expensesLoading, setExpensesLoading] = useState(true);
+    const [expensesError, setExpensesError] = useState('');
+    const [expenseFilters, setExpenseFilters] = useState({ category: '', startDate: '', endDate: '' });
 
-    // Inventory State
     const [inventory, setInventory] = useState([]);
+    const [inventoryLoading, setInventoryLoading] = useState(true);
+    const [inventoryError, setInventoryError] = useState('');
     const [inventorySearch, setInventorySearch] = useState('');
     const [lowStockFilter, setLowStockFilter] = useState(false);
 
-    // Modals
-    const [expenseModal, setExpenseModal] = useState({ open: false, data: null });
-    const [inventoryModal, setInventoryModal] = useState({ open: false, data: null });
+    const [expenseModal, setExpenseModal] = useState(CLOSED_MODAL);
+    const [inventoryModal, setInventoryModal] = useState(CLOSED_MODAL);
     const [isSaving, setIsSaving] = useState(false);
-    const [message, setMessage] = useState({ type: '', text: '' });
+    const [saveError, setSaveError] = useState(null);
+    const [deleteTarget, setDeleteTarget] = useState(null); // { kind: 'expense' | 'inventory', item }
+    const [deleteError, setDeleteError] = useState(null);
+    const [isDeleting, setIsDeleting] = useState(false);
 
-    const fetchExpenses = async () => {
-        setLoading(true);
+    const isDateRangeInvalid = Boolean(expenseFilters.startDate && expenseFilters.endDate && expenseFilters.startDate > expenseFilters.endDate);
+
+    const fetchExpenses = useCallback(async () => {
+        if (isDateRangeInvalid) return;
+        setExpensesLoading(true);
+        setExpensesError('');
         try {
             const params = {};
             if (expenseFilters.category) params.category = expenseFilters.category;
             if (expenseFilters.startDate) params.startDate = expenseFilters.startDate;
             if (expenseFilters.endDate) params.endDate = expenseFilters.endDate;
             const res = await getExpenses(params);
-            setExpenses(res || []);
-        } catch {
-            showMessage('error', 'Failed to load expenses');
+            setExpenses(Array.isArray(res) ? res : []);
+        } catch (error) {
+            setExpenses([]);
+            setExpensesError(error.message || t('expenseInventory.errors.loadExpenses'));
         } finally {
-            setLoading(false);
+            setExpensesLoading(false);
         }
-    };
+    }, [expenseFilters, isDateRangeInvalid, t]);
 
-    const fetchInventory = async () => {
-        setLoading(true);
+    const fetchInventory = useCallback(async () => {
+        setInventoryLoading(true);
+        setInventoryError('');
         try {
-            const params = {};
-            if (lowStockFilter) params.lowStock = 'true';
-            const res = await getInventory(params);
-            // Client-side search for simplicity if API doesn't support generic search
-            let data = res || [];
-            if (inventorySearch) {
-                const searchLower = inventorySearch.toLowerCase();
-                data = data.filter(item => item.itemName.toLowerCase().includes(searchLower));
-            }
-            setInventory(data);
-        } catch {
-            showMessage('error', 'Failed to load inventory');
+            const res = await getInventory(lowStockFilter ? { lowStock: 'true' } : {});
+            setInventory(Array.isArray(res) ? res : []);
+        } catch (error) {
+            setInventory([]);
+            setInventoryError(error.message || t('expenseInventory.errors.loadInventory'));
         } finally {
-            setLoading(false);
+            setInventoryLoading(false);
         }
-    };
+    }, [lowStockFilter, t]);
 
     useEffect(() => {
         if (activeTab === 'expenses') {
@@ -82,321 +107,428 @@ const ExpensesPage = () => {
         } else {
             fetchInventory();
         }
-    }, [activeTab, expenseFilters, lowStockFilter]);
+    }, [activeTab, fetchExpenses, fetchInventory]);
 
-    // Re-filter inventory when search changes locally
     useEffect(() => {
-        if (activeTab === 'inventory' && !loading) {
-            fetchInventory();
-        }
-    }, [inventorySearch]);
+        if (!notice) return undefined;
+        const timer = setTimeout(() => setNotice(''), 5000);
+        return () => clearTimeout(timer);
+    }, [notice]);
 
-    const showMessage = (type, text) => {
-        setMessage({ type, text });
-        setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+    const searchLower = inventorySearch.trim().toLowerCase();
+    const visibleInventory = searchLower
+        ? inventory.filter(item => item.itemName.toLowerCase().includes(searchLower))
+        : inventory;
+    const totalExpenses = sumMoney(expenses.map(item => item.amount));
+
+    const formatDate = (value) => formatDateOnly(value, i18n.language);
+
+    const updateFilter = (field) => (e) => setExpenseFilters(prev => ({ ...prev, [field]: e.target.value }));
+
+    const openExpenseModal = (data = null) => {
+        setSaveError(null);
+        setExpenseModal({ open: true, data });
     };
 
-    // --- Expense Actions ---
+    const openInventoryModal = (data = null) => {
+        setSaveError(null);
+        setInventoryModal({ open: true, data });
+    };
+
     const handleSaveExpense = async (data) => {
         setIsSaving(true);
+        setSaveError(null);
         try {
             if (expenseModal.data?.id) {
                 await updateExpense(expenseModal.data.id, data);
-                showMessage('success', 'Expense updated successfully');
+                setNotice(t('expenseInventory.messages.expenseUpdated'));
             } else {
                 await createExpense(data);
-                showMessage('success', 'Expense added successfully');
+                setNotice(t('expenseInventory.messages.expenseAdded'));
             }
-            setExpenseModal({ open: false, data: null });
+            setExpenseModal(CLOSED_MODAL);
             fetchExpenses();
-        } catch {
-            showMessage('error', 'Failed to save expense');
+        } catch (error) {
+            setSaveError(toError(error, t('expenseInventory.errors.saveExpense')));
         } finally {
             setIsSaving(false);
         }
     };
 
-    const handleDeleteExpense = async (id) => {
-        if (!window.confirm('Are you sure you want to delete this expense?')) return;
-        try {
-            await deleteExpense(id);
-            showMessage('success', 'Expense deleted');
-            fetchExpenses();
-        } catch {
-            showMessage('error', 'Failed to delete expense');
-        }
-    };
-
-    // --- Inventory Actions ---
     const handleSaveInventory = async (data) => {
         setIsSaving(true);
+        setSaveError(null);
         try {
             if (inventoryModal.data?.id) {
                 await updateInventoryItem(inventoryModal.data.id, data);
-                showMessage('success', 'Item updated successfully');
+                setNotice(t('expenseInventory.messages.itemUpdated'));
             } else {
                 await createInventoryItem(data);
-                showMessage('success', 'Item added successfully');
+                setNotice(t('expenseInventory.messages.itemAdded'));
             }
-            setInventoryModal({ open: false, data: null });
+            setInventoryModal(CLOSED_MODAL);
             fetchInventory();
-        } catch {
-            showMessage('error', 'Failed to save item');
+        } catch (error) {
+            setSaveError(toError(error, t('expenseInventory.errors.saveItem')));
         } finally {
             setIsSaving(false);
         }
     };
 
-    const handleDeleteInventory = async (id) => {
-        if (!window.confirm('Are you sure you want to delete this item?')) return;
+    const requestDelete = (kind, item) => {
+        setDeleteError(null);
+        setDeleteTarget({ kind, item });
+    };
+
+    const confirmDelete = async () => {
+        const { kind, item } = deleteTarget;
+        setIsDeleting(true);
+        setDeleteError(null);
         try {
-            await deleteInventoryItem(id);
-            showMessage('success', 'Item deleted');
-            fetchInventory();
-        } catch {
-            showMessage('error', 'Failed to delete item');
+            if (kind === 'expense') {
+                await deleteExpense(item.id);
+                setNotice(t('expenseInventory.messages.expenseDeleted'));
+                fetchExpenses();
+            } else {
+                await deleteInventoryItem(item.id);
+                setNotice(t('expenseInventory.messages.itemDeleted'));
+                fetchInventory();
+            }
+            setDeleteTarget(null);
+        } catch (error) {
+            setDeleteError(toError(error, t('expenseInventory.errors.delete')));
+        } finally {
+            setIsDeleting(false);
         }
     };
 
-    const totalExpenses = expenses.reduce((sum, item) => sum + parseFloat(item.amount), 0);
+    const rowActions = (kind, item, label) => (
+        <div className="flex items-center justify-end gap-1">
+            <button
+                type="button"
+                onClick={() => (kind === 'expense' ? openExpenseModal(item) : openInventoryModal(item))}
+                className={ICON_BUTTON}
+                aria-label={`${t('expenseInventory.edit')}: ${label}`}
+                title={t('expenseInventory.edit')}
+            >
+                <Edit size={18} aria-hidden="true" />
+            </button>
+            <button
+                type="button"
+                onClick={() => requestDelete(kind, item)}
+                className={ICON_BUTTON}
+                aria-label={`${t('expenseInventory.delete')}: ${label}`}
+                title={t('expenseInventory.delete')}
+            >
+                <Trash2 size={18} aria-hidden="true" />
+            </button>
+        </div>
+    );
+
+    const renderExpenses = () => {
+        if (isDateRangeInvalid) return null;
+        if (expensesLoading) {
+            return (
+                <div className="flex justify-center py-16" role="status" aria-label={t('expenseInventory.loading')}>
+                    <Loader2 className="h-10 w-10 animate-spin text-brand" aria-hidden="true" />
+                </div>
+            );
+        }
+        if (expensesError) {
+            return <ErrorNotice error={expensesError} onRetry={fetchExpenses} />;
+        }
+        if (expenses.length === 0) {
+            return <p className={`${CARD} p-10 text-center text-body`}>{t('expenseInventory.expensesTable.noData')}</p>;
+        }
+        return (
+            <>
+                <div className={`hidden md:block ${CARD} overflow-x-auto`}>
+                    <table className="w-full text-left border-collapse">
+                        <thead>
+                            <tr className="bg-brand-light text-brand-dark text-sm">
+                                <th scope="col" className="px-6 py-4 font-semibold">{t('expenseInventory.expensesTable.date')}</th>
+                                <th scope="col" className="px-6 py-4 font-semibold">{t('expenseInventory.expensesTable.category')}</th>
+                                <th scope="col" className="px-6 py-4 font-semibold">{t('expenseInventory.expensesTable.description')}</th>
+                                <th scope="col" className="px-6 py-4 font-semibold">{t('expenseInventory.expensesTable.vendor')}</th>
+                                <th scope="col" className="px-6 py-4 font-semibold text-right">{t('expenseInventory.expensesTable.amount')}</th>
+                                <th scope="col" className="px-6 py-4 font-semibold text-right">{t('expenseInventory.expensesTable.actions')}</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-brand-light">
+                            {expenses.map(exp => (
+                                <tr key={exp.id} className="hover:bg-brand-light/30 transition-colors">
+                                    <td className="px-6 py-4 text-sm text-body whitespace-nowrap">{formatDate(exp.expenseDate)}</td>
+                                    <td className="px-6 py-4 text-sm">
+                                        <span className="border border-brand-light text-brand-dark px-2 py-1 rounded text-xs font-semibold">{t(`expenseInventory.categories.${exp.category}`, { defaultValue: exp.category })}</span>
+                                    </td>
+                                    <td className="px-6 py-4 text-sm text-body max-w-xs truncate">{exp.description}</td>
+                                    <td className="px-6 py-4 text-sm text-body">{exp.vendor || '-'}</td>
+                                    <td className="px-6 py-4 text-sm font-semibold font-mono text-body text-right">{formatTHB(exp.amount)}</td>
+                                    <td className="px-6 py-4">{rowActions('expense', exp, exp.description)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+
+                <ul className="md:hidden space-y-3">
+                    {expenses.map(exp => (
+                        <li key={exp.id} className={`${CARD} p-4`}>
+                            <div className="flex justify-between items-start gap-3">
+                                <div className="min-w-0">
+                                    <p className="font-semibold text-brand-dark break-words">{exp.description}</p>
+                                    <p className="text-sm text-body">{formatDate(exp.expenseDate)} · {t(`expenseInventory.categories.${exp.category}`, { defaultValue: exp.category })}</p>
+                                    {exp.vendor && <p className="text-sm text-body">{exp.vendor}</p>}
+                                </div>
+                                <p className="font-mono font-semibold text-brand-dark shrink-0">{formatTHB(exp.amount)}</p>
+                            </div>
+                            <div className="mt-2 pt-2 border-t border-brand-light">{rowActions('expense', exp, exp.description)}</div>
+                        </li>
+                    ))}
+                </ul>
+            </>
+        );
+    };
+
+    const renderInventory = () => {
+        if (inventoryLoading) {
+            return (
+                <div className="flex justify-center py-16" role="status" aria-label={t('expenseInventory.loading')}>
+                    <Loader2 className="h-10 w-10 animate-spin text-brand" aria-hidden="true" />
+                </div>
+            );
+        }
+        if (inventoryError) {
+            return <ErrorNotice error={inventoryError} onRetry={fetchInventory} />;
+        }
+        if (visibleInventory.length === 0) {
+            return <p className={`${CARD} p-10 text-center text-body`}>{t('expenseInventory.inventoryTable.noData')}</p>;
+        }
+
+        const lowStockBadge = (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-status-warning">
+                <AlertTriangle size={14} aria-hidden="true" />
+                {t('expenseInventory.inventoryTable.lowStock')}
+            </span>
+        );
+
+        return (
+            <>
+                <div className={`hidden md:block ${CARD} overflow-x-auto`}>
+                    <table className="w-full text-left border-collapse">
+                        <thead>
+                            <tr className="bg-brand-light text-brand-dark text-sm">
+                                <th scope="col" className="px-6 py-4 font-semibold">{t('expenseInventory.inventoryTable.itemName')}</th>
+                                <th scope="col" className="px-6 py-4 font-semibold">{t('expenseInventory.inventoryTable.quantity')}</th>
+                                <th scope="col" className="px-6 py-4 font-semibold">{t('expenseInventory.inventoryTable.reorderLevel')}</th>
+                                <th scope="col" className="px-6 py-4 font-semibold">{t('expenseInventory.inventoryTable.supplier')}</th>
+                                <th scope="col" className="px-6 py-4 font-semibold text-right">{t('expenseInventory.inventoryTable.unitCost')}</th>
+                                <th scope="col" className="px-6 py-4 font-semibold text-right">{t('expenseInventory.inventoryTable.actions')}</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-brand-light">
+                            {visibleInventory.map(item => {
+                                const isLow = item.quantity <= item.reorderLevel;
+                                return (
+                                    <tr key={item.id} className="hover:bg-brand-light/30 transition-colors">
+                                        <td className="px-6 py-4 text-sm font-semibold text-body">
+                                            <span className="flex flex-wrap items-center gap-2">{item.itemName}{isLow && lowStockBadge}</span>
+                                        </td>
+                                        <td className={`px-6 py-4 text-sm font-semibold ${isLow ? 'text-status-warning' : 'text-body'}`}>{item.quantity}</td>
+                                        <td className="px-6 py-4 text-sm text-body">{item.reorderLevel}</td>
+                                        <td className="px-6 py-4 text-sm text-body">{item.supplier || '-'}</td>
+                                        <td className="px-6 py-4 text-sm font-semibold font-mono text-body text-right">{formatTHB(item.unitCost)}</td>
+                                        <td className="px-6 py-4">{rowActions('inventory', item, item.itemName)}</td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+
+                <ul className="md:hidden space-y-3">
+                    {visibleInventory.map(item => {
+                        const isLow = item.quantity <= item.reorderLevel;
+                        return (
+                            <li key={item.id} className={`${CARD} p-4`}>
+                                <div className="flex justify-between items-start gap-3">
+                                    <div className="min-w-0">
+                                        <p className="font-semibold text-brand-dark break-words">{item.itemName}</p>
+                                        {isLow && lowStockBadge}
+                                        {item.supplier && <p className="text-sm text-body">{item.supplier}</p>}
+                                    </div>
+                                    <p className="font-mono font-semibold text-brand-dark shrink-0">{formatTHB(item.unitCost)}</p>
+                                </div>
+                                <dl className="grid grid-cols-2 gap-2 mt-3 text-sm">
+                                    <div>
+                                        <dt className="text-body/80">{t('expenseInventory.inventoryTable.quantity')}</dt>
+                                        <dd className={`font-semibold ${isLow ? 'text-status-warning' : 'text-body'}`}>{item.quantity}</dd>
+                                    </div>
+                                    <div>
+                                        <dt className="text-body/80">{t('expenseInventory.inventoryTable.reorderLevel')}</dt>
+                                        <dd className="text-body">{item.reorderLevel}</dd>
+                                    </div>
+                                </dl>
+                                <div className="mt-2 pt-2 border-t border-brand-light">{rowActions('inventory', item, item.itemName)}</div>
+                            </li>
+                        );
+                    })}
+                </ul>
+            </>
+        );
+    };
 
     return (
         <DashboardLayout title={t('expenseInventory.title')}>
             <div className="flex flex-col h-full">
-                {/* Page Header */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-                    <div>
-                        <h1 className="text-3xl font-bold text-gradient-brand flex items-center gap-3">
-                            {activeTab === 'expenses' ? <DollarSign className="text-teal-600" /> : <Package className="text-teal-600" />}
-                            {t('expenseInventory.title')}
-                        </h1>
-                        <p className="text-text-secondary mt-1">{t('expenseInventory.subtitle')}</p>
-                    </div>
+                <div className="mb-8">
+                    <h1 className="text-3xl font-bold text-brand-dark flex items-center gap-3">
+                        {activeTab === 'expenses' ? <DollarSign className="text-brand" aria-hidden="true" /> : <Package className="text-brand" aria-hidden="true" />}
+                        {t('expenseInventory.title')}
+                    </h1>
+                    <p className="text-body mt-1">{t('expenseInventory.subtitle')}</p>
                 </div>
 
-                {/* Tabs */}
-                <div className="flex gap-4 mb-6 border-b border-gray-200">
-                    <button
-                        onClick={() => setActiveTab('expenses')}
-                        className={`pb-3 px-4 text-sm font-semibold transition-colors border-b-2 ${activeTab === 'expenses'
-                            ? 'border-teal-600 text-teal-600'
-                            : 'border-transparent text-gray-500 hover:text-gray-700'
-                            }`}
-                    >
+                <div className="flex gap-4 mb-6 border-b border-brand-light" role="tablist" aria-label={t('expenseInventory.title')}>
+                    <TabButton active={activeTab === 'expenses'} onClick={() => setActiveTab('expenses')} controls="expenses-panel" icon={<DollarSign size={18} className="text-brand" aria-hidden="true" />}>
                         {t('expenseInventory.tabs.expenses')}
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('inventory')}
-                        className={`pb-3 px-4 text-sm font-semibold transition-colors border-b-2 ${activeTab === 'inventory'
-                            ? 'border-teal-600 text-teal-600'
-                            : 'border-transparent text-gray-500 hover:text-gray-700'
-                            }`}
-                    >
+                    </TabButton>
+                    <TabButton active={activeTab === 'inventory'} onClick={() => setActiveTab('inventory')} controls="inventory-panel" icon={<Package size={18} className="text-brand" aria-hidden="true" />}>
                         {t('expenseInventory.tabs.inventory')}
-                    </button>
+                    </TabButton>
                 </div>
 
-                {/* Success/Error Message */}
-                {message.text && (
-                    <div className={`mb-6 p-4 rounded-lg flex items-center gap-3 ${message.type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
-                        {message.text}
+                {notice && (
+                    <div role="status" className="mb-6 p-4 rounded-lg border border-status-success bg-white text-status-success flex items-center gap-3">
+                        <CheckCircle size={20} aria-hidden="true" />
+                        {notice}
                     </div>
                 )}
 
-                {/* EXPENSES CONTENT */}
                 {activeTab === 'expenses' && (
-                    <>
-                        {/* Filters & Actions */}
-                        <div className="bg-white p-4 rounded-xl border border-primary-100 shadow-sm mb-6 flex flex-col md:flex-row gap-4 justify-between items-end">
-                            <div className="flex flex-col md:flex-row gap-4 w-full md:w-auto">
-                                <div className="flex flex-col gap-1">
-                                    <label className="text-xs font-semibold text-text-secondary">{t('expenseInventory.filters.category')}</label>
-                                    <select
-                                        value={expenseFilters.category}
-                                        onChange={(e) => setExpenseFilters(prev => ({ ...prev, category: e.target.value }))}
-                                        className="px-3 py-2 border border-gray-200 rounded-lg outline-none focus:border-teal-500 text-sm bg-white"
-                                    >
+                    <section id="expenses-panel" role="tabpanel">
+                        <div className={`${CARD} p-4 mb-6 flex flex-col md:flex-row gap-4 justify-between md:items-end`}>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full md:w-auto">
+                                <div>
+                                    <label htmlFor="expense-filter-category" className={LABEL}>{t('expenseInventory.filters.category')}</label>
+                                    <select id="expense-filter-category" value={expenseFilters.category} onChange={updateFilter('category')} className={INPUT}>
                                         <option value="">{t('expenseInventory.filters.allCategories')}</option>
-                                        {CATEGORIES.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+                                        {CATEGORIES.map(cat => <option key={cat} value={cat}>{t(`expenseInventory.categories.${cat}`)}</option>)}
                                     </select>
                                 </div>
-                                <div className="flex flex-col gap-1">
-                                    <label className="text-xs font-semibold text-text-secondary">{t('expenseInventory.filters.startDate')}</label>
-                                    <input
-                                        type="date"
-                                        value={expenseFilters.startDate}
-                                        onChange={(e) => setExpenseFilters(prev => ({ ...prev, startDate: e.target.value }))}
-                                        className="px-3 py-2 border border-gray-200 rounded-lg outline-none focus:border-teal-500 text-sm"
-                                    />
+                                <div>
+                                    <label htmlFor="expense-filter-start" className={LABEL}>{t('expenseInventory.filters.startDate')}</label>
+                                    <input id="expense-filter-start" type="date" value={expenseFilters.startDate} onChange={updateFilter('startDate')} className={INPUT} />
                                 </div>
-                                <div className="flex flex-col gap-1">
-                                    <label className="text-xs font-semibold text-text-secondary">{t('expenseInventory.filters.endDate')}</label>
-                                    <input
-                                        type="date"
-                                        value={expenseFilters.endDate}
-                                        onChange={(e) => setExpenseFilters(prev => ({ ...prev, endDate: e.target.value }))}
-                                        className="px-3 py-2 border border-gray-200 rounded-lg outline-none focus:border-teal-500 text-sm"
-                                    />
+                                <div>
+                                    <label htmlFor="expense-filter-end" className={LABEL}>{t('expenseInventory.filters.endDate')}</label>
+                                    <input id="expense-filter-end" type="date" value={expenseFilters.endDate} min={expenseFilters.startDate || undefined} onChange={updateFilter('endDate')} className={INPUT} />
                                 </div>
                             </div>
-                            <button
-                                onClick={() => setExpenseModal({ open: true, data: null })}
-                                className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2.5 rounded-lg font-medium flex items-center gap-2 shadow-sm transition-all whitespace-nowrap"
-                            >
-                                <Plus size={20} />
+                            <button type="button" onClick={() => openExpenseModal()} className={`${BUTTON_PRIMARY} whitespace-nowrap`}>
+                                <Plus size={20} aria-hidden="true" />
                                 {t('expenseInventory.addExpense')}
                             </button>
                         </div>
 
-                        {/* Totals */}
-                        <div className="mb-6 grid grid-cols-1 md:grid-cols-3 gap-4">
-                            <div className="bg-white p-5 rounded-xl shadow-sm border border-primary-100">
-                                <p className="text-text-secondary text-sm font-medium">{t('expenseInventory.totalExpenses')}</p>
-                                <h3 className="text-2xl font-bold text-brand-dark mt-1">฿{totalExpenses.toLocaleString(undefined, { minimumFractionDigits: 2 })}</h3>
-                            </div>
-                        </div>
+                        {isDateRangeInvalid && (
+                            <p role="alert" className={`${FIELD_ERROR} mb-6 flex items-center gap-2`}>
+                                <AlertCircle size={16} aria-hidden="true" />
+                                {t('expenseInventory.errors.dateRange')}
+                            </p>
+                        )}
 
-                        {/* Table */}
-                        <div className="bg-white rounded-xl shadow-soft border border-primary-100 overflow-hidden">
-                            <table className="w-full text-left border-collapse">
-                                <thead>
-                                    <tr className="bg-primary-50/50 text-gray-700 text-sm border-b border-primary-100">
-                                        <th className="px-6 py-4 font-semibold">{t('expenseInventory.expensesTable.date')}</th>
-                                        <th className="px-6 py-4 font-semibold">{t('expenseInventory.expensesTable.category')}</th>
-                                        <th className="px-6 py-4 font-semibold">{t('expenseInventory.expensesTable.description')}</th>
-                                        <th className="px-6 py-4 font-semibold">{t('expenseInventory.expensesTable.vendor')}</th>
-                                        <th className="px-6 py-4 font-semibold text-right">{t('expenseInventory.expensesTable.amount')}</th>
-                                        <th className="px-6 py-4 font-semibold text-right">{t('expenseInventory.expensesTable.actions')}</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100">
-                                    {loading ? (
-                                        <tr><td colSpan="6" className="text-center py-10"><Loader2 className="animate-spin inline text-teal-600" /></td></tr>
-                                    ) : expenses.length === 0 ? (
-                                        <tr><td colSpan="6" className="text-center py-10 text-gray-400">{t('expenseInventory.expensesTable.noData')}</td></tr>
-                                    ) : (
-                                        expenses.map(exp => (
-                                            <tr key={exp.id} className="hover:bg-gray-50 transition-colors">
-                                                <td className="px-6 py-4 text-sm text-text-secondary">{exp.expenseDate}</td>
-                                                <td className="px-6 py-4 text-sm text-text-secondary">
-                                                    <span className="bg-gray-100 text-gray-700 px-2 py-1 rounded text-xs font-semibold">{exp.category}</span>
-                                                </td>
-                                                <td className="px-6 py-4 text-sm text-text-secondary max-w-xs truncate">{exp.description}</td>
-                                                <td className="px-6 py-4 text-sm text-text-secondary">{exp.vendor || '-'}</td>
-                                                <td className="px-6 py-4 text-sm font-semibold text-text-secondary text-right">฿{parseFloat(exp.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                                                <td className="px-6 py-4 text-right">
-                                                    <div className="flex items-center justify-end gap-2">
-                                                        <button onClick={() => setExpenseModal({ open: true, data: exp })} className="text-blue-600 hover:text-blue-800 p-1"><Edit size={16} /></button>
-                                                        <button onClick={() => handleDeleteExpense(exp.id)} className="text-red-600 hover:text-red-800 p-1"><Trash2 size={16} /></button>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </>
+                        {!isDateRangeInvalid && !expensesLoading && !expensesError && (
+                            <div className="mb-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div className={`${CARD} p-6`}>
+                                    <p className="text-body text-sm">{t('expenseInventory.totalExpenses')}</p>
+                                    <p className="text-2xl font-bold text-brand-dark mt-1">{formatTHB(totalExpenses)}</p>
+                                </div>
+                            </div>
+                        )}
+
+                        {renderExpenses()}
+                    </section>
                 )}
 
-                {/* INVENTORY CONTENT */}
                 {activeTab === 'inventory' && (
-                    <>
-                        <div className="bg-white p-4 rounded-xl border border-primary-100 shadow-sm mb-6 flex flex-col md:flex-row gap-4 justify-between">
-                            <div className="flex flex-col md:flex-row gap-4 flex-grow">
+                    <section id="inventory-panel" role="tabpanel">
+                        <div className={`${CARD} p-4 mb-6 flex flex-col md:flex-row gap-4 justify-between md:items-center`}>
+                            <div className="flex flex-col md:flex-row gap-4 flex-grow md:items-center">
                                 <div className="relative flex-grow max-w-md">
-                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 h-5 w-5" />
+                                    <label htmlFor="inventory-search" className="sr-only">{t('expenseInventory.filters.searchInventory')}</label>
+                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-brand h-5 w-5" aria-hidden="true" />
                                     <input
-                                        type="text"
+                                        id="inventory-search"
+                                        type="search"
                                         placeholder={t('expenseInventory.filters.searchInventory')}
                                         value={inventorySearch}
                                         onChange={(e) => setInventorySearch(e.target.value)}
-                                        className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
+                                        className={`${INPUT} pl-10`}
                                     />
                                 </div>
-                                <label className="flex items-center gap-2 cursor-pointer select-none">
+                                <label className="flex items-center gap-2 cursor-pointer select-none min-h-[44px]">
                                     <input
                                         type="checkbox"
                                         checked={lowStockFilter}
                                         onChange={(e) => setLowStockFilter(e.target.checked)}
-                                        className="w-4 h-4 text-teal-600 rounded focus:ring-teal-500 border-gray-300"
+                                        className="h-5 w-5 rounded border-brand-light text-brand focus:ring-brand"
                                     />
-                                    <span className="text-sm font-medium text-text-secondary">{t('expenseInventory.filters.lowStock')}</span>
+                                    <span className="text-sm font-semibold text-body">{t('expenseInventory.filters.lowStock')}</span>
                                 </label>
                             </div>
-                            <button
-                                onClick={() => setInventoryModal({ open: true, data: null })}
-                                className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2.5 rounded-lg font-medium flex items-center gap-2 shadow-sm transition-all whitespace-nowrap"
-                            >
-                                <Plus size={20} />
+                            <button type="button" onClick={() => openInventoryModal()} className={`${BUTTON_PRIMARY} whitespace-nowrap`}>
+                                <Plus size={20} aria-hidden="true" />
                                 {t('expenseInventory.addItem')}
                             </button>
                         </div>
 
-                        <div className="bg-white rounded-xl shadow-soft border border-primary-100 overflow-hidden">
-                            <table className="w-full text-left border-collapse">
-                                <thead>
-                                    <tr className="bg-primary-50/50 text-gray-700 text-sm border-b border-primary-100">
-                                        <th className="px-6 py-4 font-semibold">{t('expenseInventory.inventoryTable.itemName')}</th>
-                                        <th className="px-6 py-4 font-semibold">{t('expenseInventory.inventoryTable.quantity')}</th>
-                                        <th className="px-6 py-4 font-semibold">{t('expenseInventory.inventoryTable.reorderLevel')}</th>
-                                        <th className="px-6 py-4 font-semibold">{t('expenseInventory.inventoryTable.supplier')}</th>
-                                        <th className="px-6 py-4 font-semibold text-right">{t('expenseInventory.inventoryTable.unitCost')}</th>
-                                        <th className="px-6 py-4 font-semibold text-right">{t('expenseInventory.inventoryTable.actions')}</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100">
-                                    {loading ? (
-                                        <tr><td colSpan="6" className="text-center py-10"><Loader2 className="animate-spin inline text-teal-600" /></td></tr>
-                                    ) : inventory.length === 0 ? (
-                                        <tr><td colSpan="6" className="text-center py-10 text-gray-400">{t('expenseInventory.inventoryTable.noData')}</td></tr>
-                                    ) : (
-                                        inventory.map(item => {
-                                            const isLow = item.quantity <= item.reorderLevel;
-                                            return (
-                                                <tr key={item.id} className={`hover:bg-gray-50 transition-colors ${isLow ? 'bg-amber-50' : ''}`}>
-                                                    <td className="px-6 py-4 text-sm font-medium text-text-secondary flex items-center gap-2">
-                                                        {item.itemName}
-                                                        {isLow && <AlertCircle size={14} className="text-amber-500" title="Low Stock" />}
-                                                    </td>
-                                                    <td className={`px-6 py-4 text-sm font-bold ${isLow ? 'text-amber-600' : 'text-text-secondary'}`}>
-                                                        {item.quantity}
-                                                    </td>
-                                                    <td className="px-6 py-4 text-sm text-text-secondary">{item.reorderLevel}</td>
-                                                    <td className="px-6 py-4 text-sm text-text-secondary">{item.supplier || '-'}</td>
-                                                    <td className="px-6 py-4 text-sm font-semibold text-text-secondary text-right">฿{parseFloat(item.unitCost).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-                                                    <td className="px-6 py-4 text-right">
-                                                        <div className="flex items-center justify-end gap-2">
-                                                            <button onClick={() => setInventoryModal({ open: true, data: item })} className="text-blue-600 hover:text-blue-800 p-1"><Edit size={16} /></button>
-                                                            <button onClick={() => handleDeleteInventory(item.id)} className="text-red-600 hover:text-red-800 p-1"><Trash2 size={16} /></button>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </>
+                        {renderInventory()}
+                    </section>
                 )}
             </div>
 
             <ExpenseFormModal
                 isOpen={expenseModal.open}
-                onClose={() => setExpenseModal({ open: false, data: null })}
+                onClose={() => setExpenseModal(CLOSED_MODAL)}
                 onSubmit={handleSaveExpense}
                 initialData={expenseModal.data}
                 isLoading={isSaving}
+                error={saveError}
+                categories={CATEGORIES}
             />
 
             <InventoryFormModal
                 isOpen={inventoryModal.open}
-                onClose={() => setInventoryModal({ open: false, data: null })}
+                onClose={() => setInventoryModal(CLOSED_MODAL)}
                 onSubmit={handleSaveInventory}
                 initialData={inventoryModal.data}
                 isLoading={isSaving}
+                error={saveError}
             />
+
+            <Modal
+                open={Boolean(deleteTarget)}
+                onClose={() => setDeleteTarget(null)}
+                size="sm"
+                title={deleteTarget?.kind === 'inventory' ? t('expenseInventory.deleteModal.itemTitle') : t('expenseInventory.deleteModal.expenseTitle')}
+                error={deleteError}
+                footer={(
+                    <>
+                        <button type="button" onClick={() => setDeleteTarget(null)} className={BUTTON_SECONDARY}>{t('expenseInventory.cancel')}</button>
+                        <button type="button" onClick={confirmDelete} disabled={isDeleting} className={BUTTON_DANGER}>
+                            {isDeleting ? <Loader2 className="animate-spin" size={18} aria-hidden="true" /> : <Trash2 size={18} aria-hidden="true" />}
+                            {t('expenseInventory.delete')}
+                        </button>
+                    </>
+                )}
+            >
+                <p className="text-body">
+                    {t('expenseInventory.deleteModal.confirm', {
+                        name: deleteTarget?.kind === 'inventory' ? deleteTarget?.item.itemName : deleteTarget?.item.description
+                    })}
+                </p>
+            </Modal>
         </DashboardLayout>
     );
 };

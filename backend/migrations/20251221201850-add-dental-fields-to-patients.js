@@ -1,12 +1,14 @@
 'use strict';
 
+const { addColumnIfMissing } = require('./helpers/schema');
+
 module.exports = {
   up: async (queryInterface, Sequelize) => {
-    await queryInterface.addColumn('patients', 'dentalComplaint', {
+    await addColumnIfMissing(queryInterface, 'patients', 'dentalComplaint', {
       type: Sequelize.TEXT,
       allowNull: true
     });
-    await queryInterface.addColumn('patients', 'lastDentalVisit', {
+    await addColumnIfMissing(queryInterface, 'patients', 'lastDentalVisit', {
       type: Sequelize.STRING(100),
       allowNull: true
     });

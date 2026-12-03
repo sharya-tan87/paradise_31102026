@@ -2,11 +2,8 @@
 const { Model } = require('sequelize');
 
 module.exports = (sequelize, DataTypes) => {
-    class DentistService extends Model {
-        static associate(models) {
-            // This is a junction table, associations are defined in DentistProfile and Service
-        }
-    }
+    // Join model for DentistProfile <-> Service; the associations are declared on those two models.
+    class DentistService extends Model {}
 
     DentistService.init({
         id: {

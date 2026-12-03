@@ -20,6 +20,9 @@ dist/
 dist-ssr/
 build/
 
+# Personal Claude Code settings (may contain local commands and credentials)
+.claude/settings.local.json
+
 # IDE and Editor
 .vscode/*
 !.vscode/extensions.json
@@ -38,9 +41,9 @@ Thumbs.db
 coverage/
 .nyc_output/
 
-# Uploads (keep structure, ignore contents)
-uploads/*
-!uploads/.gitkeep
+# User uploads (staff and dentist photos) are runtime data, never committed.
+# The backend creates the directories it needs.
+backend/uploads/
 
 # Temp files
 *.tmp

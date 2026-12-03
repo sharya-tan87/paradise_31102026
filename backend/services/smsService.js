@@ -80,7 +80,6 @@ const generateAppointmentConfirmationMessage = (requestId) => {
  * @param {Object} appointmentData - Appointment request data
  * @param {string} appointmentData.requestId - Unique request identifier
  * @param {string} appointmentData.phone - Patient's phone number
- * @param {string} appointmentData.name - Patient's name (for logging)
  * @returns {Promise<boolean>} Success status
  */
 const sendAppointmentConfirmationSMS = async (appointmentData) => {
@@ -110,8 +109,7 @@ const sendAppointmentConfirmationSMS = async (appointmentData) => {
         if (!toPhone) {
             logger.logNotification('sms', false, {
                 requestId: appointmentData.requestId,
-                reason: 'Invalid phone number format',
-                phone: appointmentData.phone
+                reason: 'Invalid phone number format'
             });
             return false;
         }
@@ -128,7 +126,6 @@ const sendAppointmentConfirmationSMS = async (appointmentData) => {
 
         logger.logNotification('sms', true, {
             requestId: appointmentData.requestId,
-            recipient: toPhone,
             messageSid: message.sid,
             status: message.status
         });
@@ -138,8 +135,7 @@ const sendAppointmentConfirmationSMS = async (appointmentData) => {
         logger.logNotification('sms', false, {
             requestId: appointmentData.requestId,
             error: error.message,
-            code: error.code,
-            phone: appointmentData.phone
+            code: error.code
         });
         return false;
     }

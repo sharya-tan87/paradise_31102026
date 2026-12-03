@@ -4,15 +4,13 @@ const { Model } = require('sequelize');
 module.exports = (sequelize, DataTypes) => {
     class DentistProfile extends Model {
         static associate(models) {
-            // DentistProfile belongs to a User
             DentistProfile.belongsTo(models.User, {
                 foreignKey: 'userId',
                 as: 'user'
             });
 
-            // DentistProfile can have many Services
             DentistProfile.belongsToMany(models.Service, {
-                through: 'DentistServices',
+                through: models.DentistService,
                 foreignKey: 'dentistProfileId',
                 otherKey: 'serviceId',
                 as: 'services'
@@ -79,6 +77,10 @@ module.exports = (sequelize, DataTypes) => {
             type: DataTypes.JSON, // {start: "09:00", end: "17:00"}
             allowNull: true,
             defaultValue: { start: "09:00", end: "17:00" }
+        },
+        imagePath: {
+            type: DataTypes.STRING(255),
+            allowNull: true
         }
     }, {
         sequelize,

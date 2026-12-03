@@ -1,444 +1,448 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
-    Users, Plus, Search, Edit, UserX, UserCheck, Trash2,
-    Shield, Filter, Loader2, CheckCircle, XCircle, Stethoscope
+    Users, Plus, Search, Edit, UserX, UserCheck, Trash2, Shield, Loader2, CheckCircle, XCircle,
+    Stethoscope, KeyRound, Copy
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import DashboardLayout from '../components/DashboardLayout';
 import UserFormModal from '../components/UserFormModal';
 import DentistProfileModal from '../components/DentistProfileModal';
+import Modal from '../components/ui/Modal';
+import ErrorNotice from '../components/ui/ErrorNotice';
 import {
-    getAdminUsers, createAdminUser, updateAdminUser,
-    deactivateAdminUser, activateAdminUser, deleteAdminUser
+    BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, ICON_BUTTON, INPUT, LABEL
+} from '../components/ui/styles';
+import {
+    getAdminUsers, createAdminUser, updateAdminUser, deactivateAdminUser, activateAdminUser,
+    deleteAdminUser, resetAdminUserPassword
 } from '../services/api';
+import useSession from '../utils/useSession';
 
-const ROLES = [
-    { value: 'all', labelKey: 'adminTools.roleFilter.all' },
-    { value: 'admin', labelKey: 'staffDashboard.role.admin' },
-    { value: 'manager', labelKey: 'staffDashboard.role.manager' },
-    { value: 'dentist', labelKey: 'staffDashboard.role.dentist' },
-    { value: 'staff', labelKey: 'staffDashboard.role.staff' },
-    { value: 'patient', labelKey: 'staffDashboard.role.patient' }
-];
+const ALL_ROLES = ['admin', 'manager', 'dentist', 'staff', 'patient'];
 
-const getRoleBadgeClass = (role) => {
-    switch (role) {
-        case 'admin': return 'bg-purple-100 text-purple-700';
-        case 'manager': return 'bg-blue-100 text-blue-700';
-        case 'dentist': return 'bg-teal-100 text-teal-700';
-        case 'staff': return 'bg-gray-100 text-gray-700';
-        case 'patient': return 'bg-green-100 text-green-700';
-        default: return 'bg-gray-100 text-gray-700';
-    }
+// User-administration policy: a manager manages staff/dentist/patient accounts, an admin manages everyone.
+const MANAGEABLE_ROLES = {
+    admin: ALL_ROLES,
+    manager: ['dentist', 'staff', 'patient']
 };
+
+const ROLE_BADGE_CLASS = {
+    admin: 'bg-brand-dark text-white border-brand-dark',
+    manager: 'bg-brand text-white border-brand',
+    dentist: 'bg-white text-brand border-brand',
+    staff: 'bg-brand-light text-brand-dark border-brand-light',
+    patient: 'bg-white text-body border-brand-light'
+};
+
+const EMPTY_FILTERS = { search: '', role: 'all' };
+const SUCCESS_MESSAGE_KEYS = {
+    deactivate: 'adminTools.messages.deactivated',
+    activate: 'adminTools.messages.activated',
+    delete: 'adminTools.messages.deleted'
+};
+const CLOSED_CONFIRM = { type: '', user: null };
+
+const toError = (error, fallback) => ({ message: error.message || fallback, details: error.details });
+
+const displayName = (user) => `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.username;
 
 const AdminToolsPage = () => {
     const { t } = useTranslation();
+    const currentUser = useSession();
+    const manageableRoles = MANAGEABLE_ROLES[currentUser?.role] || [];
+    const isAdmin = currentUser?.role === 'admin';
+
     const [users, setUsers] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [searchTerm, setSearchTerm] = useState('');
-    const [roleFilter, setRoleFilter] = useState('all');
-    const [currentUser, setCurrentUser] = useState(null);
+    const [loadError, setLoadError] = useState('');
+    const [draftFilters, setDraftFilters] = useState(EMPTY_FILTERS);
+    const [appliedFilters, setAppliedFilters] = useState(EMPTY_FILTERS);
+    const [notice, setNotice] = useState('');
 
-    useEffect(() => {
-        const u = JSON.parse(localStorage.getItem('user'));
-        setCurrentUser(u);
-    }, []);
-
-    const getManageableRoles = () => {
-        if (!currentUser) return [];
-        if (currentUser.role === 'admin') return ['admin', 'manager', 'dentist', 'staff', 'patient'];
-        // Manager can manage dentist, staff, patient
-        if (currentUser.role === 'manager') return ['dentist', 'staff', 'patient'];
-        // Staff can ONLY manage Dentist and Patient (NOT admin, manager, or other staff)
-        if (currentUser.role === 'staff') return ['dentist', 'patient'];
-
-        return [];
-    };
-
-    const manageableRoles = getManageableRoles();
-    const visibleFilterRoles = ROLES.filter(r => r.value === 'all' || manageableRoles.includes(r.value));
-
-    // Modal States
-    const [isFormModalOpen, setIsFormModalOpen] = useState(false);
-    const [selectedUser, setSelectedUser] = useState(null);
+    const [formModal, setFormModal] = useState({ open: false, user: null });
     const [isSaving, setIsSaving] = useState(false);
+    const [saveError, setSaveError] = useState(null);
 
-    // Confirmation Modal
-    const [confirmModal, setConfirmModal] = useState({ open: false, type: '', user: null });
+    const [confirm, setConfirm] = useState(CLOSED_CONFIRM); // type: deactivate | activate | delete | reset
+    const [confirmError, setConfirmError] = useState(null);
+    const [isConfirming, setIsConfirming] = useState(false);
+    const [temporaryPassword, setTemporaryPassword] = useState('');
+    const [copied, setCopied] = useState(false);
 
-    // Dentist Profile Modal
-    const [dentistProfileModal, setDentistProfileModal] = useState({ open: false, user: null });
+    const [dentistProfileUser, setDentistProfileUser] = useState(null);
 
-    // Success/Error Messages
-    const [message, setMessage] = useState({ type: '', text: '' });
-
-    const fetchUsers = async () => {
+    const fetchUsers = useCallback(async () => {
         setLoading(true);
+        setLoadError('');
         try {
             const params = {};
-            if (roleFilter !== 'all') params.role = roleFilter;
-            if (searchTerm) params.search = searchTerm;
-
+            if (appliedFilters.role !== 'all') params.role = appliedFilters.role;
+            if (appliedFilters.search.trim()) params.search = appliedFilters.search.trim();
             const res = await getAdminUsers(params);
-            setUsers(res || []);
+            setUsers(Array.isArray(res) ? res : []);
         } catch (error) {
-            setMessage({ type: 'error', text: error.message || error.error || 'Failed to load users' });
+            setUsers([]);
+            setLoadError(error.message || t('adminTools.errors.loadFailed'));
         } finally {
             setLoading(false);
         }
-    };
+    }, [appliedFilters, t]);
 
     useEffect(() => {
         fetchUsers();
-    }, []);
+    }, [fetchUsers]);
 
-    const handleSearch = () => {
-        fetchUsers();
+    useEffect(() => {
+        if (!notice) return undefined;
+        const timer = setTimeout(() => setNotice(''), 5000);
+        return () => clearTimeout(timer);
+    }, [notice]);
+
+    const isSelf = (user) => user.id === currentUser?.id;
+    const canManage = (user) => manageableRoles.includes(user.role);
+
+    const applyFilters = (e) => {
+        e.preventDefault();
+        setAppliedFilters({ ...draftFilters });
     };
 
-    const showMessage = (type, text) => {
-        setMessage({ type, text });
-        setTimeout(() => setMessage({ type: '', text: '' }), 5000);
+    const openForm = (user = null) => {
+        setSaveError(null);
+        setFormModal({ open: true, user });
     };
 
-    // Create/Edit User
-    const handleOpenCreateModal = () => {
-        setSelectedUser(null);
-        setIsFormModalOpen(true);
-    };
-
-    const handleOpenEditModal = (user) => {
-        setSelectedUser(user);
-        setIsFormModalOpen(true);
-    };
+    const closeForm = () => setFormModal({ open: false, user: null });
 
     const handleFormSubmit = async (data) => {
+        const editing = formModal.user;
         setIsSaving(true);
+        setSaveError(null);
         try {
-            if (selectedUser?.id) {
-                await updateAdminUser(selectedUser.id, data);
-                showMessage('success', `User ${selectedUser.username} updated successfully`);
+            if (editing?.id) {
+                await updateAdminUser(editing.id, data);
+                setNotice(t('adminTools.messages.updated', { username: editing.username }));
             } else {
                 await createAdminUser(data);
-                showMessage('success', `User ${data.username} created successfully`);
+                setNotice(t('adminTools.messages.created', { username: data.username }));
             }
-            setIsFormModalOpen(false);
+            closeForm();
             fetchUsers();
         } catch (error) {
-            showMessage('error', error.error || 'Failed to save user');
+            setSaveError(toError(error, t('adminTools.errors.saveFailed')));
         } finally {
             setIsSaving(false);
         }
     };
 
-    // Deactivate/Activate User
-    const handleDeactivate = async (user) => {
-        setConfirmModal({ open: true, type: 'deactivate', user });
+    const openConfirm = (type, user) => {
+        setConfirmError(null);
+        setTemporaryPassword('');
+        setCopied(false);
+        setConfirm({ type, user });
     };
 
-    const handleActivate = async (user) => {
-        setConfirmModal({ open: true, type: 'activate', user });
+    const closeConfirm = () => {
+        setConfirm(CLOSED_CONFIRM);
+        setTemporaryPassword('');
+        setCopied(false);
     };
 
-    const handleDelete = async (user) => {
-        setConfirmModal({ open: true, type: 'delete', user });
-    };
-
-    const confirmAction = async () => {
-        const { type, user } = confirmModal;
+    const runConfirmedAction = async () => {
+        const { type, user } = confirm;
+        setIsConfirming(true);
+        setConfirmError(null);
         try {
-            if (type === 'deactivate') {
-                await deactivateAdminUser(user.id);
-                showMessage('success', `User ${user.username} deactivated`);
-            } else if (type === 'activate') {
-                await activateAdminUser(user.id);
-                showMessage('success', `User ${user.username} activated`);
-            } else if (type === 'delete') {
-                await deleteAdminUser(user.id);
-                showMessage('success', `User ${user.username} deleted`);
+            if (type === 'reset') {
+                const res = await resetAdminUserPassword(user.id);
+                setTemporaryPassword(res.temporaryPassword);
+                return;
             }
+            if (type === 'deactivate') await deactivateAdminUser(user.id);
+            if (type === 'activate') await activateAdminUser(user.id);
+            if (type === 'delete') await deleteAdminUser(user.id);
+            setNotice(t(SUCCESS_MESSAGE_KEYS[type], { username: user.username }));
+            closeConfirm();
             fetchUsers();
         } catch (error) {
-            showMessage('error', error.error || `Failed to ${type} user`);
+            setConfirmError(toError(error, t('adminTools.errors.actionFailed')));
         } finally {
-            setConfirmModal({ open: false, type: '', user: null });
+            setIsConfirming(false);
         }
     };
 
+    const copyTemporaryPassword = async () => {
+        try {
+            await navigator.clipboard.writeText(temporaryPassword);
+            setCopied(true);
+        } catch {
+            setConfirmError({ message: t('adminTools.resetPassword.copyFailed') });
+        }
+    };
 
+    const renderRoleBadge = (role) => (
+        <span className={`inline-block px-2 py-1 rounded-full border text-xs font-semibold ${ROLE_BADGE_CLASS[role] || ROLE_BADGE_CLASS.patient}`}>
+            {t(`staffDashboard.role.${role}`, { defaultValue: role })}
+        </span>
+    );
+
+    const renderStatus = (user) => (
+        <span className={`flex items-center gap-1.5 text-sm font-semibold ${user.active ? 'text-status-success' : 'text-status-danger'}`}>
+            {user.active ? <CheckCircle size={16} aria-hidden="true" /> : <XCircle size={16} aria-hidden="true" />}
+            {user.active ? t('adminTools.status.active') : t('adminTools.status.inactive')}
+        </span>
+    );
+
+    const renderActions = (user) => {
+        if (!canManage(user)) {
+            return <span className="text-sm text-body/80">{t('adminTools.table.noAccess')}</span>;
+        }
+        const self = isSelf(user);
+        const actions = [
+            { key: 'edit', label: t('adminTools.actions.edit'), icon: <Edit size={18} aria-hidden="true" />, onClick: () => openForm(user) },
+            user.role === 'dentist' && {
+                key: 'profile', label: t('dentistProfile.editProfile'), icon: <Stethoscope size={18} aria-hidden="true" />, onClick: () => setDentistProfileUser(user)
+            },
+            !self && {
+                key: 'reset', label: t('adminTools.actions.resetPassword'), icon: <KeyRound size={18} aria-hidden="true" />, onClick: () => openConfirm('reset', user)
+            },
+            !self && (user.active
+                ? { key: 'deactivate', label: t('adminTools.actions.deactivate'), icon: <UserX size={18} aria-hidden="true" />, onClick: () => openConfirm('deactivate', user) }
+                : { key: 'activate', label: t('adminTools.actions.activate'), icon: <UserCheck size={18} aria-hidden="true" />, onClick: () => openConfirm('activate', user) }),
+            !self && isAdmin && {
+                key: 'delete', label: t('adminTools.actions.delete'), icon: <Trash2 size={18} aria-hidden="true" />, onClick: () => openConfirm('delete', user)
+            }
+        ].filter(Boolean);
+
+        return (
+            <div className="flex flex-wrap items-center justify-end gap-1">
+                {actions.map(action => (
+                    <button
+                        key={action.key}
+                        type="button"
+                        onClick={action.onClick}
+                        className={ICON_BUTTON}
+                        aria-label={`${action.label}: ${user.username}`}
+                        title={action.label}
+                    >
+                        {action.icon}
+                    </button>
+                ))}
+            </div>
+        );
+    };
+
+    const confirmUser = confirm.user;
+    const confirmTitles = {
+        deactivate: t('adminTools.modal.deactivateTitle'),
+        activate: t('adminTools.modal.activateTitle'),
+        delete: t('adminTools.modal.deleteTitle'),
+        reset: t('adminTools.resetPassword.title')
+    };
+    const confirmTexts = {
+        deactivate: t('adminTools.modal.confirmDeactivate', { username: confirmUser?.username }),
+        activate: t('adminTools.modal.confirmActivate', { username: confirmUser?.username }),
+        delete: t('adminTools.modal.confirmDelete', { username: confirmUser?.username }),
+        reset: t('adminTools.resetPassword.confirm', { username: confirmUser?.username })
+    };
+    const confirmButtonLabels = {
+        deactivate: t('adminTools.modal.deactivate'),
+        activate: t('adminTools.modal.activate'),
+        delete: t('adminTools.modal.delete'),
+        reset: t('adminTools.resetPassword.generate')
+    };
+    const isDestructive = confirm.type === 'delete' || confirm.type === 'deactivate';
+
+    const confirmFooter = temporaryPassword ? (
+        <button type="button" onClick={closeConfirm} className={BUTTON_PRIMARY}>{t('adminTools.resetPassword.done')}</button>
+    ) : (
+        <>
+            <button type="button" onClick={closeConfirm} className={BUTTON_SECONDARY}>{t('adminTools.modal.cancel')}</button>
+            <button type="button" onClick={runConfirmedAction} disabled={isConfirming} className={isDestructive ? BUTTON_DANGER : BUTTON_PRIMARY}>
+                {isConfirming && <Loader2 className="animate-spin" size={18} aria-hidden="true" />}
+                {confirmButtonLabels[confirm.type]}
+            </button>
+        </>
+    );
 
     return (
         <DashboardLayout title={t('adminTools.title')}>
-            {/* Page Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
                 <div>
-                    <h1 className="text-3xl font-bold text-gradient-brand flex items-center gap-3">
-                        <Shield className="text-teal-600" />
+                    <h1 className="text-3xl font-bold text-brand-dark flex items-center gap-3">
+                        <Shield className="text-brand" aria-hidden="true" />
                         {t('adminTools.title')}
                     </h1>
-                    <p className="text-text-secondary mt-1">{t('adminTools.subtitle')}</p>
+                    <p className="text-body mt-1">{t('adminTools.subtitle')}</p>
                 </div>
-                <button
-                    onClick={handleOpenCreateModal}
-                    className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2.5 rounded-lg font-medium flex items-center gap-2 shadow-sm transition-all"
-                >
-                    <Plus size={20} />
+                <button type="button" onClick={() => openForm()} className={BUTTON_PRIMARY}>
+                    <Plus size={20} aria-hidden="true" />
                     {t('adminTools.addUser')}
                 </button>
             </div>
 
-            {/* Success/Error Message */}
-            {message.text && (
-                <div className={`mb-6 p-4 rounded-lg flex items-center gap-3 ${message.type === 'success' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'
-                    }`}>
-                    {message.type === 'success' ? <CheckCircle size={20} /> : <XCircle size={20} />}
-                    {message.text}
+            {notice && (
+                <div role="status" className="mb-6 p-4 rounded-lg border border-status-success bg-white text-status-success flex items-center gap-3">
+                    <CheckCircle size={20} aria-hidden="true" />
+                    {notice}
                 </div>
             )}
 
-            {/* Filters */}
-            <div className="bg-white p-4 rounded-xl border border-primary-100 shadow-sm mb-6">
-                <div className="flex flex-col md:flex-row gap-4">
-                    <div className="relative flex-grow">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 h-5 w-5" />
-                        <input
-                            type="text"
-                            placeholder={t('adminTools.searchPlaceholder')}
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                            className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                        />
+            <form onSubmit={applyFilters} className={`${CARD} p-4 mb-6`}>
+                <div className="flex flex-col md:flex-row gap-4 md:items-end">
+                    <div className="flex-grow">
+                        <label htmlFor="admin-user-search" className={LABEL}>{t('adminTools.filters.search')}</label>
+                        <div className="relative">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-brand h-5 w-5" aria-hidden="true" />
+                            <input
+                                id="admin-user-search"
+                                type="search"
+                                placeholder={t('adminTools.searchPlaceholder')}
+                                value={draftFilters.search}
+                                onChange={(e) => setDraftFilters(prev => ({ ...prev, search: e.target.value }))}
+                                className={`${INPUT} pl-10`}
+                            />
+                        </div>
                     </div>
-                    <select
-                        value={roleFilter}
-                        onChange={(e) => setRoleFilter(e.target.value)}
-                        className="px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none bg-white"
-                    >
-                        {visibleFilterRoles.map(r => (
-                            <option key={r.value} value={r.value}>{t(r.labelKey)}</option>
-                        ))}
-                    </select>
-                    <button
-                        onClick={handleSearch}
-                        className="px-6 py-2.5 bg-primary-600 text-white font-medium rounded-lg hover:bg-primary-700 transition-colors"
-                    >
-                        {t('adminTools.actions.filter')}
-                    </button>
+                    <div>
+                        <label htmlFor="admin-user-role" className={LABEL}>{t('adminTools.filters.role')}</label>
+                        <select
+                            id="admin-user-role"
+                            value={draftFilters.role}
+                            onChange={(e) => setDraftFilters(prev => ({ ...prev, role: e.target.value }))}
+                            className={INPUT}
+                        >
+                            <option value="all">{t('adminTools.roleFilter.all')}</option>
+                            {manageableRoles.map(role => (
+                                <option key={role} value={role}>{t(`staffDashboard.role.${role}`)}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <button type="submit" className={BUTTON_PRIMARY}>{t('adminTools.actions.filter')}</button>
                 </div>
-            </div>
+            </form>
 
-            {/* Users Table */}
             {loading ? (
-                <div className="flex justify-center py-20">
-                    <Loader2 className="h-10 w-10 text-primary-500 animate-spin" />
+                <div className="flex justify-center py-20" role="status" aria-label={t('adminTools.loading')}>
+                    <Loader2 className="h-10 w-10 text-brand animate-spin" aria-hidden="true" />
                 </div>
+            ) : loadError ? (
+                <ErrorNotice error={loadError} onRetry={fetchUsers} />
             ) : users.length === 0 ? (
-                <div className="bg-white rounded-xl border border-dashed border-gray-300 p-12 text-center">
-                    <Users className="h-12 w-12 text-gray-300 mx-auto mb-4" />
-                    <h3 className="text-lg font-medium text-gradient-brand">{t('adminTools.table.noUsers')}</h3>
-                    <p className="text-text-secondary mt-1">{t('adminTools.table.noUsersDesc')}</p>
+                <div className="bg-white rounded-xl border border-dashed border-brand-light p-12 text-center">
+                    <Users className="h-12 w-12 text-brand mx-auto mb-4" aria-hidden="true" />
+                    <h2 className="text-lg font-semibold text-brand-dark">{t('adminTools.table.noUsers')}</h2>
+                    <p className="text-body mt-1">{t('adminTools.table.noUsersDesc')}</p>
                 </div>
             ) : (
                 <>
-                    {/* Desktop Table */}
-                    <div className="hidden md:block bg-white rounded-xl shadow-soft border border-primary-100 overflow-hidden">
+                    <div className={`hidden md:block ${CARD} overflow-x-auto`}>
                         <table className="w-full text-left border-collapse">
                             <thead>
-                                <tr className="bg-primary-50/50 text-primary-900 text-sm border-b border-primary-100">
-                                    <th className="px-6 py-4 font-semibold">{t('adminTools.table.user')}</th>
-                                    <th className="px-6 py-4 font-semibold">{t('adminTools.table.email')}</th>
-                                    <th className="px-6 py-4 font-semibold">{t('adminTools.table.role')}</th>
-                                    <th className="px-6 py-4 font-semibold">{t('adminTools.table.status')}</th>
-                                    <th className="px-6 py-4 font-semibold text-right">{t('adminTools.table.actions')}</th>
+                                <tr className="bg-brand-light text-brand-dark text-sm">
+                                    <th scope="col" className="px-6 py-4 font-semibold">{t('adminTools.table.user')}</th>
+                                    <th scope="col" className="px-6 py-4 font-semibold">{t('adminTools.table.email')}</th>
+                                    <th scope="col" className="px-6 py-4 font-semibold">{t('adminTools.table.role')}</th>
+                                    <th scope="col" className="px-6 py-4 font-semibold">{t('adminTools.table.status')}</th>
+                                    <th scope="col" className="px-6 py-4 font-semibold text-right">{t('adminTools.table.actions')}</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-gray-100">
+                            <tbody className="divide-y divide-brand-light">
                                 {users.map((user) => (
-                                    <tr key={user.id} className="hover:bg-gray-50 transition-colors group">
+                                    <tr key={user.id} className="hover:bg-brand-light/30 transition-colors">
                                         <td className="px-6 py-4">
-                                            <div className="font-medium text-text-secondary">{user.username}</div>
-                                            <div className="text-sm text-text-secondary">
-                                                {user.firstName || user.lastName ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '-'}
+                                            <div className="font-semibold text-body">
+                                                {user.username}
+                                                {isSelf(user) && <span className="ml-2 text-xs font-semibold text-brand">({t('adminTools.table.you')})</span>}
                                             </div>
+                                            <div className="text-sm text-body/80">{displayName(user) !== user.username ? displayName(user) : '-'}</div>
                                         </td>
-                                        <td className="px-6 py-4 text-text-secondary">{user.email}</td>
-                                        <td className="px-6 py-4">
-                                            <span className={`px-2 py-1 rounded-full text-xs font-bold uppercase ${getRoleBadgeClass(user.role)}`}>
-                                                {t(`staffDashboard.role.${user.role}`)}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4">
-                                            <span className={`flex items-center gap-1.5 text-sm ${user.active ? 'text-green-600' : 'text-red-600'}`}>
-                                                {user.active ? <CheckCircle size={16} /> : <XCircle size={16} />}
-                                                {user.active ? t('adminTools.status.active') : t('adminTools.status.inactive')}
-                                            </span>
-                                        </td>
-                                        <td className="px-6 py-4 text-right">
-                                            <div className="flex items-center justify-end gap-2 opacity-50 group-hover:opacity-100 transition-opacity">
-                                                <button
-                                                    onClick={() => handleOpenEditModal(user)}
-                                                    className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg"
-                                                    title={t('adminTools.actions.edit')}
-                                                >
-                                                    <Edit size={18} />
-                                                </button>
-
-                                                {user.role === 'dentist' && (
-                                                    <button
-                                                        onClick={() => setDentistProfileModal({ open: true, user })}
-                                                        className="p-1.5 text-teal-600 hover:bg-teal-50 rounded-lg"
-                                                        title={t('dentistProfile.editProfile')}
-                                                    >
-                                                        <Stethoscope size={18} />
-                                                    </button>
-                                                )}
-
-                                                {user.active ? (
-                                                    <button
-                                                        onClick={() => handleDeactivate(user)}
-                                                        className="p-1.5 text-orange-600 hover:bg-orange-50 rounded-lg"
-                                                        title={t('adminTools.actions.deactivate')}
-                                                    >
-                                                        <UserX size={18} />
-                                                    </button>
-                                                ) : (
-                                                    <button
-                                                        onClick={() => handleActivate(user)}
-                                                        className="p-1.5 text-green-600 hover:bg-green-50 rounded-lg"
-                                                        title={t('adminTools.actions.activate')}
-                                                    >
-                                                        <UserCheck size={18} />
-                                                    </button>
-                                                )}
-
-                                                <button
-                                                    onClick={() => handleDelete(user)}
-                                                    className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg"
-                                                    title={t('adminTools.actions.delete')}
-                                                >
-                                                    <Trash2 size={18} />
-                                                </button>
-                                            </div>
-                                        </td>
+                                        <td className="px-6 py-4 text-body">{user.email}</td>
+                                        <td className="px-6 py-4">{renderRoleBadge(user.role)}</td>
+                                        <td className="px-6 py-4">{renderStatus(user)}</td>
+                                        <td className="px-6 py-4">{renderActions(user)}</td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
                     </div>
 
-                    {/* Mobile Cards */}
-                    <div className="md:hidden space-y-4">
+                    <ul className="md:hidden space-y-4">
                         {users.map((user) => (
-                            <div key={user.id} className="bg-white p-5 rounded-xl shadow-sm border border-primary-100">
-                                <div className="flex justify-between items-start mb-3">
-                                    <div>
-                                        <h3 className="font-bold text-gradient-brand">{user.username}</h3>
-                                        <p className="text-sm text-text-secondary">{user.email}</p>
+                            <li key={user.id} className={`${CARD} p-5`}>
+                                <div className="flex justify-between items-start gap-3 mb-3">
+                                    <div className="min-w-0">
+                                        <h2 className="font-semibold text-brand-dark break-words">
+                                            {user.username}
+                                            {isSelf(user) && <span className="ml-2 text-xs text-brand">({t('adminTools.table.you')})</span>}
+                                        </h2>
+                                        <p className="text-sm text-body break-words">{user.email}</p>
                                     </div>
-                                    <span className={`px-2 py-1 rounded-full text-xs font-bold uppercase ${getRoleBadgeClass(user.role)}`}>
-                                        {t(`staffDashboard.role.${user.role}`)}
-                                    </span>
+                                    {renderRoleBadge(user.role)}
                                 </div>
-                                <div className="flex justify-between items-center pt-3 border-t border-gray-100">
-                                    <span className={`flex items-center gap-1 text-sm ${user.active ? 'text-green-600' : 'text-red-600'}`}>
-                                        {user.active ? <CheckCircle size={16} /> : <XCircle size={16} />}
-                                        {user.active ? t('adminTools.status.active') : t('adminTools.status.inactive')}
-                                    </span>
-                                    <div className="flex gap-2">
-                                        <button onClick={() => handleOpenEditModal(user)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg">
-                                            <Edit size={18} />
-                                        </button>
-
-                                        {user.role === 'dentist' && (
-                                            <button
-                                                onClick={() => setDentistProfileModal({ open: true, user })}
-                                                className="p-2 text-teal-600 hover:bg-teal-50 rounded-lg"
-                                                title={t('dentistProfile.editProfile')}
-                                            >
-                                                <Stethoscope size={18} />
-                                            </button>
-                                        )}
-
-                                        {user.active ? (
-                                            <button onClick={() => handleDeactivate(user)} className="p-2 text-orange-600 hover:bg-orange-50 rounded-lg">
-                                                <UserX size={18} />
-                                            </button>
-                                        ) : (
-                                            <button onClick={() => handleActivate(user)} className="p-2 text-green-600 hover:bg-green-50 rounded-lg">
-                                                <UserCheck size={18} />
-                                            </button>
-                                        )}
-
-                                        <button onClick={() => handleDelete(user)} className="p-2 text-red-600 hover:bg-red-50 rounded-lg">
-                                            <Trash2 size={18} />
-                                        </button>
-                                    </div>
+                                <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-brand-light">
+                                    {renderStatus(user)}
+                                    {renderActions(user)}
                                 </div>
-                            </div>
+                            </li>
                         ))}
-                    </div>
+                    </ul>
                 </>
             )}
 
-            {/* User Form Modal */}
             <UserFormModal
-                isOpen={isFormModalOpen}
-                onClose={() => setIsFormModalOpen(false)}
+                isOpen={formModal.open}
+                onClose={closeForm}
                 onSubmit={handleFormSubmit}
-                initialData={selectedUser}
+                initialData={formModal.user}
                 isLoading={isSaving}
                 allowedRoles={manageableRoles}
+                isOwnAccount={Boolean(formModal.user && isSelf(formModal.user))}
+                error={saveError}
             />
 
-            {/* Confirmation Modal */}
-            {confirmModal.open && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-                    <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
-                        <h3 className="text-lg font-bold text-gradient-brand mb-4">
-                            {confirmModal.type === 'deactivate' ? t('adminTools.modal.deactivateTitle') :
-                                confirmModal.type === 'activate' ? t('adminTools.modal.activateTitle') :
-                                    t('adminTools.modal.deleteTitle')}
-                        </h3>
-                        <p className="text-text-secondary mb-6">
-                            {confirmModal.type === 'deactivate' ? t('adminTools.modal.confirmDeactivate') :
-                                confirmModal.type === 'activate' ? t('adminTools.modal.confirmActivate') :
-                                    t('adminTools.modal.confirmDelete')} <strong>{confirmModal.user?.username}</strong>?
-                            {confirmModal.type === 'deactivate' && ` ${t('adminTools.modal.deactivateWarning')}`}
-                            {confirmModal.type === 'delete' && ` ${t('adminTools.modal.deleteWarning')}`}
-                        </p>
-                        <div className="flex justify-end gap-3">
+            <Modal
+                open={Boolean(confirmUser)}
+                onClose={closeConfirm}
+                size="sm"
+                title={confirmTitles[confirm.type]}
+                error={confirmError}
+                footer={confirmFooter}
+            >
+                {temporaryPassword ? (
+                    <div className="space-y-4">
+                        <p className="text-body">{t('adminTools.resetPassword.newPasswordFor', { username: confirmUser?.username })}</p>
+                        <div className="flex items-center gap-2">
+                            <code className="flex-grow p-3 rounded-lg border border-brand-light font-mono text-lg text-brand-dark break-all select-all">
+                                {temporaryPassword}
+                            </code>
                             <button
-                                onClick={() => setConfirmModal({ open: false, type: '', user: null })}
-                                className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 font-medium hover:bg-gray-50"
+                                type="button"
+                                onClick={copyTemporaryPassword}
+                                className={`${ICON_BUTTON} border border-brand-light`}
+                                aria-label={t('adminTools.resetPassword.copy')}
+                                title={t('adminTools.resetPassword.copy')}
                             >
-                                {t('adminTools.modal.cancel')}
-                            </button>
-                            <button
-                                onClick={confirmAction}
-                                className={`px-4 py-2 rounded-lg font-medium text-white ${confirmModal.type === 'deactivate' ? 'bg-orange-600 hover:bg-orange-700' :
-                                    confirmModal.type === 'activate' ? 'bg-green-600 hover:bg-green-700' :
-                                        'bg-red-600 hover:bg-red-700'
-                                    }`}
-                            >
-                                {confirmModal.type === 'deactivate' ? t('adminTools.modal.deactivate') :
-                                    confirmModal.type === 'activate' ? t('adminTools.modal.activate') :
-                                        t('adminTools.modal.delete')}
+                                <Copy size={20} aria-hidden="true" />
                             </button>
                         </div>
+                        {copied && <p role="status" className="text-sm text-status-success">{t('adminTools.resetPassword.copied')}</p>}
+                        <p className="text-sm text-status-warning">{t('adminTools.resetPassword.warning')}</p>
                     </div>
-                </div>
-            )}
+                ) : (
+                    <p className="text-body">
+                        {confirmTexts[confirm.type]}
+                        {confirm.type === 'deactivate' && ` ${t('adminTools.modal.deactivateWarning')}`}
+                        {confirm.type === 'delete' && ` ${t('adminTools.modal.deleteWarning')}`}
+                    </p>
+                )}
+            </Modal>
 
-            {/* Dentist Profile Modal */}
             <DentistProfileModal
-                isOpen={dentistProfileModal.open}
-                onClose={() => setDentistProfileModal({ open: false, user: null })}
-                userId={dentistProfileModal.user?.id}
-                userName={dentistProfileModal.user ? `${dentistProfileModal.user.firstName || ''} ${dentistProfileModal.user.lastName || ''}`.trim() || dentistProfileModal.user.username : ''}
+                isOpen={Boolean(dentistProfileUser)}
+                onClose={() => setDentistProfileUser(null)}
+                userId={dentistProfileUser?.id}
+                userName={dentistProfileUser ? displayName(dentistProfileUser) : ''}
             />
-
         </DashboardLayout>
     );
 };

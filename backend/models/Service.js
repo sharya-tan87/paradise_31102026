@@ -4,9 +4,8 @@ const { Model } = require('sequelize');
 module.exports = (sequelize, DataTypes) => {
     class Service extends Model {
         static associate(models) {
-            // Service can be linked to DentistProfiles through DentistServices
             Service.belongsToMany(models.DentistProfile, {
-                through: 'DentistServices',
+                through: models.DentistService,
                 foreignKey: 'serviceId',
                 otherKey: 'dentistProfileId',
                 as: 'dentists'

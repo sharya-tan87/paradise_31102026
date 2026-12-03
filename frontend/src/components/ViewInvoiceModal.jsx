@@ -1,166 +1,184 @@
-import React, { useRef } from 'react';
-import { X, Printer } from 'lucide-react';
+import React from 'react';
+import { Printer, Receipt } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import Modal from './ui/Modal';
+import { formatDate, personName } from './clinical/format';
+import PrintableDocument from './PrintableDocument';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, ICON_BUTTON } from './ui/styles';
 import businessConfig from '../config/business';
+import { formatTHB, getInvoiceAmounts, toAmount, VAT_PERCENT } from '../utils/money';
 
-const ViewInvoiceModal = ({ isOpen, onClose, invoice }) => {
-    const printRef = useRef();
+const STATUS_TEXT_CLASS = {
+    paid: 'border-status-success text-status-success',
+    'partially-paid': 'border-status-warning text-status-warning',
+    unpaid: 'border-status-danger text-status-danger'
+};
 
-    if (!isOpen || !invoice) return null;
-
-    const handlePrint = () => {
-        const printContent = printRef.current;
-        const printWindow = window.open('', '_blank');
-        printWindow.document.write(`
-            <html>
-            <head>
-                <title>Invoice ${invoice.invoiceNumber}</title>
-                <style>
-                    * { box-sizing: border-box; margin: 0; padding: 0; }
-                    body { font-family: 'Prompt', 'Helvetica Neue', sans-serif; padding: 40px; color: #214491; }
-                    .invoice-header { text-align: center; margin-bottom: 40px; }
-                    .invoice-header h1 { color: #2D7C9C; font-size: 28px; margin-bottom: 8px; }
-                    .invoice-header p { color: #214491; font-size: 14px; }
-                    .invoice-details { display: flex; justify-content: space-between; margin-bottom: 40px; }
-                    .invoice-details div { text-align: left; }
-                    .invoice-details h3 { font-size: 12px; color: #2D7C9C; text-transform: uppercase; margin-bottom: 8px; }
-                    .invoice-details p { font-size: 14px; color: #214491; line-height: 1.6; }
-                    table { width: 100%; border-collapse: collapse; margin-bottom: 30px; }
-                    th { background: #CEE0F3; color: #214491; font-size: 12px; text-transform: uppercase; padding: 12px; text-align: left; }
-                    td { padding: 12px; border-bottom: 1px solid #CEE0F3; font-size: 14px; }
-                    .totals { text-align: right; }
-                    .totals div { display: flex; justify-content: flex-end; gap: 40px; margin-bottom: 8px; }
-                    .totals .total-row { font-size: 18px; font-weight: bold; color: #2D7C9C; border-top: 2px solid #2D7C9C; padding-top: 12px; }
-                    .footer { text-align: center; margin-top: 60px; color: #2D7C9C; font-size: 12px; }
-                </style>
-            </head>
-            <body>
-                ${printContent.innerHTML}
-                <div class="footer">
-                    <p>{businessConfig.clinic.name} • Thank you for your patronage!</p>
-                </div>
-            </body>
-            </html>
-        `);
-        printWindow.document.close();
-        printWindow.print();
-    };
-
+/** `onViewReceipt` adds a receipt button per payment (screen only; the printed copy omits it). */
+const InvoiceDocument = ({ invoice, onViewReceipt }) => {
+    const { t, i18n } = useTranslation();
+    const { totalAmount, amountPaid, balance } = getInvoiceAmounts(invoice);
+    const discount = toAmount(invoice.discount);
+    const taxAmount = toAmount(invoice.taxAmount);
+    const clinicName = i18n.language === 'th' ? businessConfig.clinic.nameThai : businessConfig.clinic.name;
+    const clinicAddress = i18n.language === 'th' ? businessConfig.clinic.addressThai : businessConfig.clinic.address;
     const lineItems = invoice.lineItems || [];
+    const payments = invoice.payments || [];
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm overflow-y-auto">
-            <div className="bg-white rounded-xl shadow-xl w-full max-w-3xl my-8 flex flex-col max-h-[90vh]">
-                {/* Header */}
-                <div className="flex justify-between items-center p-6 border-b border-gray-100 flex-shrink-0">
-                    <h2 className="text-2xl font-bold text-primary-900">Invoice Details</h2>
-                    <div className="flex items-center gap-2">
-                        <button
-                            onClick={handlePrint}
-                            className="px-4 py-2 bg-primary-50 text-primary-700 rounded-lg font-medium hover:bg-primary-100 flex items-center gap-2"
-                        >
-                            <Printer size={18} /> Print
-                        </button>
-                        <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors p-2">
-                            <X size={24} />
-                        </button>
-                    </div>
+        <article className="text-body">
+            <header className="text-center mb-8">
+                <h1 className="text-3xl font-bold text-brand-dark">{clinicName}</h1>
+                <p className="mt-1">{clinicAddress}</p>
+                <p>{t('billingPage.invoice.phone', { phone: businessConfig.clinic.phone })}</p>
+            </header>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-8">
+                <section>
+                    <h2 className="text-sm font-semibold text-brand mb-2">{t('billingPage.invoice.billTo')}</h2>
+                    <p className="font-semibold text-brand-dark">{invoice.patient?.firstName} {invoice.patient?.lastName}</p>
+                    <p className="text-sm">HN: {invoice.patientHN}</p>
+                    {invoice.patient?.phone && <p className="text-sm">{t('billingPage.invoice.phone', { phone: invoice.patient.phone })}</p>}
+                </section>
+                <section className="sm:text-right">
+                    <h2 className="text-sm font-semibold text-brand mb-2">{t('billingPage.invoice.heading')}</h2>
+                    <p className="font-mono font-bold text-xl text-brand-dark">{invoice.invoiceNumber}</p>
+                    <p className="text-sm">{t('billingPage.invoice.date')}: {formatDate(invoice.invoiceDate, i18n.language)}</p>
+                    {invoice.dueDate && <p className="text-sm">{t('billingPage.invoice.dueDate')}: {formatDate(invoice.dueDate, i18n.language)}</p>}
+                    <span className={`inline-block mt-2 px-3 py-1 rounded-full border bg-white text-xs font-semibold ${STATUS_TEXT_CLASS[invoice.paymentStatus] || 'border-brand-light'}`}>
+                        {t(`billingPage.status.${invoice.paymentStatus}`, { defaultValue: invoice.paymentStatus })}
+                    </span>
+                </section>
+            </div>
+
+            <table className="w-full mb-6 text-sm">
+                <thead>
+                    <tr className="bg-brand-light text-brand-dark">
+                        <th scope="col" className="text-left p-3 font-semibold">{t('billingPage.invoice.description')}</th>
+                        <th scope="col" className="text-left p-3 font-semibold">{t('billingPage.invoice.itemDate')}</th>
+                        <th scope="col" className="text-right p-3 font-semibold">{t('billingPage.invoice.amount')}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {lineItems.map((item, idx) => (
+                        <tr key={item.treatmentId || idx} className="border-b border-brand-light">
+                            <td className="p-3">{item.description}</td>
+                            <td className="p-3">{formatDate(item.date, i18n.language)}</td>
+                            <td className="p-3 text-right font-mono">{formatTHB(item.cost)}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+
+            <dl className="ml-auto w-full sm:w-72 space-y-2">
+                <div className="flex justify-between">
+                    <dt>{t('billingPage.invoice.subtotal')}</dt>
+                    <dd className="font-mono">{formatTHB(invoice.subtotal)}</dd>
                 </div>
-
-                {/* Content (Printable) */}
-                <div ref={printRef} className="p-8 overflow-y-auto flex-grow">
-                    {/* Invoice Header */}
-                    <div className="text-center mb-8">
-                        <h1 className="text-3xl font-bold text-teal-600">{businessConfig.clinic.name}</h1>
-                        <p className="text-gray-500 mt-1">{businessConfig.clinic.address}</p>
-                        <p className="text-gray-500">Tel: 02-XXX-XXXX</p>
+                {discount > 0 && (
+                    <div className="flex justify-between">
+                        <dt>{t('billingPage.invoice.discount')}</dt>
+                        <dd className="font-mono">-{formatTHB(discount)}</dd>
                     </div>
-
-                    {/* Invoice Info */}
-                    <div className="grid grid-cols-2 gap-8 mb-8">
-                        <div>
-                            <h3 className="text-xs text-gray-500 uppercase font-semibold mb-2">Bill To</h3>
-                            <p className="font-bold text-gray-900">
-                                {invoice.patient?.firstName} {invoice.patient?.lastName}
-                            </p>
-                            <p className="text-gray-600 text-sm">HN: {invoice.patientHN}</p>
-                            {invoice.patient?.phone && <p className="text-gray-600 text-sm">Phone: {invoice.patient.phone}</p>}
-                            {invoice.patient?.address && <p className="text-gray-600 text-sm">{invoice.patient.address}</p>}
-                        </div>
-                        <div className="text-right">
-                            <h3 className="text-xs text-gray-500 uppercase font-semibold mb-2">Invoice</h3>
-                            <p className="font-bold text-xl text-teal-600">{invoice.invoiceNumber}</p>
-                            <p className="text-gray-600 text-sm">Date: {new Date(invoice.invoiceDate).toLocaleDateString()}</p>
-                            {invoice.dueDate && <p className="text-gray-600 text-sm">Due: {new Date(invoice.dueDate).toLocaleDateString()}</p>}
-                            <span className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-bold uppercase ${invoice.paymentStatus === 'paid' ? 'bg-green-100 text-green-700' :
-                                    invoice.paymentStatus === 'partially-paid' ? 'bg-amber-100 text-amber-700' :
-                                        'bg-red-100 text-red-700'
-                                }`}>
-                                {invoice.paymentStatus}
-                            </span>
-                        </div>
+                )}
+                {invoice.vatIncluded && taxAmount > 0 && (
+                    <div className="flex justify-between">
+                        <dt>{t('billingPage.invoice.vat', { rate: VAT_PERCENT })}</dt>
+                        <dd className="font-mono">{formatTHB(taxAmount)}</dd>
                     </div>
+                )}
+                <div className="flex justify-between text-lg font-bold text-brand-dark pt-2 border-t-2 border-brand">
+                    <dt>{t('billingPage.invoice.total')}</dt>
+                    <dd className="font-mono">{formatTHB(totalAmount)}</dd>
+                </div>
+                <div className="flex justify-between">
+                    <dt>{t('billingPage.invoice.paid')}</dt>
+                    <dd className="font-mono">{formatTHB(amountPaid)}</dd>
+                </div>
+                <div className="flex justify-between font-semibold text-brand-dark">
+                    <dt>{t('billingPage.invoice.balance')}</dt>
+                    <dd className="font-mono">{formatTHB(balance)}</dd>
+                </div>
+            </dl>
 
-                    {/* Line Items Table */}
-                    <table className="w-full mb-6">
+            {payments.length > 0 && (
+                <section className="mt-8" aria-labelledby="invoice-payments-heading">
+                    <h2 id="invoice-payments-heading" className="text-sm font-semibold text-brand mb-2">{t('billingPage.invoice.payments')}</h2>
+                    <table className="w-full text-sm">
                         <thead>
-                            <tr className="bg-gray-100 text-gray-600 text-xs uppercase">
-                                <th className="text-left p-3 rounded-l-lg">Description</th>
-                                <th className="text-left p-3">Date</th>
-                                <th className="text-right p-3 rounded-r-lg">Amount</th>
+                            <tr className="border-b border-brand-light text-brand-dark">
+                                <th scope="col" className="text-left py-2 font-semibold">{t('billingPage.invoice.itemDate')}</th>
+                                <th scope="col" className="text-left py-2 font-semibold">{t('billingPage.payment.method')}</th>
+                                <th scope="col" className="text-left py-2 font-semibold">{t('billingPage.invoice.receivedBy')}</th>
+                                <th scope="col" className="text-right py-2 font-semibold">{t('billingPage.invoice.amount')}</th>
+                                {onViewReceipt && <th scope="col" className="py-2"><span className="sr-only">{t('billingPage.actions.receipt')}</span></th>}
                             </tr>
                         </thead>
                         <tbody>
-                            {lineItems.map((item, idx) => (
-                                <tr key={idx} className="border-b border-gray-100">
-                                    <td className="p-3 text-gray-800">{item.description}</td>
-                                    <td className="p-3 text-gray-600 text-sm">{item.date ? new Date(item.date).toLocaleDateString() : '-'}</td>
-                                    <td className="p-3 text-right font-mono text-gray-800">฿{parseFloat(item.cost || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+                            {payments.map(payment => (
+                                <tr key={payment.id} className="border-b border-brand-light last:border-0">
+                                    <td className="py-2">{formatDate(payment.paymentDate, i18n.language)}</td>
+                                    <td className="py-2">{t(`billingPage.paymentMethods.${payment.paymentMethod}`, { defaultValue: payment.paymentMethod })}</td>
+                                    <td className="py-2">{personName(payment.receiver) || '-'}</td>
+                                    <td className="py-2 text-right font-mono">{formatTHB(payment.amount)}</td>
+                                    {onViewReceipt && (
+                                        <td className="py-1 text-right">
+                                            <button
+                                                type="button"
+                                                onClick={() => onViewReceipt(payment.id)}
+                                                className={ICON_BUTTON}
+                                                aria-label={`${t('billingPage.actions.receipt')} ${formatDate(payment.paymentDate, i18n.language)}`}
+                                                title={t('billingPage.actions.receipt')}
+                                            >
+                                                <Receipt size={18} aria-hidden="true" />
+                                            </button>
+                                        </td>
+                                    )}
                                 </tr>
                             ))}
                         </tbody>
                     </table>
+                </section>
+            )}
 
-                    {/* Totals */}
-                    <div className="flex justify-end">
-                        <div className="w-64 space-y-2">
-                            <div className="flex justify-between text-gray-600">
-                                <span>Subtotal</span>
-                                <span className="font-mono">฿{parseFloat(invoice.subtotal).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-                            </div>
-                            <div className="flex justify-between text-gray-600">
-                                <span>VAT (7%)</span>
-                                <span className="font-mono">฿{parseFloat(invoice.taxAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-                            </div>
-                            <div className="flex justify-between text-xl font-bold text-teal-600 pt-2 border-t-2 border-teal-600">
-                                <span>Total</span>
-                                <span className="font-mono">฿{parseFloat(invoice.totalAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-                            </div>
-                        </div>
-                    </div>
+            <footer className="mt-12 text-center text-sm text-brand">
+                {t('billingPage.invoice.thankYou', { clinic: clinicName })}
+            </footer>
+        </article>
+    );
+};
 
-                    {/* Payment Info */}
-                    {invoice.paymentStatus === 'paid' && (
-                        <div className="mt-8 bg-green-50 p-4 rounded-lg text-center">
-                            <p className="text-green-700 font-semibold">Payment Received</p>
-                            <p className="text-green-600 text-sm">
-                                {invoice.paymentMethod && `Method: ${invoice.paymentMethod}`}
-                                {invoice.paymentDate && ` • Date: ${new Date(invoice.paymentDate).toLocaleDateString()}`}
-                            </p>
-                        </div>
-                    )}
-                </div>
+const ViewInvoiceModal = ({ isOpen, onClose, invoice, onViewReceipt }) => {
+    const { t } = useTranslation();
+    const open = Boolean(isOpen && invoice);
 
-                {/* Footer */}
-                <div className="p-6 border-t border-gray-100 flex justify-end gap-3 flex-shrink-0 bg-gray-50 rounded-b-xl">
-                    <button
-                        onClick={onClose}
-                        className="px-6 py-2.5 border border-gray-300 rounded-lg text-gray-700 font-medium hover:bg-white transition-colors"
-                    >
-                        Close
+    return (
+        <Modal
+            open={open}
+            onClose={onClose}
+            size="xl"
+            title={t('billingPage.invoice.title', { number: invoice?.invoiceNumber ?? '' })}
+            footer={(
+                <>
+                    <button type="button" onClick={onClose} className={BUTTON_SECONDARY}>
+                        {t('billingPage.close')}
                     </button>
-                </div>
-            </div>
-        </div>
+                    <button type="button" onClick={() => window.print()} className={BUTTON_PRIMARY}>
+                        <Printer size={18} aria-hidden="true" />
+                        {t('billingPage.print')}
+                    </button>
+                </>
+            )}
+        >
+            {open && (
+                <>
+                    <InvoiceDocument invoice={invoice} onViewReceipt={onViewReceipt} />
+                    <PrintableDocument>
+                        <InvoiceDocument invoice={invoice} />
+                    </PrintableDocument>
+                </>
+            )}
+        </Modal>
     );
 };
 

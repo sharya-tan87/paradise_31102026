@@ -1,237 +1,156 @@
-const { Invoice, Patient, Appointment } = require('../models');
-const { Op, fn, col, literal } = require('sequelize');
-const { sequelize } = require('../models');
+const Joi = require('joi');
+const { Op, fn, col } = require('sequelize');
+const { Patient, Appointment, Payment } = require('../models');
+const { toDetails, sendValidationError } = require('../utils/validation');
+const { toBaht } = require('../utils/money');
+const { nowInClinic, monthRange, clinicUtcOffset, startOfClinicDay } = require('../utils/clinicTime');
+const { sendError } = require('../services/errors');
 
-// Helper: Get date range based on filter
-const getDateRange = (dateRange) => {
-    const now = new Date();
-    const endDate = now;
-    let startDate;
+// Months before the current one that each dashboard range starts at ('thisYear' is handled apart).
+const RANGE_MONTHS_BACK = { thisMonth: 0, '3months': 2, '6months': 5 };
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const BOOKED_STATUSES = ['scheduled', 'confirmed', 'completed', 'in-progress'];
+const WAITING_STATUSES = ['scheduled', 'confirmed'];
 
-    switch (dateRange) {
-        case 'thisMonth':
-            startDate = new Date(now.getFullYear(), now.getMonth(), 1);
-            break;
-        case '3months':
-            startDate = new Date(now.getFullYear(), now.getMonth() - 2, 1);
-            break;
-        case '6months':
-            startDate = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-            break;
-        case 'thisYear':
-            startDate = new Date(now.getFullYear(), 0, 1);
-            break;
-        default:
-            startDate = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-    }
+const dashboardQuerySchema = Joi.object({
+    dateRange: Joi.string().valid('thisMonth', '3months', '6months', 'thisYear').default('6months')
+});
 
-    return { startDate, endDate };
+/** Clinic-local date range of the dashboard filter, ending today. */
+const dashboardPeriod = (dateRange, today) => {
+    const startDate = dateRange === 'thisYear'
+        ? `${today.slice(0, 4)}-01-01`
+        : monthRange(today, -RANGE_MONTHS_BACK[dateRange]).start;
+    return { startDate, endDate: today };
+};
+
+const monthLabel = (monthKey) => {
+    const [year, month] = monthKey.split('-');
+    return `${MONTH_NAMES[Number(month) - 1]} ${year.slice(2)}`;
+};
+
+// Revenue is the payments received in the period (by payment date), the same basis as the reports.
+const collectedRevenue = async (startDate, endDate) => {
+    const { total } = await Payment.summarise(startDate, endDate);
+    return toBaht(total);
+};
+
+const monthlyRevenue = async ({ startDate, endDate }) => {
+    const rows = await Payment.summariseByMonth(startDate, endDate);
+    return rows.map((row) => ({ month: monthLabel(row.month), revenue: toBaht(row.total) }));
+};
+
+// created_at is stored in UTC; group it by the clinic-local month it falls in.
+const patientGrowth = async ({ startDate }) => {
+    const monthKey = fn('DATE_FORMAT', fn('CONVERT_TZ', col('created_at'), '+00:00', clinicUtcOffset()), '%Y-%m');
+    const rows = await Patient.findAll({
+        attributes: [[monthKey, 'month'], [fn('COUNT', col('id')), 'count']],
+        where: { created_at: { [Op.gte]: startOfClinicDay(startDate) } },
+        group: [monthKey],
+        order: [[monthKey, 'ASC']],
+        raw: true
+    });
+    return rows.map((row) => ({ month: monthLabel(row.month), count: Number(row.count) }));
+};
+
+const appointmentStats = async ({ startDate, endDate }) => {
+    const rows = await Appointment.findAll({
+        attributes: ['status', [fn('COUNT', col('id')), 'count']],
+        where: {
+            appointmentDate: { [Op.between]: [startDate, endDate] },
+            active: true
+        },
+        group: ['status'],
+        raw: true
+    });
+    const statusBreakdown = rows.map((row) => ({ status: row.status, count: Number(row.count) }));
+    const countOf = (statuses) => statusBreakdown
+        .filter((row) => statuses.includes(row.status))
+        .reduce((sum, row) => sum + row.count, 0);
+    const booked = countOf(BOOKED_STATUSES);
+    const completed = countOf(['completed']);
+    const fillRate = booked > 0 ? Math.round((completed / booked) * 1000) / 10 : 0;
+    return { statusBreakdown, fillRate };
 };
 
 exports.getDashboardMetrics = async (req, res) => {
+    const { error, value } = dashboardQuerySchema.validate(req.query, { abortEarly: false });
+    if (error) {
+        return sendValidationError(res, toDetails(error));
+    }
+
     try {
-        const { dateRange = '6months' } = req.query;
-        const { startDate, endDate } = getDateRange(dateRange);
-        const now = new Date();
-        const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-        const currentMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+        const today = nowInClinic().date;
+        const period = dashboardPeriod(value.dateRange, today);
+        const currentMonth = monthRange(today);
 
-        // KPI 1: Total Revenue (Current Month)
-        const totalRevenue = await Invoice.sum('totalAmount', {
-            where: {
-                paymentStatus: 'paid',
-                invoiceDate: { [Op.between]: [currentMonthStart, currentMonthEnd] }
-            }
-        }) || 0;
+        const [totalRevenue, activePatients, appointmentsThisMonth, stats, revenueByMonth, growth] = await Promise.all([
+            collectedRevenue(currentMonth.start, currentMonth.end),
+            Patient.count({ where: { active: true } }),
+            Appointment.count({
+                where: {
+                    appointmentDate: { [Op.between]: [currentMonth.start, currentMonth.end] },
+                    active: true
+                }
+            }),
+            appointmentStats(period),
+            monthlyRevenue(period),
+            patientGrowth(period)
+        ]);
 
-        // KPI 2: Active Patients
-        const activePatients = await Patient.count({
-            where: { active: true }
-        });
-
-        // KPI 3: Appointments This Month
-        const appointmentsThisMonth = await Appointment.count({
-            where: {
-                appointmentDate: { [Op.between]: [currentMonthStart, currentMonthEnd] },
-                active: true
-            }
-        });
-
-        // KPI 4: Appointment Fill Rate
-        const totalScheduled = await Appointment.count({
-            where: {
-                appointmentDate: { [Op.between]: [startDate, endDate] },
-                status: { [Op.in]: ['scheduled', 'confirmed', 'completed', 'in-progress'] },
-                active: true
-            }
-        });
-        const completedAppointments = await Appointment.count({
-            where: {
-                appointmentDate: { [Op.between]: [startDate, endDate] },
-                status: 'completed',
-                active: true
-            }
-        });
-        const fillRate = totalScheduled > 0 ? ((completedAppointments / totalScheduled) * 100).toFixed(1) : 0;
-
-        // Chart 1: Monthly Revenue (Past 6 months)
-        const monthlyRevenueRaw = await Invoice.findAll({
-            attributes: [
-                [fn('DATE_FORMAT', col('invoiceDate'), '%Y-%m'), 'month'],
-                [fn('SUM', col('totalAmount')), 'revenue']
-            ],
-            where: {
-                paymentStatus: 'paid',
-                invoiceDate: { [Op.gte]: startDate }
-            },
-            group: [fn('DATE_FORMAT', col('invoiceDate'), '%Y-%m')],
-            order: [[fn('DATE_FORMAT', col('invoiceDate'), '%Y-%m'), 'ASC']],
-            raw: true
-        });
-
-        // Format monthly revenue with month names
-        const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        const monthlyRevenue = monthlyRevenueRaw.map(item => {
-            const [year, month] = item.month.split('-');
-            return {
-                month: monthNames[parseInt(month) - 1] + ' ' + year.slice(2),
-                revenue: parseFloat(item.revenue) || 0
-            };
-        });
-
-        // Chart 2: Patient Growth (New patients per month)
-        const patientGrowthRaw = await Patient.findAll({
-            attributes: [
-                [fn('DATE_FORMAT', col('created_at'), '%Y-%m'), 'month'],
-                [fn('COUNT', col('id')), 'count']
-            ],
-            where: {
-                created_at: { [Op.gte]: startDate }
-            },
-            group: [fn('DATE_FORMAT', col('created_at'), '%Y-%m')],
-            order: [[fn('DATE_FORMAT', col('created_at'), '%Y-%m'), 'ASC']],
-            raw: true
-        });
-
-        const patientGrowth = patientGrowthRaw.map(item => {
-            const [year, month] = item.month.split('-');
-            return {
-                month: monthNames[parseInt(month) - 1] + ' ' + year.slice(2),
-                count: parseInt(item.count) || 0
-            };
-        });
-
-        // Chart 3: Appointment Status Breakdown
-        const appointmentStatus = await Appointment.findAll({
-            attributes: [
-                'status',
-                [fn('COUNT', col('id')), 'count']
-            ],
-            where: {
-                appointmentDate: { [Op.between]: [startDate, endDate] },
-                active: true
-            },
-            group: ['status'],
-            raw: true
-        });
-
-        const statusBreakdown = appointmentStatus.map(item => ({
-            status: item.status,
-            count: parseInt(item.count) || 0
-        }));
-
-        res.json({
+        return res.json({
             kpis: {
                 totalRevenue,
                 activePatients,
                 appointmentsThisMonth,
-                fillRate: parseFloat(fillRate)
+                fillRate: stats.fillRate
             },
             charts: {
-                monthlyRevenue,
-                patientGrowth,
-                statusBreakdown
+                monthlyRevenue: revenueByMonth,
+                patientGrowth: growth,
+                statusBreakdown: stats.statusBreakdown
             }
         });
-    } catch (error) {
-        console.error('Error fetching dashboard metrics:', error);
-        res.status(500).json({ error: 'Failed to fetch dashboard metrics' });
+    } catch (err) {
+        return sendError(res, err, 'Failed to fetch dashboard metrics');
     }
 };
 
+/**
+ * The appointment the dentist should see next: the first waiting one that has not started yet,
+ * otherwise the one in progress, otherwise the earliest still waiting.
+ */
+const pickNextAppointment = (appointments, currentTime) =>
+    appointments.find((a) => WAITING_STATUSES.includes(a.status) && a.startTime.slice(0, 5) >= currentTime)
+    || appointments.find((a) => a.status === 'in-progress')
+    || appointments.find((a) => WAITING_STATUSES.includes(a.status));
+
 exports.getDentistMetrics = async (req, res) => {
     try {
-        const userId = req.user.id;
-        const today = new Date();
-        // DATEONLY typically requires YYYY-MM-DD string to avoid timezone confusion
-        const dateString = today.toISOString().split('T')[0];
-
-        // Formatted time for comparison
-        const currentTime = today.getHours().toString().padStart(2, '0') + ':' + today.getMinutes().toString().padStart(2, '0');
-
-        // 1. Appointments Today
-        const appointmentsToday = await Appointment.findAll({
+        const { date, time } = nowInClinic();
+        const appointments = await Appointment.findAll({
             where: {
-                dentistId: userId,
-                appointmentDate: dateString,
+                dentistId: req.user.userId,
+                appointmentDate: date,
                 active: true,
                 status: { [Op.ne]: 'cancelled' }
             },
-            include: [
-                {
-                    model: Patient,
-                    as: 'patient',
-                    attributes: ['firstName', 'lastName', 'hn']
-                }
-            ],
+            include: [{ model: Patient, as: 'patient', attributes: ['firstName', 'lastName', 'hn'] }],
             order: [['startTime', 'ASC']]
         });
 
-        const todayAppointmentsCount = appointmentsToday.length;
-
-        // 2. Waiting Queue (Scheduled or Confirmed and time is passed or approaching)
-        // For simplicity, we count all 'scheduled' or 'confirmed' for today as waiting/upcoming
-        // You might want to filter by those who haven't completed yet
-        const waitingQueueCount = appointmentsToday.filter(app =>
-            ['scheduled', 'confirmed'].includes(app.status)
-        ).length;
-
-        // 3. Next Patient
-        // Find the first appointment that hasn't started yet or is in specific status
-        // We'll look for the first one with startTime >= now
-
-        // Note: In a real app, you might compare time strings more carefully or use Date objects
-        let nextApp = appointmentsToday.find(app =>
-            app.startTime >= currentTime && ['scheduled', 'confirmed'].includes(app.status)
-        );
-
-        // If no future appointment, maybe currently in progress?
-        if (!nextApp) {
-            nextApp = appointmentsToday.find(app => app.status === 'in-progress');
-        }
-
-        // If still none, maybe the next one generally (even if time passed but not completed?) 
-        // fallback to first non-completed
-        if (!nextApp) {
-            nextApp = appointmentsToday.find(app => ['scheduled', 'confirmed'].includes(app.status));
-        }
-
-        const nextPatientData = nextApp ? {
-            name: `${nextApp.patient.firstName} ${nextApp.patient.lastName}`,
-            time: nextApp.startTime.slice(0, 5), // HH:MM
-            treatment: nextApp.serviceType,
-            id: nextApp.patient.hn
-        } : null;
-
-        res.json({
-            todayAppointments: todayAppointmentsCount,
-            waitingQueue: waitingQueueCount,
-            nextPatient: nextPatientData,
-            avgWait: "15m" // Hardcoded for now
+        const next = pickNextAppointment(appointments, time);
+        return res.json({
+            todayAppointments: appointments.length,
+            waitingQueue: appointments.filter((a) => WAITING_STATUSES.includes(a.status)).length,
+            nextPatient: next && next.patient ? {
+                name: `${next.patient.firstName} ${next.patient.lastName}`,
+                time: next.startTime.slice(0, 5),
+                treatment: next.serviceType,
+                id: next.patient.hn
+            } : null
         });
-
-    } catch (error) {
-        console.error('Error fetching dentist metrics:', error);
-        res.status(500).json({ error: 'Failed to fetch dentist metrics' });
+    } catch (err) {
+        return sendError(res, err, 'Failed to fetch dentist metrics', { userId: req.user.userId });
     }
 };

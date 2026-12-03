@@ -1,237 +1,256 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const { User, TokenBlacklist, RefreshToken } = require('../models');
+const { Op } = require('sequelize');
+const { User, TokenBlacklist, RefreshToken, sequelize } = require('../models');
+const { security } = require('../config/business');
 const logger = require('../utils/logger');
 
+// Single source of truth for token lifetimes. The refresh token's DB expiry is
+// taken from the signed token itself, so the two can never disagree.
+const ACCESS_TOKEN_EXPIRY = process.env.JWT_ACCESS_EXPIRY || '15m';
+const REFRESH_TOKEN_EXPIRY = process.env.JWT_REFRESH_EXPIRY || '7d';
+const JWT_ALGORITHM = 'HS256';
+
+const MAX_LOGIN_ATTEMPTS = security.maxLoginAttempts;
+const LOCKOUT_DURATION_MS = security.lockoutMinutes * 60 * 1000;
+
+const INVALID_CREDENTIALS = 'Invalid username or password';
+const INVALID_REFRESH_TOKEN = 'Invalid or expired refresh token';
+const SERVER_ERROR = 'An error occurred. Please try again later.';
+
+const PUBLIC_USER_ATTRIBUTES = ['id', 'username', 'email', 'role', 'firstName', 'lastName', 'imagePath', 'active'];
+
+const assertConfiguration = () => {
+    for (const expiry of [ACCESS_TOKEN_EXPIRY, REFRESH_TOKEN_EXPIRY]) {
+        // jwt.sign throws on an unparseable expiresIn; fail at startup, not at first login.
+        jwt.sign({}, 'configuration-check', { expiresIn: expiry });
+    }
+    if (!Number.isInteger(MAX_LOGIN_ATTEMPTS) || MAX_LOGIN_ATTEMPTS < 1
+        || !Number.isFinite(LOCKOUT_DURATION_MS) || LOCKOUT_DURATION_MS <= 0) {
+        throw new Error('config/business.js security.maxLoginAttempts and security.lockoutMinutes must be positive numbers');
+    }
+};
+assertConfiguration();
+
+// Compared against when the username does not exist, so the response time does
+// not reveal whether an account exists.
+let dummyPasswordHash;
+const getDummyPasswordHash = () => {
+    dummyPasswordHash = dummyPasswordHash || User.hashPassword(crypto.randomBytes(32).toString('hex'));
+    return dummyPasswordHash;
+};
+
+const sendError = (res, status, message, details) => res.status(status).json({
+    success: false,
+    message,
+    ...(details ? { details } : {})
+});
+
+const toPublicUser = (user) => ({
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    role: user.role,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    imagePath: user.imagePath
+});
+
+const signAccessToken = (user) => jwt.sign(
+    { userId: user.id, username: user.username, role: user.role },
+    process.env.JWT_SECRET,
+    { expiresIn: ACCESS_TOKEN_EXPIRY, algorithm: JWT_ALGORITHM, jwtid: crypto.randomUUID() }
+);
+
+const issueTokenPair = async (user, options = {}) => {
+    const refreshToken = jwt.sign(
+        { userId: user.id },
+        process.env.JWT_REFRESH_SECRET,
+        { expiresIn: REFRESH_TOKEN_EXPIRY, algorithm: JWT_ALGORITHM, jwtid: crypto.randomUUID() }
+    );
+    const { exp } = jwt.decode(refreshToken);
+    await RefreshToken.storeToken(user.id, refreshToken, new Date(exp * 1000), options);
+    return { accessToken: signAccessToken(user), refreshToken };
+};
+
+const isLocked = (user) => Boolean(user.lockUntil && user.lockUntil > new Date());
+
+const recordFailedAttempt = async (userId) => {
+    await User.increment('failedLoginAttempts', { where: { id: userId } });
+    const [locked] = await User.update(
+        { lockUntil: new Date(Date.now() + LOCKOUT_DURATION_MS), failedLoginAttempts: 0 },
+        { where: { id: userId, failedLoginAttempts: { [Op.gte]: MAX_LOGIN_ATTEMPTS } } }
+    );
+    if (locked > 0) {
+        logger.warn('Account locked after repeated failed logins', { userId });
+    }
+};
+
+const readCredentials = (body) => {
+    const username = typeof body?.username === 'string' ? body.username.trim() : '';
+    const password = typeof body?.password === 'string' ? body.password : '';
+    const details = [];
+    if (!username || username.length > 50) {
+        details.push({ field: 'username', message: 'Username is required' });
+    }
+    if (!password || password.length > 1024) {
+        details.push({ field: 'password', message: 'Password is required' });
+    }
+    return { username, password, details };
+};
+
+/**
+ * POST /api/auth/login
+ * Unknown user, wrong password, deactivated and locked accounts all receive the
+ * same 401 response so the endpoint does not reveal which usernames exist.
+ */
 exports.login = async (req, res) => {
+    const { username, password, details } = readCredentials(req.body);
+    if (details.length > 0) {
+        return sendError(res, 400, 'Username and password are required', details);
+    }
+
     try {
-        const { username, password } = req.body;
+        const user = await User.scope('withCredentials').findOne({ where: { username } });
+        const passwordMatches = await bcrypt.compare(
+            password,
+            user ? user.password_hash : await getDummyPasswordHash()
+        );
 
-        if (!username || !password) {
-            return res.status(400).json({
-                error: 'Validation failed',
-                details: [{ field: 'username/password', message: 'Username and password are required' }]
-            });
+        if (!user || !user.active) {
+            logger.warn('Login failed: unknown or deactivated account', { ip: req.ip });
+            return sendError(res, 401, INVALID_CREDENTIALS);
+        }
+        if (isLocked(user)) {
+            logger.warn('Login rejected: account locked', { userId: user.id, ip: req.ip });
+            return sendError(res, 401, INVALID_CREDENTIALS);
+        }
+        if (!passwordMatches) {
+            await recordFailedAttempt(user.id);
+            logger.warn('Login failed: wrong password', { userId: user.id, ip: req.ip });
+            return sendError(res, 401, INVALID_CREDENTIALS);
         }
 
-        // 1. Find User
-        const user = await User.findOne({ where: { username } });
-        if (!user) {
-            // Create separate log for security audit but return generic message
-            logger.warn(`Login failed: User not found - ${username}`);
-            return res.status(401).json({ message: 'Invalid credentials' });
-        }
-
-        // 2. Check if user is active
-        if (!user.active) {
-            logger.warn(`Login attempt for deactivated account: ${username}`);
-            return res.status(401).json({ message: 'Invalid credentials' });
-        }
-
-        // 3. Check account lockout
-        if (user.lockUntil && user.lockUntil > new Date()) {
-            const remainingTime = Math.ceil((user.lockUntil - new Date()) / 60000);
-            logger.warn(`Login attempt on locked account: ${username}`);
-            return res.status(423).json({
-                message: `Account temporarily locked. Please try again in ${remainingTime} minutes.`
-            });
-        }
-
-        // 4. Check Password
-        const isMatch = await bcrypt.compare(password, user.password_hash);
-        if (!isMatch) {
-            // Increment failed login attempts
-            const attempts = (user.failedLoginAttempts || 0) + 1;
-            const updates = { failedLoginAttempts: attempts };
-
-            // Lock account after 5 failed attempts (15 minutes lockout)
-            if (attempts >= 5) {
-                updates.lockUntil = new Date(Date.now() + 15 * 60 * 1000);
-                logger.warn(`Account locked due to failed attempts: ${username}`);
-            }
-
-            await user.update(updates);
-            logger.warn(`Login failed: Invalid password - ${username} (attempt ${attempts})`);
-            return res.status(401).json({ message: 'Invalid credentials' });
-        }
-
-        // 5. Reset failed attempts on successful login
         if (user.failedLoginAttempts > 0 || user.lockUntil) {
             await user.update({ failedLoginAttempts: 0, lockUntil: null });
         }
 
-        // 6. Generate Tokens (configurable expiry from .env)
-        const accessToken = jwt.sign(
-            { userId: user.id, username: user.username, role: user.role },
-            process.env.JWT_SECRET,
-            { expiresIn: process.env.JWT_ACCESS_EXPIRY || '8h' }
-        );
+        const tokens = await issueTokenPair(user);
+        logger.info('User logged in', { userId: user.id });
 
-        const refreshToken = jwt.sign(
-            { userId: user.id },
-            process.env.JWT_REFRESH_SECRET,
-            { expiresIn: process.env.JWT_REFRESH_EXPIRY || '30d' }
-        );
-
-        // Store refresh token hash for validation and revocation
-        try {
-            await RefreshToken.storeToken(user.id, refreshToken, 30);
-        } catch (tokenErr) {
-            logger.warn(`Failed to store refresh token: ${tokenErr.message}`);
-            // Continue even if storage fails - backward compatibility
-        }
-
-        logger.info(`User logged in successfully: ${username}`);
-
-        // 4. Return tokens and user data (excluding password_hash)
-        return res.status(200).json({
-            success: true,
-            accessToken,
-            refreshToken,
-            user: {
-                id: user.id,
-                username: user.username,
-                role: user.role,
-                email: user.email
-            }
-        });
+        return res.status(200).json({ success: true, ...tokens, user: toPublicUser(user) });
     } catch (error) {
-        logger.error(`Login error: ${error.message}`, { stack: error.stack });
-        return res.status(500).json({ message: 'An error occurred. Please try again later.' });
-    }
-};
-
-exports.refresh = async (req, res) => {
-    try {
-        const { refreshToken } = req.body;
-
-        if (!refreshToken) {
-            return res.status(400).json({ message: 'Refresh token required' });
-        }
-
-        // Verify token signature
-        let decoded;
-        try {
-            decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
-        } catch (err) {
-            logger.warn('Refresh token verification failed');
-            return res.status(401).json({ message: 'Invalid refresh token' });
-        }
-
-        // Validate against stored token (if available)
-        const storedToken = await RefreshToken.validateToken(decoded.userId, refreshToken);
-
-        const user = await User.findByPk(decoded.userId);
-        if (!user) {
-            logger.warn('Refresh token user not found');
-            return res.status(401).json({ message: 'User not found' });
-        }
-
-        // Check if user is still active
-        if (!user.active) {
-            logger.warn(`Token refresh attempt for deactivated account: ${user.username}`);
-            return res.status(401).json({ message: 'Account is deactivated' });
-        }
-
-        // Revoke old token if it was stored (token rotation)
-        if (storedToken) {
-            await RefreshToken.revokeToken(storedToken.id);
-        }
-
-        // Generate new tokens
-        const newAccessToken = jwt.sign(
-            { userId: user.id, username: user.username, role: user.role },
-            process.env.JWT_SECRET,
-            { expiresIn: process.env.JWT_ACCESS_EXPIRY || '15m' }
-        );
-
-        const newRefreshToken = jwt.sign(
-            { userId: user.id },
-            process.env.JWT_REFRESH_SECRET,
-            { expiresIn: process.env.JWT_REFRESH_EXPIRY || '30d' }
-        );
-
-        // Store new refresh token
-        try {
-            await RefreshToken.storeToken(user.id, newRefreshToken, 30);
-        } catch (tokenErr) {
-            logger.warn(`Failed to store new refresh token: ${tokenErr.message}`);
-        }
-
-        logger.info(`Token refreshed for user: ${user.username}`);
-
-        return res.status(200).json({
-            success: true,
-            accessToken: newAccessToken,
-            refreshToken: newRefreshToken,
-            user: {
-                id: user.id,
-                username: user.username,
-                role: user.role,
-                email: user.email
-            }
-        });
-
-    } catch (error) {
-        logger.error(`Refresh error: ${error.message}`, { stack: error.stack });
-        return res.status(500).json({ message: 'An error occurred. Please try again later.' });
+        logger.error('Login error', { error: error.message, stack: error.stack });
+        return sendError(res, 500, SERVER_ERROR);
     }
 };
 
 /**
- * Logout - Blacklist current access token
+ * POST /api/auth/refresh
+ * Rotates the refresh token. Presenting a token that was already rotated or
+ * revoked is treated as theft and ends all of the user's sessions.
+ */
+exports.refresh = async (req, res) => {
+    const refreshToken = req.body?.refreshToken;
+    if (typeof refreshToken !== 'string' || refreshToken.length === 0) {
+        return sendError(res, 400, 'Refresh token required', [
+            { field: 'refreshToken', message: 'Refresh token required' }
+        ]);
+    }
+
+    let decoded;
+    try {
+        decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET, { algorithms: [JWT_ALGORITHM] });
+    } catch (error) {
+        return sendError(res, 401, INVALID_REFRESH_TOKEN);
+    }
+
+    try {
+        const stored = await RefreshToken.findByToken(refreshToken);
+        if (!stored || stored.userId !== decoded.userId) {
+            logger.warn('Refresh rejected: unknown token', { ip: req.ip });
+            return sendError(res, 401, INVALID_REFRESH_TOKEN);
+        }
+
+        if (stored.isRevoked) {
+            const revoked = await RefreshToken.revokeAllUserTokens(stored.userId);
+            logger.warn('Refresh token reuse detected; all sessions revoked', { userId: stored.userId, revoked, ip: req.ip });
+            return sendError(res, 401, INVALID_REFRESH_TOKEN);
+        }
+
+        const user = await User.findByPk(stored.userId, { attributes: PUBLIC_USER_ATTRIBUTES });
+        if (!user || !user.active) {
+            await RefreshToken.revokeAllUserTokens(stored.userId);
+            logger.warn('Refresh rejected: account missing or deactivated', { userId: stored.userId });
+            return sendError(res, 401, INVALID_REFRESH_TOKEN);
+        }
+
+        const tokens = await sequelize.transaction(async (transaction) => {
+            const rotated = await RefreshToken.revokeById(stored.id, { transaction });
+            return rotated ? issueTokenPair(user, { transaction }) : null;
+        });
+
+        if (!tokens) {
+            // Another request rotated this token first: the same token was used twice.
+            const revoked = await RefreshToken.revokeAllUserTokens(user.id);
+            logger.warn('Concurrent refresh token reuse; all sessions revoked', { userId: user.id, revoked, ip: req.ip });
+            return sendError(res, 401, INVALID_REFRESH_TOKEN);
+        }
+
+        return res.status(200).json({ success: true, ...tokens, user: toPublicUser(user) });
+    } catch (error) {
+        logger.error('Refresh error', { error: error.message, stack: error.stack });
+        return sendError(res, 500, SERVER_ERROR);
+    }
+};
+
+/**
+ * POST /api/auth/logout  { refreshToken }
+ * Blacklists the presented access token and revokes the given refresh token.
  */
 exports.logout = async (req, res) => {
+    const refreshToken = req.body?.refreshToken;
+    if (refreshToken !== undefined && (typeof refreshToken !== 'string' || refreshToken.length === 0)) {
+        return sendError(res, 400, 'Invalid refresh token', [
+            { field: 'refreshToken', message: 'Refresh token must be a non-empty string' }
+        ]);
+    }
+
     try {
-        const token = req.token; // Set by authenticate middleware
-
-        if (token) {
-            // Decode to get expiration time
-            const decoded = jwt.decode(token);
-            const expiresAt = decoded.exp ? new Date(decoded.exp * 1000) : new Date(Date.now() + 15 * 60 * 1000);
-
-            // Add token to blacklist
-            await TokenBlacklist.blacklist(token, expiresAt);
-            logger.info(`User logged out: ${req.user.username}`);
+        await TokenBlacklist.blacklist(req.token, req.tokenExpiresAt);
+        if (refreshToken) {
+            await RefreshToken.revokeUserToken(req.user.userId, refreshToken);
         }
-
-        return res.status(200).json({
-            success: true,
-            message: 'Logged out successfully'
-        });
+        logger.info('User logged out', { userId: req.user.userId });
+        return res.status(200).json({ success: true, message: 'Logged out successfully' });
     } catch (error) {
-        logger.error(`Logout error: ${error.message}`, { stack: error.stack });
-        return res.status(500).json({ message: 'An error occurred during logout' });
+        logger.error('Logout error', { error: error.message, stack: error.stack });
+        return sendError(res, 500, SERVER_ERROR);
     }
 };
 
 /**
- * Logout All - Revoke all refresh tokens for user
+ * POST /api/auth/logout-all
+ * Blacklists the presented access token and revokes every refresh token of the user.
  */
 exports.logoutAll = async (req, res) => {
     try {
-        const userId = req.user.userId;
-        const token = req.token;
-
-        // Blacklist current access token
-        if (token) {
-            const decoded = jwt.decode(token);
-            const expiresAt = decoded.exp ? new Date(decoded.exp * 1000) : new Date(Date.now() + 15 * 60 * 1000);
-            await TokenBlacklist.blacklist(token, expiresAt);
-        }
-
-        // Revoke all refresh tokens
-        const revokedCount = await RefreshToken.revokeAllUserTokens(userId);
-
-        logger.info(`User logged out from all devices: ${req.user.username} (${revokedCount} tokens revoked)`);
-
+        await TokenBlacklist.blacklist(req.token, req.tokenExpiresAt);
+        const revokedCount = await RefreshToken.revokeAllUserTokens(req.user.userId);
+        logger.info('User logged out from all devices', { userId: req.user.userId, revokedCount });
         return res.status(200).json({
             success: true,
             message: 'Logged out from all devices successfully',
             revokedSessions: revokedCount
         });
     } catch (error) {
-        logger.error(`Logout all error: ${error.message}`, { stack: error.stack });
-        return res.status(500).json({ message: 'An error occurred during logout' });
+        logger.error('Logout all error', { error: error.message, stack: error.stack });
+        return sendError(res, 500, SERVER_ERROR);
     }
 };
+
+/**
+ * GET /api/auth/me
+ */
+exports.me = (req, res) => res.status(200).json({ success: true, user: req.user });

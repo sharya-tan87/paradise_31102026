@@ -1,155 +1,137 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
-import { X, Save, Loader2, Package } from 'lucide-react';
+import { yupResolver } from '@hookform/resolvers/yup';
+import * as yup from 'yup';
+import { Save, Loader2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import Modal from './ui/Modal';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, INPUT, INPUT_INVALID, LABEL } from './ui/styles';
+import { roundMoney } from '../utils/money';
 
-const InventoryFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading }) => {
-    const isEditMode = !!initialData?.id;
+const FORM_ID = 'inventory-form';
+const DEFAULT_REORDER_LEVEL = 10;
+const MAX_AMOUNT = 99999999.99; // DECIMAL(10, 2)
+const MAX_QUANTITY = 2147483647; // INTEGER
+const MAX_TEXT = 255;
+
+const emptyItem = { itemName: '', quantity: 0, reorderLevel: DEFAULT_REORDER_LEVEL, unitCost: '', supplier: '' };
+
+const buildSchema = (t) => {
+    const count = (requiredKey) => yup.number()
+        .transform((value, original) => (original === '' ? undefined : value))
+        .typeError(t(requiredKey))
+        .required(t(requiredKey))
+        .integer(t('expenseInventory.inventoryForm.errors.wholeNumber'))
+        .min(0, t('expenseInventory.inventoryForm.errors.notNegative'))
+        .max(MAX_QUANTITY, t('expenseInventory.inventoryForm.errors.tooLarge'));
+
+    return yup.object({
+        itemName: yup.string()
+            .trim()
+            .required(t('expenseInventory.inventoryForm.errors.nameRequired'))
+            .max(MAX_TEXT, t('expenseInventory.inventoryForm.errors.tooLong', { max: MAX_TEXT })),
+        quantity: count('expenseInventory.inventoryForm.errors.quantityRequired'),
+        reorderLevel: count('expenseInventory.inventoryForm.errors.reorderLevelRequired'),
+        unitCost: yup.number()
+            .transform((value, original) => (original === '' ? undefined : value))
+            .typeError(t('expenseInventory.inventoryForm.errors.unitCostRequired'))
+            .required(t('expenseInventory.inventoryForm.errors.unitCostRequired'))
+            .min(0, t('expenseInventory.inventoryForm.errors.notNegative'))
+            .max(MAX_AMOUNT, t('expenseInventory.inventoryForm.errors.tooLarge'))
+            .test('cents', t('expenseInventory.inventoryForm.errors.unitCostCents'), (value) => value === undefined || roundMoney(value) === value),
+        supplier: yup.string().trim().max(MAX_TEXT, t('expenseInventory.inventoryForm.errors.tooLong', { max: MAX_TEXT }))
+    });
+};
+
+const InventoryFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, error }) => {
+    const { t } = useTranslation();
+    const isEditMode = Boolean(initialData?.id);
+    const schema = useMemo(() => buildSchema(t), [t]);
 
     const { register, handleSubmit, reset, formState: { errors } } = useForm({
-        defaultValues: {
-            itemName: '',
-            quantity: 0,
-            reorderLevel: 10,
-            unitCost: '',
-            supplier: ''
-        }
+        resolver: yupResolver(schema),
+        defaultValues: emptyItem
     });
 
     useEffect(() => {
-        if (isOpen && initialData) {
-            reset({
-                itemName: initialData.itemName || '',
-                quantity: initialData.quantity || 0,
-                reorderLevel: initialData.reorderLevel || 10,
-                unitCost: initialData.unitCost || '',
-                supplier: initialData.supplier || ''
-            });
-        } else if (isOpen) {
-            reset({
-                itemName: '',
-                quantity: 0,
-                reorderLevel: 10,
-                unitCost: '',
-                supplier: ''
-            });
-        }
+        if (!isOpen) return;
+        reset(initialData ? {
+            itemName: initialData.itemName || '',
+            quantity: initialData.quantity ?? 0,
+            reorderLevel: initialData.reorderLevel ?? DEFAULT_REORDER_LEVEL,
+            unitCost: initialData.unitCost ?? '',
+            supplier: initialData.supplier || ''
+        } : emptyItem);
     }, [isOpen, initialData, reset]);
 
-    if (!isOpen) return null;
+    const submit = ({ unitCost, supplier, ...rest }) => onSubmit({
+        ...rest,
+        unitCost: roundMoney(unitCost),
+        supplier: supplier || null
+    });
+
+    const fieldProps = (name) => ({
+        id: `inventory-${name}`,
+        'aria-invalid': Boolean(errors[name]),
+        'aria-describedby': errors[name] ? `inventory-${name}-error` : undefined,
+        ...register(name)
+    });
+
+    const renderError = (name) => errors[name] && (
+        <p id={`inventory-${name}-error`} className={FIELD_ERROR}>{errors[name].message}</p>
+    );
+
+    const inputClass = (name) => `${INPUT} ${errors[name] ? INPUT_INVALID : ''}`;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm overflow-y-auto">
-            <div className="bg-white rounded-xl shadow-xl w-full max-w-lg my-8">
-                {/* Header */}
-                <div className="flex justify-between items-center p-6 border-b border-gray-100">
-                    <div className="flex items-center gap-3">
-                        <div className="bg-teal-50 p-2 rounded-lg">
-                            <Package className="text-teal-600" size={24} />
-                        </div>
-                        <h2 className="text-xl font-bold text-primary-900">
-                            {isEditMode ? 'Edit Item' : 'Add Inventory Item'}
-                        </h2>
-                    </div>
-                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
-                        <X size={24} />
+        <Modal
+            open={isOpen}
+            onClose={onClose}
+            title={isEditMode ? t('expenseInventory.inventoryForm.editTitle') : t('expenseInventory.inventoryForm.addTitle')}
+            error={error}
+            footer={(
+                <>
+                    <button type="button" onClick={onClose} className={BUTTON_SECONDARY}>{t('expenseInventory.cancel')}</button>
+                    <button type="submit" form={FORM_ID} disabled={isLoading} className={BUTTON_PRIMARY}>
+                        {isLoading ? <Loader2 className="animate-spin" size={18} aria-hidden="true" /> : <Save size={18} aria-hidden="true" />}
+                        {isEditMode ? t('expenseInventory.saveChanges') : t('expenseInventory.addItem')}
                     </button>
+                </>
+            )}
+        >
+            <form id={FORM_ID} onSubmit={handleSubmit(submit)} className="space-y-4" noValidate>
+                <div>
+                    <label htmlFor="inventory-itemName" className={LABEL}>{t('expenseInventory.inventoryForm.itemName')} *</label>
+                    <input type="text" {...fieldProps('itemName')} className={inputClass('itemName')} placeholder={t('expenseInventory.inventoryForm.itemNamePlaceholder')} />
+                    {renderError('itemName')}
                 </div>
 
-                {/* Form */}
-                <form onSubmit={handleSubmit(onSubmit)} className="p-6 space-y-4">
-                    {/* Item Name */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">Item Name *</label>
-                        <input
-                            type="text"
-                            {...register('itemName', { required: 'Item Name is required' })}
-                            className={`w-full px-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none ${errors.itemName ? 'border-red-500' : 'border-gray-200'}`}
-                            placeholder="e.g. Latex Gloves (M)"
-                        />
-                        {errors.itemName && <span className="text-red-500 text-xs mt-1">{errors.itemName.message}</span>}
+                        <label htmlFor="inventory-quantity" className={LABEL}>{t('expenseInventory.inventoryForm.quantity')} *</label>
+                        <input type="number" inputMode="numeric" step="1" min="0" {...fieldProps('quantity')} className={inputClass('quantity')} />
+                        {renderError('quantity')}
                     </div>
-
-                    <div className="grid grid-cols-2 gap-4">
-                        {/* Quantity */}
-                        <div>
-                            <label className="block text-sm font-semibold text-gray-700 mb-2">Quantity *</label>
-                            <input
-                                type="number"
-                                {...register('quantity', {
-                                    required: 'Quantity is required',
-                                    min: { value: 0, message: 'Cannot be negative' }
-                                })}
-                                className={`w-full px-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none ${errors.quantity ? 'border-red-500' : 'border-gray-200'}`}
-                            />
-                            {errors.quantity && <span className="text-red-500 text-xs mt-1">{errors.quantity.message}</span>}
-                        </div>
-
-                        {/* Reorder Level */}
-                        <div>
-                            <label className="block text-sm font-semibold text-gray-700 mb-2">Reorder Level *</label>
-                            <input
-                                type="number"
-                                {...register('reorderLevel', {
-                                    required: 'Reorder Level is required',
-                                    min: { value: 0, message: 'Cannot be negative' }
-                                })}
-                                className={`w-full px-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none ${errors.reorderLevel ? 'border-red-500' : 'border-gray-200'}`}
-                            />
-                            {errors.reorderLevel && <span className="text-red-500 text-xs mt-1">{errors.reorderLevel.message}</span>}
-                        </div>
-                    </div>
-
-                    {/* Unit Cost */}
                     <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">Unit Cost *</label>
-                        <div className="relative">
-                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">฿</span>
-                            <input
-                                type="number"
-                                step="0.01"
-                                {...register('unitCost', {
-                                    required: 'Unit Cost is required',
-                                    min: { value: 0, message: 'Cannot be negative' }
-                                })}
-                                className={`w-full pl-8 pr-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none ${errors.unitCost ? 'border-red-500' : 'border-gray-200'}`}
-                                placeholder="0.00"
-                            />
-                        </div>
-                        {errors.unitCost && <span className="text-red-500 text-xs mt-1">{errors.unitCost.message}</span>}
+                        <label htmlFor="inventory-reorderLevel" className={LABEL}>{t('expenseInventory.inventoryForm.reorderLevel')} *</label>
+                        <input type="number" inputMode="numeric" step="1" min="0" {...fieldProps('reorderLevel')} className={inputClass('reorderLevel')} />
+                        {renderError('reorderLevel')}
                     </div>
+                </div>
 
-                    {/* Supplier */}
-                    <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">Supplier</label>
-                        <input
-                            type="text"
-                            {...register('supplier')}
-                            className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                            placeholder="Supplier Name"
-                        />
-                    </div>
+                <div>
+                    <label htmlFor="inventory-unitCost" className={LABEL}>{t('expenseInventory.inventoryForm.unitCost')} *</label>
+                    <input type="number" inputMode="decimal" step="0.01" min="0" {...fieldProps('unitCost')} className={`${inputClass('unitCost')} font-mono`} placeholder="0.00" />
+                    {renderError('unitCost')}
+                </div>
 
-                    {/* Actions */}
-                    <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="px-5 py-2.5 border border-gray-300 rounded-lg text-gray-700 font-medium hover:bg-gray-50"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={isLoading}
-                            className="px-5 py-2.5 bg-teal-600 text-white rounded-lg font-medium hover:bg-teal-700 flex items-center gap-2 disabled:opacity-70"
-                        >
-                            {isLoading ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />}
-                            {isEditMode ? 'Save Changes' : 'Add Item'}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
+                <div>
+                    <label htmlFor="inventory-supplier" className={LABEL}>{t('expenseInventory.inventoryForm.supplier')}</label>
+                    <input type="text" {...fieldProps('supplier')} className={inputClass('supplier')} placeholder={t('expenseInventory.inventoryForm.supplierPlaceholder')} />
+                    {renderError('supplier')}
+                </div>
+            </form>
+        </Modal>
     );
 };
 

@@ -1,349 +1,263 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-    Calendar, Stethoscope, Eye, Edit, Phone, Filter, ChevronLeft, ChevronRight, Plus
-} from 'lucide-react';
+import { Calendar, Stethoscope, Eye, Edit, Phone, Filter, ChevronLeft, ChevronRight, Plus, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import DashboardLayout from '../components/DashboardLayout';
 import StatusBadge from '../components/StatusBadge';
 import ViewDetailsModal from '../components/ViewDetailsModal';
 import UpdateStatusModal from '../components/UpdateStatusModal';
 import CreateRequestModal from '../components/CreateRequestModal';
+import ErrorNotice from '../components/ui/ErrorNotice';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, ICON_BUTTON, INPUT } from '../components/ui/styles';
 import { getAppointmentRequests } from '../services/api';
+import { formatDate, personName, toTime24h } from '../components/clinical/format';
+import { serviceLabelKey } from '../components/clinical/appointments';
+import { REQUEST_STATUSES } from '../components/clinical/status';
+
+const PAGE_SIZE = 10;
 
 const QueueDashboard = () => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const navigate = useNavigate();
-    const [user, setUser] = useState(null);
 
-    // Data States
     const [requests, setRequests] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
-    // Filter & Pagination States
     const [statusFilter, setStatusFilter] = useState('');
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
-    const [_totalRecords, setTotalRecords] = useState(0);
 
-    // Modal States
+    // modal: null | 'view' | 'update' | 'create'
+    const [modal, setModal] = useState(null);
     const [selectedRequest, setSelectedRequest] = useState(null);
-    const [isViewModalOpen, setIsViewModalOpen] = useState(false);
-    const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
-    const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
-    useEffect(() => {
-        const userStr = localStorage.getItem('user');
-        if (userStr) {
-            try {
-                setUser(JSON.parse(userStr));
-            } catch (e) {
-                console.error("Failed to parse user data", e);
-                navigate('/login');
-            }
-        } else {
-            navigate('/login');
-        }
-    }, [navigate]);
-
-    const fetchRequests = async () => {
+    const fetchRequests = useCallback(async () => {
         setLoading(true);
+        setError(null);
         try {
-            const params = {
-                page,
-                limit: 10,
-                ...(statusFilter && statusFilter !== 'all' ? { status: statusFilter } : {})
-            };
+            const params = { page, limit: PAGE_SIZE };
+            if (statusFilter) params.status = statusFilter;
             const response = await getAppointmentRequests(params);
-            if (response.success) {
-                setRequests(response.data);
-                setTotalPages(response.pagination.totalPages);
-                setTotalRecords(response.pagination.total);
-            }
-        } catch (err) {
-            console.error(err);
-            setError('Failed to load appointment requests.');
+            setRequests(response?.data || []);
+            setTotalPages(Math.max(1, response?.pagination?.totalPages || 1));
+        } catch (fetchError) {
+            setRequests([]);
+            setError(fetchError);
         } finally {
             setLoading(false);
         }
-    };
+    }, [page, statusFilter]);
 
     useEffect(() => {
-        if (user) {
-            fetchRequests();
-        }
-    }, [user, page, statusFilter]);
-
-    const handleStatusUpdate = () => {
         fetchRequests();
+    }, [fetchRequests]);
+
+    const openModal = (type, request = null) => {
+        setSelectedRequest(request);
+        setModal(type);
+    };
+    const closeModal = () => setModal(null);
+
+    const startTreatment = (request) => {
+        const patientHN = request.appointment?.patientHN;
+        navigate('/dashboard/treatments', { state: patientHN ? { patientHN } : { searchTerm: request.name } });
     };
 
-    if (!user) return null;
+    const serviceLabel = (request) => {
+        const key = serviceLabelKey(request.serviceType);
+        return key ? t(key) : request.serviceType;
+    };
+
+    const preferredDate = (request) => formatDate(request.preferredDate, i18n.language);
+    const preferredTime = (request) => toTime24h(request.preferredTime) || request.preferredTime;
+
+    const desktopActions = (request) => (
+        <div className="flex items-center justify-end gap-1">
+            <button type="button" onClick={() => openModal('view', request)} className={ICON_BUTTON} aria-label={t('queueDashboard.actions.viewLabel', { name: request.name })}>
+                <Eye size={18} aria-hidden="true" />
+            </button>
+            <button type="button" onClick={() => openModal('update', request)} className={ICON_BUTTON} aria-label={t('queueDashboard.actions.updateLabel', { name: request.name })}>
+                <Edit size={18} aria-hidden="true" />
+            </button>
+            {request.phone && (
+                <a href={`tel:${request.phone}`} className={ICON_BUTTON} aria-label={t('queueDashboard.actions.callLabel', { name: request.name })}>
+                    <Phone size={18} aria-hidden="true" />
+                </a>
+            )}
+            {request.status === 'confirmed' && (
+                <button type="button" onClick={() => startTreatment(request)} className={ICON_BUTTON} aria-label={t('queueDashboard.actions.startTreatmentLabel', { name: request.name })}>
+                    <Stethoscope size={18} aria-hidden="true" />
+                </button>
+            )}
+        </div>
+    );
+
+    let content;
+    if (loading) {
+        content = (
+            <div className="flex justify-center py-20" role="status">
+                <Loader2 className="h-12 w-12 animate-spin text-brand" aria-hidden="true" />
+                <span className="sr-only">{t('queueDashboard.loading')}</span>
+            </div>
+        );
+    } else if (error) {
+        content = null;
+    } else if (requests.length === 0) {
+        content = (
+            <div className="rounded-xl border border-dashed border-brand-light bg-white p-12 text-center text-body">
+                {t('queueDashboard.table.noData')}
+            </div>
+        );
+    } else {
+        content = (
+            <>
+                <div className={`${CARD} hidden overflow-hidden md:block`}>
+                    <div className="overflow-x-auto">
+                        <table className="w-full border-collapse text-left">
+                            <thead>
+                                <tr className="border-b border-brand-light bg-brand-light text-sm text-brand-dark">
+                                    <th scope="col" className="px-6 py-4 font-semibold">{t('queueDashboard.table.requestId')}</th>
+                                    <th scope="col" className="px-6 py-4 font-semibold">{t('queueDashboard.table.patient')}</th>
+                                    <th scope="col" className="px-6 py-4 font-semibold">{t('queueDashboard.table.contact')}</th>
+                                    <th scope="col" className="px-6 py-4 font-semibold">{t('queueDashboard.table.date')}</th>
+                                    <th scope="col" className="px-6 py-4 font-semibold">{t('queueDashboard.table.service')}</th>
+                                    <th scope="col" className="px-6 py-4 font-semibold">{t('queueDashboard.table.dentist')}</th>
+                                    <th scope="col" className="px-6 py-4 font-semibold">{t('queueDashboard.table.status')}</th>
+                                    <th scope="col" className="px-6 py-4 text-right font-semibold">{t('queueDashboard.table.actions')}</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-brand-light">
+                                {requests.map((request) => (
+                                    <tr key={request.id} className="transition-colors hover:bg-brand-light/20">
+                                        <td className="px-6 py-4 text-sm font-medium text-body">{request.requestId}</td>
+                                        <td className="px-6 py-4 text-sm text-body">{request.name}</td>
+                                        <td className="px-6 py-4 text-sm text-body">
+                                            <span className="block">{request.phone}</span>
+                                            <span className="block text-xs">{request.email}</span>
+                                        </td>
+                                        <td className="px-6 py-4 text-sm text-body">
+                                            <span className="block">{preferredDate(request)}</span>
+                                            <span className="block text-xs">{preferredTime(request)}</span>
+                                        </td>
+                                        <td className="px-6 py-4 text-sm text-body">{serviceLabel(request)}</td>
+                                        <td className="px-6 py-4 text-sm">
+                                            {request.appointment?.dentist ? (
+                                                <span className="inline-flex items-center gap-1 rounded-full bg-brand-light px-2.5 py-1 text-xs font-medium text-brand-dark">
+                                                    <Stethoscope size={14} className="text-brand" aria-hidden="true" />
+                                                    {personName(request.appointment.dentist)}
+                                                </span>
+                                            ) : (
+                                                <span className="text-xs text-body">-</span>
+                                            )}
+                                        </td>
+                                        <td className="px-6 py-4"><StatusBadge status={request.status} /></td>
+                                        <td className="px-6 py-4">{desktopActions(request)}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <ul className="space-y-4 md:hidden">
+                    {requests.map((request) => (
+                        <li key={request.id} className={`${CARD} p-5`}>
+                            <div className="mb-4 flex items-start justify-between gap-3">
+                                <div>
+                                    <span className="mb-2 inline-block rounded-full bg-brand-light px-2 py-0.5 text-xs font-semibold text-brand-dark">{request.requestId}</span>
+                                    <h2 className="font-semibold text-brand-dark">{request.name}</h2>
+                                </div>
+                                <StatusBadge status={request.status} />
+                            </div>
+                            <dl className="mb-4 space-y-2 text-sm text-body">
+                                <div className="flex items-center gap-2">
+                                    <dt className="sr-only">{t('queueDashboard.table.date')}</dt>
+                                    <Calendar className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+                                    <dd>{t('queueDashboard.dateAtTime', { date: preferredDate(request), time: preferredTime(request) })}</dd>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <dt className="sr-only">{t('queueDashboard.table.service')}</dt>
+                                    <Stethoscope className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+                                    <dd>{serviceLabel(request)}</dd>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <dt className="sr-only">{t('queueDashboard.table.contact')}</dt>
+                                    <Phone className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+                                    <dd>{request.phone}</dd>
+                                </div>
+                            </dl>
+                            <div className="flex flex-wrap gap-2 border-t border-brand-light pt-4">
+                                <button type="button" onClick={() => openModal('view', request)} className={`${BUTTON_SECONDARY} flex-1`}>
+                                    {t('queueDashboard.actions.view')}
+                                </button>
+                                <button type="button" onClick={() => openModal('update', request)} className={`${BUTTON_SECONDARY} flex-1`}>
+                                    {t('queueDashboard.actions.update')}
+                                </button>
+                                {request.status === 'confirmed' && (
+                                    <button type="button" onClick={() => startTreatment(request)} className={`${BUTTON_PRIMARY} flex-1`}>
+                                        {t('queueDashboard.actions.startTreatment')}
+                                    </button>
+                                )}
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+
+                {totalPages > 1 && (
+                    <nav className={`${CARD} mt-6 flex items-center justify-between p-4`} aria-label={t('queueDashboard.paginationLabel')}>
+                        <button type="button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page === 1} className={ICON_BUTTON} aria-label={t('queueDashboard.previousPage')}>
+                            <ChevronLeft size={20} aria-hidden="true" />
+                        </button>
+                        <span className="text-sm font-medium text-body">{t('queueDashboard.pagination', { page, total: totalPages })}</span>
+                        <button type="button" onClick={() => setPage((current) => Math.min(totalPages, current + 1))} disabled={page === totalPages} className={ICON_BUTTON} aria-label={t('queueDashboard.nextPage')}>
+                            <ChevronRight size={20} aria-hidden="true" />
+                        </button>
+                    </nav>
+                )}
+            </>
+        );
+    }
 
     return (
         <DashboardLayout title={t('queueDashboard.title')}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+            <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
-                    <h1 className="text-2xl sm:text-3xl font-bold text-gradient-brand">{t('queueDashboard.header')}</h1>
-                    <p className="text-text-secondary mt-1">{t('queueDashboard.subtitle')}</p>
+                    <h1 className="text-2xl font-semibold text-brand-dark sm:text-3xl">{t('queueDashboard.header')}</h1>
+                    <p className="mt-1 text-body">{t('queueDashboard.subtitle')}</p>
                 </div>
-                <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-2 bg-white p-1 rounded-lg border border-primary-100 shadow-sm">
-                        <Filter className="h-4 w-4 text-primary-400 ml-2" />
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                    <div className="relative">
+                        <label htmlFor="queue-status-filter" className="sr-only">{t('queueDashboard.filterLabel')}</label>
+                        <Filter className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand" aria-hidden="true" />
                         <select
+                            id="queue-status-filter"
                             value={statusFilter}
-                            onChange={(e) => {
-                                setStatusFilter(e.target.value);
+                            onChange={(event) => {
+                                setStatusFilter(event.target.value);
                                 setPage(1);
                             }}
-                            className="border-none bg-transparent text-sm focus:ring-0 text-text-secondary font-medium py-1 px-2 outline-none"
+                            className={`${INPUT} pl-10 sm:w-52`}
                         >
                             <option value="">{t('queueDashboard.filter.all')}</option>
-                            <option value="pending">{t('queueDashboard.filter.pending')}</option>
-                            <option value="contacted">{t('queueDashboard.filter.contacted')}</option>
-                            <option value="confirmed">{t('queueDashboard.filter.confirmed')}</option>
-                            <option value="cancelled">{t('queueDashboard.filter.cancelled')}</option>
-                            <option value="completed">{t('queueDashboard.filter.completed')}</option>
+                            {REQUEST_STATUSES.map((status) => (
+                                <option key={status} value={status}>{t(`queueDashboard.filter.${status}`)}</option>
+                            ))}
                         </select>
                     </div>
-                    <button
-                        onClick={() => setIsCreateModalOpen(true)}
-                        className="flex items-center gap-2 bg-primary-500 hover:bg-primary-600 text-white px-4 py-2 rounded-lg font-medium transition-colors shadow-sm"
-                    >
-                        <Plus size={18} />
-                        <span className="hidden sm:inline">{t('queueDashboard.newWalkin') || 'สร้างใหม่'}</span>
+                    <button type="button" onClick={() => openModal('create')} className={BUTTON_PRIMARY}>
+                        <Plus size={18} aria-hidden="true" />
+                        {t('queueDashboard.newWalkin')}
                     </button>
                 </div>
             </div>
 
-            {error && (
-                <div className="bg-red-50 text-red-700 p-4 rounded-xl mb-6 border border-red-100">
-                    {error}
-                </div>
-            )}
+            <ErrorNotice error={error} title={t('queueDashboard.loadFailed')} onRetry={fetchRequests} />
+            {content}
 
-            {loading ? (
-                <div className="flex justify-center py-20">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
-                </div>
-            ) : (
-                <>
-                    {/* Desktop Table View */}
-                    <div className="hidden md:block bg-white rounded-xl shadow-soft border border-primary-100 overflow-hidden">
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left border-collapse">
-                                <thead>
-                                    <tr className="bg-primary-50/50 text-primary-900 text-sm border-b border-primary-100">
-                                        <th className="px-6 py-4 font-semibold">{t('queueDashboard.table.requestId')}</th>
-                                        <th className="px-6 py-4 font-semibold">{t('queueDashboard.table.patient')}</th>
-                                        <th className="px-6 py-4 font-semibold">{t('queueDashboard.table.contact')}</th>
-                                        <th className="px-6 py-4 font-semibold">{t('queueDashboard.table.date')}</th>
-                                        <th className="px-6 py-4 font-semibold">{t('queueDashboard.table.service')}</th>
-                                        <th className="px-6 py-4 font-semibold">{t('queueDashboard.table.dentist') || 'ทันตแพทย์'}</th>
-                                        <th className="px-6 py-4 font-semibold">{t('queueDashboard.table.status')}</th>
-                                        <th className="px-6 py-4 font-semibold text-right">{t('queueDashboard.table.actions')}</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100">
-                                    {requests.length === 0 ? (
-                                        <tr>
-                                            <td colSpan="8" className="px-6 py-12 text-center text-gray-500">
-                                                {t('queueDashboard.table.noData')}
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        requests.map((req) => (
-                                            <tr key={req.id} className="hover:bg-gray-50 transition-colors">
-                                                <td className="px-6 py-4 text-sm font-medium text-text-secondary">
-                                                    {req.requestId}
-                                                </td>
-                                                <td className="px-6 py-4 text-sm text-text-secondary">
-                                                    {req.name}
-                                                </td>
-                                                <td className="px-6 py-4 text-sm text-text-secondary">
-                                                    <div className="flex flex-col">
-                                                        <span>{req.phone}</span>
-                                                        <span className="text-xs text-text-secondary">{req.email}</span>
-                                                    </div>
-                                                </td>
-                                                <td className="px-6 py-4 text-sm text-text-secondary">
-                                                    <div className="flex flex-col">
-                                                        <span>{new Date(req.preferredDate).toLocaleDateString()}</span>
-                                                        <span className="text-xs text-text-secondary">{req.preferredTime}</span>
-                                                    </div>
-                                                </td>
-                                                <td className="px-6 py-4 text-sm text-text-secondary">
-                                                    {req.serviceType}
-                                                </td>
-                                                <td className="px-6 py-4 text-sm">
-                                                    {req.appointment?.dentist ? (
-                                                        <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-teal-50 text-teal-700 rounded-full text-xs font-medium">
-                                                            👨‍⚕️ {req.appointment.dentist.username}
-                                                        </span>
-                                                    ) : (
-                                                        <span className="text-gray-400 text-xs">-</span>
-                                                    )}
-                                                </td>
-                                                <td className="px-6 py-4">
-                                                    <StatusBadge status={req.status} />
-                                                </td>
-                                                <td className="px-6 py-4 text-right">
-                                                    <div className="flex items-center justify-end gap-2">
-                                                        <button
-                                                            onClick={() => {
-                                                                setSelectedRequest(req);
-                                                                setIsViewModalOpen(true);
-                                                            }}
-                                                            className="p-1.5 text-teal-600 hover:bg-teal-50 rounded-lg transition-colors"
-                                                            title={t('queueDashboard.actions.view')}
-                                                        >
-                                                            <Eye size={18} />
-                                                        </button>
-                                                        <button
-                                                            onClick={() => {
-                                                                setSelectedRequest(req);
-                                                                setIsUpdateModalOpen(true);
-                                                            }}
-                                                            className="p-1.5 text-primary-600 hover:bg-primary-50 rounded-lg transition-colors"
-                                                            title={t('queueDashboard.actions.update')}
-                                                        >
-                                                            <Edit size={18} />
-                                                        </button>
-                                                        <a
-                                                            href={`tel:${req.phone}`}
-                                                            className="p-1.5 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
-                                                            title={t('queueDashboard.actions.call')}
-                                                        >
-                                                            <Phone size={18} />
-                                                        </a>
-                                                        {req.status === 'confirmed' && (
-                                                            <button
-                                                                onClick={() => navigate('/dashboard/treatments', { state: { searchTerm: req.name } })}
-                                                                className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
-                                                                title={t('queueDashboard.actions.startTreatment')}
-                                                            >
-                                                                <Stethoscope size={18} />
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    {/* Mobile Card View */}
-                    <div className="md:hidden space-y-4">
-                        {requests.length === 0 ? (
-                            <div className="bg-white p-8 rounded-xl border border-dashed border-gray-300 text-center text-gray-500">
-                                No requests found.
-                            </div>
-                        ) : (
-                            requests.map((req) => (
-                                <div key={req.id} className="bg-white p-5 rounded-xl shadow-sm border border-primary-100">
-                                    <div className="flex justify-between items-start mb-4">
-                                        <div>
-                                            <span className="text-xs font-bold text-primary-500 bg-primary-50 px-2 py-0.5 rounded-full mb-2 inline-block">
-                                                {req.requestId}
-                                            </span>
-                                            <h3 className="font-bold text-gradient-brand">{req.name}</h3>
-                                        </div>
-                                        <StatusBadge status={req.status} />
-                                    </div>
-
-                                    <div className="space-y-2 mb-4 text-sm text-text-secondary">
-                                        <div className="flex items-center gap-2">
-                                            <Calendar className="w-4 h-4 text-gray-400" />
-                                            <span>{new Date(req.preferredDate).toLocaleDateString()} at {req.preferredTime}</span>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <Stethoscope className="w-4 h-4 text-gray-400" />
-                                            <span>{req.serviceType}</span>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <Phone className="w-4 h-4 text-gray-400" />
-                                            <span>{req.phone}</span>
-                                        </div>
-                                    </div>
-
-                                    <div className="flex gap-2 pt-4 border-t border-gray-100">
-                                        <button
-                                            onClick={() => {
-                                                setSelectedRequest(req);
-                                                setIsViewModalOpen(true);
-                                            }}
-                                            className="flex-1 py-2 text-sm font-medium text-teal-700 bg-teal-50 rounded-lg hover:bg-teal-100"
-                                        >
-                                            View
-                                        </button>
-                                        <button
-                                            onClick={() => {
-                                                setSelectedRequest(req);
-                                                setIsUpdateModalOpen(true);
-                                            }}
-                                            className="flex-1 py-2 text-sm font-medium text-primary-700 bg-primary-50 rounded-lg hover:bg-primary-100"
-                                        >
-                                            Update
-                                        </button>
-                                        {req.status === 'confirmed' && (
-                                            <button
-                                                onClick={() => navigate('/dashboard/treatments', { state: { searchTerm: req.name } })}
-                                                className="flex-1 py-2 text-sm font-medium text-indigo-700 bg-indigo-50 rounded-lg hover:bg-indigo-100"
-                                            >
-                                                Treat
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
-                            ))
-                        )}
-                    </div>
-
-                    {/* Pagination */}
-                    {totalPages > 1 && (
-                        <div className="flex items-center justify-between mt-6 bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
-                            <button
-                                onClick={() => setPage(p => Math.max(1, p - 1))}
-                                disabled={page === 1}
-                                className="p-2 rounded-lg hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed text-gray-600"
-                            >
-                                <ChevronLeft size={20} />
-                            </button>
-                            <span className="text-sm font-medium text-text-secondary">
-                                {t('queueDashboard.pagination', { page: page, total: totalPages })}
-                            </span>
-                            <button
-                                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                                disabled={page === totalPages}
-                                className="p-2 rounded-lg hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed text-gray-600"
-                            >
-                                <ChevronRight size={20} />
-                            </button>
-                        </div>
-                    )}
-                </>
-            )}
-
-            <ViewDetailsModal
-                isOpen={isViewModalOpen}
-                onClose={() => setIsViewModalOpen(false)}
-                request={selectedRequest}
-            />
-            <UpdateStatusModal
-                isOpen={isUpdateModalOpen}
-                onClose={() => setIsUpdateModalOpen(false)}
-                request={selectedRequest}
-                onStatusUpdate={handleStatusUpdate}
-            />
-            <CreateRequestModal
-                isOpen={isCreateModalOpen}
-                onClose={() => setIsCreateModalOpen(false)}
-                onSuccess={fetchRequests}
-            />
+            <ViewDetailsModal isOpen={modal === 'view'} onClose={closeModal} request={selectedRequest} />
+            <UpdateStatusModal isOpen={modal === 'update'} onClose={closeModal} request={selectedRequest} onStatusUpdate={fetchRequests} />
+            <CreateRequestModal isOpen={modal === 'create'} onClose={closeModal} onSuccess={fetchRequests} />
         </DashboardLayout>
     );
 };

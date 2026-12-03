@@ -1,26 +1,13 @@
 const express = require('express');
 const router = express.Router();
-const { getDashboardMetrics } = require('../controllers/analyticsController');
+const { getDashboardMetrics, getDentistMetrics } = require('../controllers/analyticsController');
 const authenticate = require('../middleware/authenticate');
 const authorizeRole = require('../middleware/authorizeRole');
 
-// All routes are protected and restricted to manager and admin only
-// Staff, dentist, and patients are excluded
+// GET /api/analytics/dashboard - clinic-wide figures for management
+router.get('/dashboard', authenticate, authorizeRole(['manager', 'admin']), getDashboardMetrics);
 
-// GET /api/analytics/dashboard
-router.get(
-    '/dashboard',
-    authenticate,
-    authorizeRole(['manager', 'admin']),
-    getDashboardMetrics
-);
-
-// GET /api/analytics/dentist
-router.get(
-    '/dentist',
-    authenticate,
-    authorizeRole(['dentist']),
-    require('../controllers/analyticsController').getDentistMetrics
-);
+// GET /api/analytics/dentist - the calling dentist's own day
+router.get('/dentist', authenticate, authorizeRole(['dentist']), getDentistMetrics);
 
 module.exports = router;

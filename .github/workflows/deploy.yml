@@ -1,154 +1,233 @@
+# Deploys frontend + backend to Hostinger over SSH.
+#
+# Triggers:
+#   - automatically after the CI workflow succeeds for a push to main, but only
+#     when the repository variable HOSTINGER_DEPLOY_ENABLED is "true";
+#   - manually (workflow_dispatch) on any ref, in which case CI runs first in
+#     this workflow. Re-running it on an older commit is the rollback path
+#     (database migrations are NOT rolled back automatically).
+#
+# Required secrets (environment "production"):
+#   SSH_PRIVATE_KEY     private key of a deploy key authorised on the server
+#   SSH_HOST, SSH_USER  Hostinger SSH host and user (hPanel > Advanced > SSH Access)
+#   SSH_KNOWN_HOSTS     output of `ssh-keyscan -p <port> <host>`, fingerprint
+#                       verified once against hPanel
+#   PRODUCTION_API_URL  public API base URL including /api, baked into the build
+#   PRODUCTION_URL      public origin, used for the post-deploy readiness check
+# Optional secret:
+#   SSH_PORT            SSH port (Hostinger uses 65002); defaults to 22
+#
+# Server prerequisites: Node.js 22 on PATH for the SSH user, pm2 installed,
+# ~/backend/.env present (see backend/.env.example), ~/public_html/.htaccess
+# present (see apache-paradise.conf).
 name: Deploy to Hostinger
 
 on:
-  push:
-    branches: [ "main" ]
-  workflow_dispatch:  # Allow manual trigger
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hostinger-production
+  cancel-in-progress: false
 
 env:
-  NODE_VERSION: '20'
+  NODE_VERSION: '22'
 
 jobs:
-  # Run CI checks first
-  ci-check:
-    name: CI Verification
+  ci:
+    name: CI (manual runs)
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build release
+    needs: ci
+    if: >-
+      always() &&
+      (
+        (github.event_name == 'workflow_dispatch' && needs.ci.result == 'success') ||
+        (github.event_name == 'workflow_run' &&
+         github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push' &&
+         vars.HOSTINGER_DEPLOY_ENABLED == 'true')
+      )
     runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: ${{ env.NODE_VERSION }}
-        cache: 'npm'
-        cache-dependency-path: |
-          frontend/package-lock.json
-          backend/package-lock.json
-
-    - name: Install Frontend Dependencies
-      working-directory: ./frontend
-      run: npm ci
-
-    - name: Lint Frontend
-      working-directory: ./frontend
-      run: npm run lint || true
-
-    - name: Build Frontend
-      working-directory: ./frontend
-      run: npm run build
-      env:
-        VITE_API_URL: ${{ secrets.PRODUCTION_API_URL }}
-
-    - name: Install Backend Dependencies
-      working-directory: ./backend
-      run: npm ci --production
-
-    - name: Upload Frontend Build
-      uses: actions/upload-artifact@v4
-      with:
-        name: frontend-dist
-        path: frontend/dist
-        retention-days: 1
-
-    - name: Upload Backend
-      uses: actions/upload-artifact@v4
-      with:
-        name: backend
-        path: |
-          backend/
-          !backend/node_modules/
-          !backend/.env
-          !backend/logs/
-        retention-days: 1
-
-  # Deploy to Hostinger via SSH
-  deploy:
-    name: Deploy to Production
-    needs: ci-check
-    runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: production
-
     steps:
-    - name: Download Frontend Build
-      uses: actions/download-artifact@v4
-      with:
-        name: frontend-dist
-        path: frontend-dist
+      - name: Check out the commit CI verified
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-    - name: Download Backend
-      uses: actions/download-artifact@v4
-      with:
-        name: backend
-        path: backend
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
 
-    - name: Setup SSH Key
-      run: |
-        mkdir -p ~/.ssh
-        echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
-        chmod 600 ~/.ssh/id_rsa
-        ssh-keyscan -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts
-
-    - name: Deploy Frontend to public_html
-      run: |
-        rsync -avz --delete \
-          frontend-dist/ \
-          ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:~/public_html/
-
-    - name: Deploy Backend
-      run: |
-        rsync -avz --delete \
-          --exclude 'node_modules' \
-          --exclude '.env' \
-          --exclude 'logs/*' \
-          --exclude 'uploads/*' \
-          backend/ \
-          ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:~/backend/
-
-    - name: Install Backend Dependencies & Restart
-      run: |
-        ssh ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} << 'ENDSSH'
-          cd ~/backend
-          npm ci --production
-
-          # Run database migrations
-          npx sequelize-cli db:migrate --env production || true
-
-          # Restart Node.js application
-          # Option 1: Using PM2 (recommended)
-          if command -v pm2 &> /dev/null; then
-            pm2 restart paradise-dental || pm2 start server.js --name paradise-dental
+      - name: Require the API URL secret
+        env:
+          PRODUCTION_API_URL: ${{ secrets.PRODUCTION_API_URL }}
+        run: |
+          if [ -z "$PRODUCTION_API_URL" ]; then
+            echo "::error::Secret PRODUCTION_API_URL is not set for the production environment."
+            exit 1
           fi
 
-          # Option 2: Using Hostinger's Node.js app manager
-          # This is handled via Hostinger control panel
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
 
-          echo "Deployment completed successfully!"
-        ENDSSH
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+        env:
+          VITE_API_BASE_URL: ${{ secrets.PRODUCTION_API_URL }}
+          # Hostinger serves the SPA from the domain root.
+          VITE_BASE_PATH: /
 
-    - name: Verify Deployment
-      run: |
-        sleep 10
-        curl -f ${{ secrets.PRODUCTION_URL }}/health || echo "Health check failed - please verify manually"
+      - name: Upload frontend build
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 1
 
-    - name: Cleanup SSH Key
-      if: always()
-      run: rm -f ~/.ssh/id_rsa
+      - name: Upload backend source
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend
+          include-hidden-files: false
+          path: |
+            backend/
+            !backend/node_modules/
+            !backend/.env
+            !backend/logs/
+            !backend/uploads/
+            !backend/coverage/
+            !backend/tests/
+          retention-days: 1
 
-  # Notify on completion
-  notify:
-    name: Deployment Notification
-    needs: deploy
+  deploy:
+    name: Deploy to production
+    needs: build
     runs-on: ubuntu-latest
-    if: always()
+    timeout-minutes: 20
+    environment: production
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+      PRODUCTION_URL: ${{ secrets.PRODUCTION_URL }}
     steps:
-    - name: Notify Success
-      if: needs.deploy.result == 'success'
-      run: |
-        echo "Deployment successful!"
-        # Add Slack/Discord/Email notification here if needed
+      - name: Require deployment secrets
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          missing=""
+          for name in SSH_PRIVATE_KEY SSH_KNOWN_HOSTS SSH_HOST SSH_USER PRODUCTION_URL; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing secrets for the production environment:$missing"
+            exit 1
+          fi
 
-    - name: Notify Failure
-      if: needs.deploy.result == 'failure'
-      run: |
-        echo "Deployment failed!"
-        # Add failure notification here if needed
+      - name: Download frontend build
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend-dist
+
+      - name: Download backend source
+        uses: actions/download-artifact@v4
+        with:
+          name: backend
+          path: backend
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key)
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host production
+            HostName $SSH_HOST
+            User $SSH_USER
+            Port $SSH_PORT
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+          EOF
+          chmod 600 ~/.ssh/config
+
+      - name: Sync backend
+        # .env, logs and uploads live only on the server: excluded paths are
+        # never deleted by --delete.
+        run: |
+          rsync -az --delete \
+            --exclude 'node_modules/' \
+            --exclude '.env' \
+            --exclude 'logs/' \
+            --exclude 'uploads/' \
+            backend/ production:~/backend/
+
+      - name: Install backend dependencies, migrate, restart
+        run: |
+          ssh production 'bash -s' <<'ENDSSH'
+          set -euo pipefail
+          cd ~/backend
+          npm ci --omit=dev
+          npx sequelize-cli db:migrate --env production
+          if ! command -v pm2 >/dev/null 2>&1; then
+            echo "pm2 is not installed on the server; cannot restart the API" >&2
+            exit 1
+          fi
+          if pm2 describe paradise-dental >/dev/null 2>&1; then
+            pm2 reload paradise-dental --update-env
+          else
+            pm2 start server.js --name paradise-dental
+          fi
+          pm2 save
+          ENDSSH
+
+      - name: Sync frontend
+        # The server's .htaccess (SPA fallback, HTTPS redirect) and the
+        # certificate challenge directory are not part of the build.
+        run: |
+          rsync -az --delete \
+            --filter='P .htaccess' \
+            --filter='P .well-known/' \
+            frontend-dist/ production:~/public_html/
+
+      - name: Readiness check
+        run: |
+          curl --fail --silent --show-error \
+            --retry 10 --retry-delay 6 --retry-all-errors \
+            "$PRODUCTION_URL/ready"
+
+      - name: Failure summary
+        if: failure()
+        run: |
+          {
+            echo "### Hostinger deployment failed"
+            echo "Commit: ${{ github.event.workflow_run.head_sha || github.sha }}"
+            echo "To roll back, run this workflow manually on the last good commit."
+            echo "Migrations already applied are not reverted automatically."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

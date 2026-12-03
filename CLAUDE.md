@@ -7,10 +7,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **Paradise Dental Clinic Management System (PDCMS)** - A web-based dental clinic management system for streamlining operations, enhancing patient experience, and ensuring data security.
 
 **Tech Stack:**
-- Frontend: React 18.x + Vite 7.x + Tailwind CSS v4
-- Router: React Router v7
-- Icons: Lucide React v0.556.0
-- Backend: Node.js (18/20 LTS) + Express.js 4.x
+- Frontend: React 18.x + Vite 7.x + Tailwind CSS 3.4
+- Router: React Router v7 (`react-router-dom` 7.x, declarative `BrowserRouter` mode)
+- Icons: Lucide React 0.557.x
+- Backend: Node.js 22 LTS (minimum 20.19) + Express.js 4.x
+- Tests: Vitest + Testing Library (frontend), Jest + supertest (backend)
 - Database: MariaDB 10.6+ with Sequelize 6.x ORM
 - Auth: JWT (jsonwebtoken + bcryptjs)
 - Deployment Target: Hostinger Business Shared Hosting
@@ -105,7 +106,7 @@ Per `.bmad-core/core-config.yaml` → `devLoadAlwaysFiles`:
 2. `docs/architecture/tech-stack.md`
 3. `docs/architecture/source-tree.md`
 
-**Note:** These files don't exist yet. When implementing stories, the Dev Notes section in each story contains all necessary context.
+**Note:** These three files are not in `docs/architecture/` (it holds only the sharded sections listed above). When implementing stories, the Dev Notes section in each story contains all necessary context.
 
 ### Story Location
 
@@ -194,7 +195,7 @@ The system is organized into 5 epics (see `docs/prd/6-epic-structure-development
 | Color Role | Hex Code | Tailwind Class | Usage |
 |------------|----------|----------------|-------|
 | **Light Blue** | `#CEE0F3` | `bg-brand-light`, `border-brand-light` | Section backgrounds, cards, dividers, icon containers |
-| **Teal Blue** | `#2D7C9C` | `text-brand-DEFAULT`, `bg-brand-DEFAULT` | Icons, subheadings, hover states, primary buttons |
+| **Teal Blue** | `#2D7C9C` | `text-brand`, `bg-brand` | Icons, subheadings, hover states, primary buttons |
 | **Deep Navy** | `#214491` | `text-brand-dark`, `bg-brand-dark` | Headings, main nav, button hover states |
 | **White** | `#FFFFFF` | `bg-white` | Main background (ALWAYS) |
 
@@ -252,7 +253,7 @@ Shadow: 0 4px 12px rgba(33, 68, 145, 0.08)
 
 ### Frontend Patterns
 
-- **UI Framework:** Tailwind CSS v4 (using @import directives)
+- **UI Framework:** Tailwind CSS 3.4 (`@tailwind` directives in `src/index.css`; tokens `brand-light`, `brand`, `brand-dark`, `body`, `status-success/warning/danger` in `tailwind.config.js`)
 - **Components:** Headless UI (accessible primitives)
 - **Charts:** Recharts (minimalist styling)
 - **Icons:** Lucide React (outline/line style)
@@ -316,8 +317,8 @@ npm install -g @kayvan/markdown-tree-parser
 npm run dev        # Start Vite dev server (default: http://localhost:5173)
 npm run build      # Production build
 npm run lint       # ESLint check
-npm run test       # Run Vitest tests
-npm run test:ui    # Vitest UI mode
+npm test           # Run Vitest once (src/**/*.test.{js,jsx})
+npm run test:watch # Vitest watch mode
 npm run test:coverage  # Coverage report
 ```
 
@@ -325,10 +326,11 @@ npm run test:coverage  # Coverage report
 ```bash
 npm run dev        # Start with nodemon
 npm start          # Production start
-npm test           # Jest with coverage
+npm run migrate    # Apply database migrations (the only schema mechanism)
+npm run seed       # Create demo users (development only)
+npm test           # Jest (tests/**/*.test.js)
 npm run test:watch # Jest watch mode
-npm run test:unit  # Unit tests only
-npm run test:integration  # Integration tests only
+npm run test:coverage  # Jest with coverage
 ```
 
 ### Document Operations

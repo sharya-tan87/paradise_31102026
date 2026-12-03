@@ -1,48 +1,142 @@
-name: CI - Build and Test
+# Continuous integration: lint, test and build both packages.
+#
+# Runs on every push and pull request to main/master, and is reused by the
+# deploy workflows (workflow_call) when they are started manually, so nothing
+# is deployed without passing these checks.
+name: CI
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [main, master]
   pull_request:
-    branches: [ "main", "master" ]
+    branches: [main, master]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Superseded pull request runs are cancelled; runs on main always finish
+  # because the deploy workflows wait for their result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: '22'
 
 jobs:
-  frontend-check:
-    name: Frontend (Lint & Build)
+  frontend:
+    name: Frontend (lint, test, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
-        working-directory: ./frontend
+        working-directory: frontend
     steps:
-    - uses: actions/checkout@v4
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '20'
-        cache: 'npm'
-        cache-dependency-path: frontend/package-lock.json
-    - name: Install Dependencies
-      run: npm ci
-    - name: Lint and Test
-      run: npm test
-    - name: Build Check
-      run: npm run build
+      - name: Check out
+        uses: actions/checkout@v4
 
-  backend-check:
-    name: Backend (Install & Basic Check)
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+  backend:
+    name: Backend (migrate, test)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
-        working-directory: ./backend
+        working-directory: backend
+
+    # Same engine family and minimum version as production (Hostinger MariaDB
+    # 10.6+). Linux table names are case-sensitive here, as in production.
+    services:
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-password
+          MARIADB_DATABASE: pdcms_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    # Throwaway credentials for the CI-only service container above.
+    env:
+      NODE_ENV: test
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_NAME: pdcms_test
+      DB_USER: root
+      DB_PASSWORD: ci-root-password
+
     steps:
-    - uses: actions/checkout@v4
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '20'
-        cache: 'npm'
-        cache-dependency-path: backend/package-lock.json
-    - name: Install Dependencies
-      run: npm ci
-    - name: Test Script
-      run: npm test
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Generate per-run secrets
+        run: |
+          for name in JWT_SECRET JWT_REFRESH_SECRET ENCRYPTION_KEY; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run migrations on an empty database
+        run: npx sequelize-cli db:migrate
+
+      - name: Tests
+        run: npm test
+
+  dependency-audit:
+    name: Dependency audit (production, high+)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [frontend, backend]
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # Reads the lockfile only; known moderate advisories with no reachable
+      # code path are documented in SECURITY.md.
+      - name: npm audit
+        run: npm audit --omit=dev --audit-level=high

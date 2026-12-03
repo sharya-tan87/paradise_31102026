@@ -1,33 +1,60 @@
 /**
  * Business Configuration
- * Contains business-specific settings that can be adjusted without code changes
+ * Clinic facts and business rules. The public Contact page is the source of truth for the clinic's
+ * address, phone and opening hours; keep frontend/src/config/business.js in sync with this file.
  */
 
+const intFromEnv = (name, fallback) => {
+    const parsed = Number.parseInt(process.env[name], 10);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+};
+
 module.exports = {
-    // Tax Configuration (Thailand VAT)
+    // Thailand VAT
     tax: {
-        vatRate: parseFloat(process.env.VAT_RATE) || 0.07, // 7% VAT
+        vatRate: parseFloat(process.env.VAT_RATE) || 0.07,
         vatIncludedByDefault: true
     },
 
-    // Clinic Information
     clinic: {
         name: process.env.CLINIC_NAME || 'Paradise Dental Clinic',
-        address: process.env.CLINIC_ADDRESS || '123 Sukhumvit Rd, Bangkok',
-        phone: process.env.CLINIC_PHONE || '02-XXX-XXXX',
-        email: process.env.CLINIC_EMAIL || 'contact@paradisedental.com'
+        address: process.env.CLINIC_ADDRESS || '63/1-2 Soi 4, Thetsaban 3 Rd., Thang Kwian, Klaeng District, Rayong 21110',
+        phone: process.env.CLINIC_PHONE || '088-665-1546',
+        email: process.env.CLINIC_EMAIL || 'contact@paradisedental.com',
+        // IANA zone used for "today", opening hours and booking windows
+        timezone: process.env.CLINIC_TIMEZONE || 'Asia/Bangkok'
     },
 
-    // Booking Configuration
+    // Tuesday - Sunday 10:00-20:00, closed Monday. Days use Date#getDay(): 0 = Sunday ... 6 = Saturday.
+    businessHours: {
+        open: '10:00',
+        close: '20:00',
+        closedDays: [1]
+    },
+
     booking: {
-        maxAdvanceMonths: parseInt(process.env.BOOKING_MAX_MONTHS) || 6, // How far in advance can book
-        minAdvanceHours: parseInt(process.env.BOOKING_MIN_HOURS) || 24,  // Minimum hours before appointment
-        defaultSlotDuration: parseInt(process.env.SLOT_DURATION) || 30  // Minutes per slot
+        maxAdvanceMonths: intFromEnv('BOOKING_MAX_MONTHS', 6),
+        minAdvanceDays: 1,              // Public requests start from tomorrow (clinic time)
+        slotMinutes: intFromEnv('SLOT_DURATION', 30),
+        defaultAppointmentMinutes: 60,  // Length of an appointment created from a request without an end time
+        notesMaxLength: 500,
+        serviceTypes: [
+            'General Checkup',
+            'Teeth Cleaning',
+            'Cosmetic Dentistry',
+            'Orthodontics',
+            'Dental Implants',
+            'Other'
+        ],
+        // Public booking form limit, per client IP
+        rateLimit: {
+            windowMinutes: intFromEnv('BOOKING_RATE_LIMIT_WINDOW_MINUTES', 15),
+            maxRequests: intFromEnv('BOOKING_RATE_LIMIT_MAX', 5)
+        }
     },
 
-    // Security Configuration
     security: {
-        maxLoginAttempts: parseInt(process.env.MAX_LOGIN_ATTEMPTS) || 5,
-        lockoutDuration: parseInt(process.env.LOCKOUT_DURATION) || 30 // Minutes
+        maxLoginAttempts: intFromEnv('MAX_LOGIN_ATTEMPTS', 5),
+        lockoutMinutes: intFromEnv('LOCKOUT_DURATION', 30)
     }
 };

@@ -9,39 +9,19 @@ const {
 const authenticate = require('../middleware/authenticate');
 const authorizeRole = require('../middleware/authorizeRole');
 
-// All routes are protected and restricted to staff, manager, admin
-// Dentists and patients are excluded as per requirements
+// Billing is handled by front-desk staff and management; dentists and patients have no access.
+router.use(authenticate, authorizeRole(['staff', 'manager', 'admin']));
 
 // GET /api/invoices
-router.get(
-    '/',
-    authenticate,
-    authorizeRole(['staff', 'manager', 'admin', 'dentist']),
-    listInvoices
-);
+router.get('/', listInvoices);
 
 // POST /api/invoices
-router.post(
-    '/',
-    authenticate,
-    authorizeRole(['staff', 'manager', 'admin', 'dentist']),
-    createInvoice
-);
+router.post('/', createInvoice);
 
 // GET /api/invoices/:invoiceNumber
-router.get(
-    '/:invoiceNumber',
-    authenticate,
-    authorizeRole(['staff', 'manager', 'admin', 'dentist']),
-    getInvoice
-);
+router.get('/:invoiceNumber', getInvoice);
 
 // PATCH /api/invoices/:id/payment
-router.patch(
-    '/:id/payment',
-    authenticate,
-    authorizeRole(['staff', 'manager', 'admin', 'dentist']),
-    recordPayment
-);
+router.patch('/:id/payment', recordPayment);
 
 module.exports = router;

@@ -1,5 +1,7 @@
 'use strict';
 
+const { addIndexIfMissing } = require('./helpers/schema');
+
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
   async up(queryInterface, Sequelize) {
@@ -41,8 +43,8 @@ module.exports = {
       }
     });
 
-    await queryInterface.addIndex('Users', ['username']);
-    await queryInterface.addIndex('Users', ['email']);
+    await addIndexIfMissing(queryInterface, 'Users', ['username']);
+    await addIndexIfMissing(queryInterface, 'Users', ['email']);
   },
 
   async down(queryInterface, Sequelize) {

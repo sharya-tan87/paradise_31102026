@@ -1,9 +1,11 @@
 'use strict';
 
+const { addColumnIfMissing } = require('./helpers/schema');
+
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
     async up(queryInterface, Sequelize) {
-        await queryInterface.addColumn('dentist_profiles', 'imagePath', {
+        await addColumnIfMissing(queryInterface, 'dentist_profiles', 'imagePath', {
             type: Sequelize.STRING,
             allowNull: true
         });
