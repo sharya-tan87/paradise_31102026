@@ -1,401 +1,400 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useForm, Controller } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
-import {
-    X, User, Calendar as CalendarIcon, Clock, Stethoscope,
-    FileText, UserCog, Search, Loader2
-} from 'lucide-react';
+import { User, Search, Loader2, X } from 'lucide-react';
+import Modal from './ui/Modal';
+import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, ICON_BUTTON, INPUT, INPUT_INVALID, LABEL } from './ui/styles';
 import { searchPatients, getDentists } from '../services/api';
+import { personName, toDateOnly, toTime24h } from './clinical/format';
+import { SERVICE_TYPES } from './clinical/appointments';
+import { APPOINTMENT_STATUSES, getStatusDefinition } from './clinical/status';
 
-const AppointmentFormModal = ({
-    isOpen,
-    onClose,
-    onSubmit,
-    onDelete,
-    initialData = {},
-    isEditMode = false,
-    userRole,
-    isCreateMode,
-    currentUserId
-}) => {
+const FORM_ID = 'appointment-form';
+const SEARCH_MIN_LENGTH = 2;
+
+const EMPTY_VALUES = {
+    patientHN: '',
+    appointmentDate: '',
+    startTime: '',
+    endTime: '',
+    serviceType: '',
+    dentistId: '',
+    status: 'scheduled',
+    notes: '',
+};
+
+const toFormValues = (initialData, fixedDentistId) => ({
+    ...EMPTY_VALUES,
+    patientHN: initialData?.patient?.hn || initialData?.patientHN || '',
+    appointmentDate: toDateOnly(initialData?.appointmentDate),
+    startTime: toTime24h(initialData?.startTime),
+    endTime: toTime24h(initialData?.endTime),
+    serviceType: initialData?.serviceType || '',
+    dentistId: fixedDentistId || initialData?.dentistId || '',
+    status: initialData?.status || 'scheduled',
+    notes: initialData?.notes || '',
+});
+
+// Only the fields accepted by POST/PATCH /appointments; "any dentist" is null
+const toPayload = (values) => ({
+    patientHN: values.patientHN,
+    appointmentDate: values.appointmentDate,
+    startTime: values.startTime,
+    endTime: values.endTime,
+    serviceType: values.serviceType,
+    dentistId: values.dentistId || null,
+    status: values.status,
+    notes: values.notes.trim(),
+});
+
+// Mounted only while open: every open starts from `initialData` alone, nothing carries over
+const AppointmentFormDialog = ({ onClose, onSubmit, onDelete, initialData, isEditMode, userRole, currentUserId }) => {
     const { t } = useTranslation();
+    const idPrefix = useId();
+    const fieldId = (name) => `${idPrefix}-${name}`;
+
+    const isDentistFixed = userRole === 'dentist' && !isEditMode;
+    const fixedDentistId = isDentistFixed ? currentUserId : null;
+
     const [dentists, setDentists] = useState([]);
-    const [patientSearchResults, setPatientSearchResults] = useState([]);
-    const [isSearching, setIsSearching] = useState(false);
-    const [selectedPatient, setSelectedPatient] = useState(null);
+    const [selectedPatient, setSelectedPatient] = useState(initialData?.patient || null);
     const [searchQuery, setSearchQuery] = useState('');
+    const [searchResults, setSearchResults] = useState([]);
+    const [isSearching, setIsSearching] = useState(false);
+    const [submitError, setSubmitError] = useState(null);
+    const [confirmingDelete, setConfirmingDelete] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
 
-    // Dentist Restriction:
-    // If user is a dentist and creating a NEW appointment -> Fixed to themselves (disabled).
-    // If user is a dentist and EDITING existing -> Can change (Transfer).
-    const isDentistDisabled = userRole === 'dentist' && isCreateMode;
-
-    const schema = yup.object({
+    const schema = useMemo(() => yup.object({
         patientHN: yup.string().required(t('appointmentForm.errors.patientRequired')),
         appointmentDate: yup.string().required(t('appointmentForm.errors.dateRequired')),
         startTime: yup.string().required(t('appointmentForm.errors.startTimeRequired')),
         endTime: yup.string()
             .required(t('appointmentForm.errors.endTimeRequired'))
-            .test('is-after-start', t('appointmentForm.errors.endTimeAfterStart'), function (value) {
+            .test('is-after-start', t('appointmentForm.errors.endTimeAfterStart'), function isAfterStart(value) {
                 const { startTime } = this.parent;
-                if (!startTime || !value) return true;
-                return value > startTime;
+                return !startTime || !value || value > startTime;
             }),
         serviceType: yup.string().required(t('appointmentForm.errors.serviceTypeRequired')),
-        dentistId: yup.string().nullable(),
-        notes: yup.string().nullable(),
-        status: yup.string().oneOf(['scheduled', 'confirmed', 'in-progress', 'completed', 'cancelled', 'no-show'])
-    });
+        dentistId: yup.string(),
+        status: yup.string().oneOf(APPOINTMENT_STATUSES),
+        notes: yup.string().max(1000, t('appointmentForm.errors.notesTooLong')),
+    }), [t]);
 
-    const { register, handleSubmit, setValue, reset, formState: { errors, isSubmitting } } = useForm({
+    const { register, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm({
         resolver: yupResolver(schema),
-        defaultValues: {
-            status: 'scheduled',
-            ...initialData
-        }
+        defaultValues: toFormValues(initialData, fixedDentistId),
     });
 
-    // Load Dentists and Reset Form
     useEffect(() => {
-        const fetchDentists = async () => {
-            try {
-                const response = await getDentists();
-                if (response.success) {
-                    setDentists(response.data);
-                }
-            } catch (error) {
-                console.error('Failed to load dentists', error);
-            }
-        };
-
-        if (isOpen) {
-            // Determine correct dentistId
-            let defaultDentistId = initialData.dentistId || '';
-            if (userRole === 'dentist' && isCreateMode && currentUserId) {
-                defaultDentistId = currentUserId;
-            }
-
-            // Reset form with initial data
-            reset({
-                status: 'scheduled',
-                notes: '',
-                ...initialData,
-                dentistId: defaultDentistId
+        let cancelled = false;
+        getDentists()
+            .then((response) => {
+                if (!cancelled) setDentists(response?.data || []);
+            })
+            .catch((error) => {
+                if (!cancelled) setSubmitError(error);
             });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
-            fetchDentists();
+    const query = searchQuery.trim();
+    const canSearch = !selectedPatient && query.length >= SEARCH_MIN_LENGTH;
+    const visibleResults = canSearch ? searchResults : [];
 
-            // If editing or pre-filled patient info
-            if (initialData.patient || initialData.extendedProps?.patient) {
-                const patient = initialData.patient || initialData.extendedProps.patient;
-                setSelectedPatient(patient);
-                setValue('patientHN', patient.hn);
-                setSearchQuery(`${patient.firstName} ${patient.lastName}`);
-            }
-        }
-    }, [isOpen, initialData, setValue, reset]);
-
-    // Patient Search
     useEffect(() => {
+        if (!canSearch) return undefined;
+        let cancelled = false;
         const timeoutId = setTimeout(async () => {
-            if (searchQuery && !selectedPatient && searchQuery.length > 2) {
-                setIsSearching(true);
-                try {
-                    const response = await searchPatients({ search: searchQuery });
-                    if (response.success) {
-                        setPatientSearchResults(response.data);
-                    }
-                } catch (error) {
-                    console.error('Search failed', error);
-                } finally {
-                    setIsSearching(false);
-                }
-            } else {
-                setPatientSearchResults([]);
+            setIsSearching(true);
+            try {
+                const response = await searchPatients({ search: query, limit: 10 });
+                if (!cancelled) setSearchResults(response?.data || []);
+            } catch (error) {
+                if (!cancelled) setSubmitError(error);
+            } finally {
+                if (!cancelled) setIsSearching(false);
             }
-        }, 500);
+        }, 400);
+        return () => {
+            cancelled = true;
+            clearTimeout(timeoutId);
+        };
+    }, [query, canSearch]);
 
-        return () => clearTimeout(timeoutId);
-    }, [searchQuery, selectedPatient]);
-
-    const handlePatientSelect = (patient) => {
+    const selectPatient = (patient) => {
         setSelectedPatient(patient);
-        setValue('patientHN', patient.hn);
-        setSearchQuery(`${patient.firstName} ${patient.lastName}`);
-        setPatientSearchResults([]);
+        setValue('patientHN', patient.hn, { shouldValidate: true });
+        setSearchQuery('');
     };
 
     const clearPatient = () => {
         setSelectedPatient(null);
         setValue('patientHN', '');
-        setSearchQuery('');
     };
 
-    if (!isOpen) return null;
+    const submit = async (values) => {
+        setSubmitError(null);
+        try {
+            await onSubmit(toPayload(values));
+        } catch (error) {
+            setSubmitError(error);
+        }
+    };
+
+    const checkIn = () => {
+        setValue('status', 'confirmed');
+        handleSubmit(submit)();
+    };
+
+    const confirmDelete = async () => {
+        setSubmitError(null);
+        setIsDeleting(true);
+        try {
+            await onDelete();
+        } catch (error) {
+            setSubmitError(error);
+        } finally {
+            setIsDeleting(false);
+        }
+    };
+
+    const inputClass = (name) => `${INPUT} ${errors[name] ? INPUT_INVALID : ''}`;
+    const fieldError = (name) => errors[name] && (
+        <p id={`${fieldId(name)}-error`} className={FIELD_ERROR}>{errors[name].message}</p>
+    );
+    const describedBy = (name) => (errors[name] ? `${fieldId(name)}-error` : undefined);
+
+    const canCheckIn = isEditMode && initialData?.status === 'scheduled';
+    const busy = isSubmitting || isDeleting;
+
+    const footer = confirmingDelete ? (
+        <>
+            <p className="mr-auto text-sm text-body">{t('appointmentForm.deleteConfirm')}</p>
+            <button type="button" className={BUTTON_SECONDARY} onClick={() => setConfirmingDelete(false)} disabled={busy}>
+                {t('common.cancel')}
+            </button>
+            <button type="button" className={BUTTON_DANGER} onClick={confirmDelete} disabled={busy}>
+                {isDeleting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                {t('appointmentForm.deleteButton')}
+            </button>
+        </>
+    ) : (
+        <>
+            {isEditMode && onDelete && (
+                <button type="button" className={`${BUTTON_DANGER} sm:mr-auto`} onClick={() => setConfirmingDelete(true)} disabled={busy}>
+                    {t('appointmentForm.deleteButton')}
+                </button>
+            )}
+            <button type="button" onClick={onClose} className={BUTTON_SECONDARY} disabled={busy}>
+                {t('common.cancel')}
+            </button>
+            {canCheckIn && (
+                <button type="button" onClick={checkIn} className={BUTTON_SECONDARY} disabled={busy}>
+                    {t('common.checkIn')}
+                </button>
+            )}
+            <button type="submit" form={FORM_ID} disabled={busy} className={BUTTON_PRIMARY}>
+                {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                {isEditMode ? t('common.save') : t('common.confirm')}
+            </button>
+        </>
+    );
+
+    const fixedDentist = dentists.find((dentist) => dentist.id === fixedDentistId);
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-            <div className="bg-white rounded-xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-200">
-
-                <div className="flex items-center justify-between p-5 border-b border-gray-100 bg-gray-50/50">
-                    <h2 className="text-xl font-bold text-primary-900">
-                        {isEditMode ? t('appointmentForm.editTitle') : t('appointmentForm.newTitle')}
-                    </h2>
-                    <button onClick={onClose} className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 transition-colors">
-                        <X size={20} />
-                    </button>
-                </div>
-
-                <div className="p-6 overflow-y-auto">
-                    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-
-                        {/* Patient Search */}
-                        <div className="relative">
-                            <label className="block text-sm font-medium text-gray-700 mb-1">{t('appointmentForm.patientLabel')}</label>
-                            {selectedPatient ? (
-                                <div className="flex items-center justify-between p-3 bg-teal-50 border border-teal-100 rounded-lg text-teal-800">
-                                    <div className="flex items-center gap-3">
-                                        <div className="bg-teal-100 p-2 rounded-full">
-                                            <User size={16} />
-                                        </div>
-                                        <div>
-                                            <div className="font-semibold">{selectedPatient.firstName} {selectedPatient.lastName}</div>
-                                            <div className="text-xs text-teal-600">HN: {selectedPatient.hn}</div>
-                                        </div>
-                                    </div>
-                                    {!isEditMode && (
-                                        <button type="button" onClick={clearPatient} className="text-teal-600 hover:text-teal-800 p-1">
-                                            <X size={16} />
-                                        </button>
-                                    )}
+        <Modal
+            open
+            onClose={onClose}
+            title={isEditMode ? t('appointmentForm.editTitle') : t('appointmentForm.newTitle')}
+            error={submitError}
+            footer={footer}
+            size="lg"
+        >
+            <form id={FORM_ID} onSubmit={handleSubmit(submit)} className="space-y-5" noValidate>
+                <input type="hidden" {...register('patientHN')} />
+                <div>
+                    {selectedPatient
+                        ? <p className={LABEL}>{t('appointmentForm.patientLabel')}</p>
+                        : <label htmlFor={fieldId('patient')} className={LABEL}>{t('appointmentForm.patientLabel')}</label>}
+                    {selectedPatient ? (
+                        <div className="flex items-center justify-between gap-3 rounded-lg border border-brand-light bg-brand-light/40 p-3">
+                            <div className="flex items-center gap-3">
+                                <span className="rounded-full bg-white p-2 text-brand" aria-hidden="true">
+                                    <User size={18} />
+                                </span>
+                                <div>
+                                    <p className="font-semibold text-brand-dark">{personName(selectedPatient)}</p>
+                                    <p className="text-sm text-body">HN: {selectedPatient.hn}</p>
                                 </div>
-                            ) : (
-                                <div className="relative">
-                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                        <Search className="h-4 w-4 text-gray-400" />
-                                    </div>
-                                    <input
-                                        type="text"
-                                        value={searchQuery}
-                                        onChange={(e) => { setSearchQuery(e.target.value); setSelectedPatient(null); }}
-                                        placeholder={t('appointmentForm.searchPlaceholder')}
-                                        className="pl-10 block w-full rounded-lg border-gray-300 shadow-sm focus:border-primary-500 focus:ring-primary-500 sm:text-sm py-2.5 border"
-                                    />
-                                    {isSearching && (
-                                        <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
-                                            <Loader2 className="h-4 w-4 text-primary-500 animate-spin" />
-                                        </div>
-                                    )}
-                                    {/* Search Results Dropdown */}
-                                    {patientSearchResults.length > 0 && !selectedPatient && (
-                                        <div className="absolute z-10 w-full mt-1 bg-white shadow-lg max-h-60 rounded-md py-1 text-base ring-1 ring-black ring-opacity-5 overflow-auto focus:outline-none sm:text-sm">
-                                            {patientSearchResults.map((patient) => (
-                                                <div
-                                                    key={patient.hn}
-                                                    onClick={() => handlePatientSelect(patient)}
-                                                    className="cursor-pointer select-none relative py-2 pl-3 pr-9 hover:bg-gray-50 flex items-center gap-2 border-b border-gray-50 last:border-0"
-                                                >
-                                                    <div className="bg-primary-50 p-1.5 rounded-full text-primary-600">
-                                                        <User size={14} />
-                                                    </div>
-                                                    <div>
-                                                        <span className="block truncate font-medium text-gray-900">
-                                                            {patient.firstName} {patient.lastName}
-                                                        </span>
-                                                        <span className="block truncate text-xs text-gray-500">
-                                                            {patient.hn} • {patient.phone}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
+                            </div>
+                            {!isEditMode && (
+                                <button
+                                    type="button"
+                                    onClick={clearPatient}
+                                    className={ICON_BUTTON}
+                                    aria-label={t('appointmentForm.changePatient')}
+                                >
+                                    <X size={20} aria-hidden="true" />
+                                </button>
                             )}
-                            {errors.patientHN && <p className="mt-1 text-xs text-red-500">{errors.patientHN.message}</p>}
-                            <input type="hidden" {...register('patientHN')} />
                         </div>
-
-                        {/* Date and Time */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            <div className="md:col-span-1">
-                                <label className="block text-sm font-medium text-gray-700 mb-1">{t('appointmentForm.dateLabel')}</label>
-                                <div className="relative">
-                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                        <CalendarIcon className="h-4 w-4 text-gray-400" />
-                                    </div>
-                                    <input
-                                        type="date"
-                                        {...register('appointmentDate')}
-                                        className="pl-10 block w-full rounded-lg border-gray-300 border py-2 text-sm focus:ring-primary-500 focus:border-primary-500"
-                                    />
-                                </div>
-                                {errors.appointmentDate && <p className="mt-1 text-xs text-red-500">{errors.appointmentDate.message}</p>}
-                            </div>
-
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">{t('appointmentForm.startLabel')}</label>
-                                <div className="relative">
-                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                        <Clock className="h-4 w-4 text-gray-400" />
-                                    </div>
-                                    <input
-                                        type="time"
-                                        {...register('startTime')}
-                                        className="pl-10 block w-full rounded-lg border-gray-300 border py-2 text-sm focus:ring-primary-500 focus:border-primary-500"
-                                    />
-                                </div>
-                                {errors.startTime && <p className="mt-1 text-xs text-red-500">{errors.startTime.message}</p>}
-                            </div>
-
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">{t('appointmentForm.endLabel')}</label>
-                                <div className="relative">
-                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                        <Clock className="h-4 w-4 text-gray-400" />
-                                    </div>
-                                    <input
-                                        type="time"
-                                        {...register('endTime')}
-                                        className="pl-10 block w-full rounded-lg border-gray-300 border py-2 text-sm focus:ring-primary-500 focus:border-primary-500"
-                                    />
-                                </div>
-                                {errors.endTime && <p className="mt-1 text-xs text-red-500">{errors.endTime.message}</p>}
-                            </div>
+                    ) : (
+                        <div className="relative">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand" aria-hidden="true" />
+                            <input
+                                id={fieldId('patient')}
+                                type="search"
+                                value={searchQuery}
+                                onChange={(event) => setSearchQuery(event.target.value)}
+                                placeholder={t('appointmentForm.searchPlaceholder')}
+                                className={`${inputClass('patientHN')} pl-10`}
+                                aria-invalid={errors.patientHN ? 'true' : 'false'}
+                                aria-describedby={describedBy('patientHN')}
+                                autoComplete="off"
+                            />
+                            {isSearching && (
+                                <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-brand" aria-hidden="true" />
+                            )}
+                            {visibleResults.length > 0 && (
+                                <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-brand-light bg-white py-1 shadow-soft">
+                                    {visibleResults.map((patient) => (
+                                        <li key={patient.hn}>
+                                            <button
+                                                type="button"
+                                                onClick={() => selectPatient(patient)}
+                                                className="flex min-h-[44px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-brand-light focus:bg-brand-light focus:outline-none"
+                                            >
+                                                <User size={16} className="shrink-0 text-brand" aria-hidden="true" />
+                                                <span>
+                                                    <span className="block font-medium text-brand-dark">{personName(patient)}</span>
+                                                    <span className="block text-sm text-body">{patient.hn} • {patient.phone}</span>
+                                                </span>
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
                         </div>
-
-                        {/* Service & Dentist */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">{t('appointmentForm.serviceTypeLabel')}</label>
-                                <div className="relative">
-                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                        <Stethoscope className="h-4 w-4 text-gray-400" />
-                                    </div>
-                                    <select
-                                        {...register('serviceType')}
-                                        className="pl-10 block w-full rounded-lg border-gray-300 border py-2 text-sm focus:ring-primary-500 focus:border-primary-500"
-                                    >
-                                        <option value="">{t('appointmentForm.selectServicePlaceholder')}</option>
-                                        <option value="General Checkup">{t('booking.services.general')}</option>
-                                        <option value="Teeth Cleaning">{t('booking.services.cleaning')}</option>
-                                        <option value="Cosmetic Dentistry">{t('booking.services.cosmetic')}</option>
-                                        <option value="Orthodontics">{t('booking.services.ortho')}</option>
-                                        <option value="Dental Implants">{t('booking.services.implants')}</option>
-                                        <option value="Other">{t('booking.services.other')}</option>
-                                    </select>
-                                </div>
-                                {errors.serviceType && <p className="mt-1 text-xs text-red-500">{errors.serviceType.message}</p>}
-                            </div>
-
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">{t('appointmentForm.dentistLabel')}</label>
-                                <div className="relative">
-                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                        <UserCog className="h-4 w-4 text-gray-400" />
-                                    </div>
-                                    <select
-                                        {...register('dentistId')}
-                                        tabIndex={isDentistDisabled ? -1 : 0}
-                                        className={`pl-10 block w-full rounded-lg border-gray-300 border py-2 text-sm focus:ring-primary-500 focus:border-primary-500 ${isDentistDisabled ? 'bg-gray-100 cursor-not-allowed pointer-events-none' : ''}`}
-                                    >
-                                        {!isDentistDisabled && <option value="">{t('appointmentForm.anyDentist')}</option>}
-                                        {dentists.map(d => (
-                                            <option key={d.id} value={d.id}>{d.username}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Status (Edit Mode) */}
-                        {isEditMode && (
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700 mb-1">{t('appointmentForm.statusLabel')}</label>
-                                <select
-                                    {...register('status')}
-                                    className="block w-full rounded-lg border-gray-300 border py-2 text-sm focus:ring-primary-500 focus:border-primary-500"
-                                >
-                                    <option value="scheduled">{t('dentistAppointments.status.scheduled')}</option>
-                                    <option value="confirmed">{t('dentistAppointments.status.confirmed')}</option>
-                                    <option value="in-progress">{t('dentistAppointments.status.inProgress')}</option>
-                                    <option value="completed">{t('dentistAppointments.status.completed')}</option>
-                                    <option value="cancelled">{t('dentistAppointments.status.cancelled')}</option>
-                                    <option value="no-show">{t('dentistAppointments.status.noShow')}</option>
-                                </select>
-                            </div>
-                        )}
-
-                        {/* Notes */}
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">{t('appointmentForm.notesLabel')}</label>
-                            <div className="relative">
-                                <div className="absolute top-3 left-3 pointer-events-none">
-                                    <FileText className="h-4 w-4 text-gray-400" />
-                                </div>
-                                <textarea
-                                    {...register('notes')}
-                                    rows="3"
-                                    className="pl-10 block w-full rounded-lg border-gray-300 border py-2 text-sm focus:ring-primary-500 focus:border-primary-500"
-                                    placeholder={t('appointmentForm.notesPlaceholder')}
-                                ></textarea>
-                            </div>
-                        </div>
-
-                        <div className="flex justify-between pt-4 border-t border-gray-100 mt-2">
-                            {isEditMode && onDelete ? (
-                                <button
-                                    type="button"
-                                    onClick={onDelete}
-                                    className="px-4 py-2 border border-brand-light text-brand-dark rounded-lg text-sm font-medium hover:bg-brand-light/50 transition-colors"
-                                >
-                                    {t('appointmentForm.deleteButton')}
-                                </button>
-                            ) : <div></div>}
-                            <div className="flex gap-3">
-                                {isEditMode && initialData.status !== 'confirmed' && initialData.status !== 'completed' && initialData.status !== 'cancelled' && (
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            if (!selectedPatient) {
-                                                alert(t('appointmentForm.errors.patientRequiredForCheckIn'));
-                                                return;
-                                            }
-                                            setValue('status', 'confirmed');
-                                            handleSubmit(onSubmit)();
-                                        }}
-                                        disabled={isSubmitting}
-                                        className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors disabled:opacity-50 flex items-center gap-2"
-                                    >
-                                        {isSubmitting && <Loader2 className="animate-spin h-4 w-4" />}
-                                        {t('common.checkIn')}
-                                    </button>
-                                )}
-                                <button
-                                    type="button"
-                                    onClick={onClose}
-                                    className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 text-sm font-medium hover:bg-gray-50 transition-colors"
-                                >
-                                    {t('common.cancel')}
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={isSubmitting}
-                                    className="px-4 py-2 bg-teal-600 text-white rounded-lg text-sm font-medium hover:bg-teal-700 transition-colors disabled:opacity-50 flex items-center gap-2"
-                                >
-                                    {isSubmitting && <Loader2 className="animate-spin h-4 w-4" />}
-                                    {isEditMode ? t('common.save') : t('common.confirm')}
-                                </button>
-                            </div>
-                        </div>
-
-                    </form>
+                    )}
+                    {fieldError('patientHN')}
                 </div>
-            </div>
-        </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div>
+                        <label htmlFor={fieldId('appointmentDate')} className={LABEL}>{t('appointmentForm.dateLabel')}</label>
+                        <input
+                            id={fieldId('appointmentDate')}
+                            type="date"
+                            {...register('appointmentDate')}
+                            className={inputClass('appointmentDate')}
+                            aria-describedby={describedBy('appointmentDate')}
+                        />
+                        {fieldError('appointmentDate')}
+                    </div>
+                    <div>
+                        <label htmlFor={fieldId('startTime')} className={LABEL}>{t('appointmentForm.startLabel')}</label>
+                        <input
+                            id={fieldId('startTime')}
+                            type="time"
+                            {...register('startTime')}
+                            className={inputClass('startTime')}
+                            aria-describedby={describedBy('startTime')}
+                        />
+                        {fieldError('startTime')}
+                    </div>
+                    <div>
+                        <label htmlFor={fieldId('endTime')} className={LABEL}>{t('appointmentForm.endLabel')}</label>
+                        <input
+                            id={fieldId('endTime')}
+                            type="time"
+                            {...register('endTime')}
+                            className={inputClass('endTime')}
+                            aria-describedby={describedBy('endTime')}
+                        />
+                        {fieldError('endTime')}
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                        <label htmlFor={fieldId('serviceType')} className={LABEL}>{t('appointmentForm.serviceTypeLabel')}</label>
+                        <select
+                            id={fieldId('serviceType')}
+                            {...register('serviceType')}
+                            className={inputClass('serviceType')}
+                            aria-describedby={describedBy('serviceType')}
+                        >
+                            <option value="">{t('appointmentForm.selectServicePlaceholder')}</option>
+                            {SERVICE_TYPES.map((service) => (
+                                <option key={service.value} value={service.value}>{t(service.labelKey)}</option>
+                            ))}
+                        </select>
+                        {fieldError('serviceType')}
+                    </div>
+                    <div>
+                        {isDentistFixed ? (
+                            <>
+                                <p className={LABEL}>{t('appointmentForm.dentistLabel')}</p>
+                                <input type="hidden" {...register('dentistId')} />
+                                <p className={`${INPUT} flex items-center bg-brand-light/30`}>
+                                    {personName(fixedDentist) || t('appointmentForm.assignedToYou')}
+                                </p>
+                            </>
+                        ) : (
+                            <>
+                                <label htmlFor={fieldId('dentistId')} className={LABEL}>{t('appointmentForm.dentistLabel')}</label>
+                                <select id={fieldId('dentistId')} {...register('dentistId')} className={inputClass('dentistId')}>
+                                    <option value="">{t('appointmentForm.anyDentist')}</option>
+                                    {dentists.map((dentist) => (
+                                        <option key={dentist.id} value={dentist.id}>{personName(dentist)}</option>
+                                    ))}
+                                </select>
+                            </>
+                        )}
+                    </div>
+                </div>
+
+                {isEditMode && (
+                    <div>
+                        <label htmlFor={fieldId('status')} className={LABEL}>{t('appointmentForm.statusLabel')}</label>
+                        <select id={fieldId('status')} {...register('status')} className={inputClass('status')}>
+                            {APPOINTMENT_STATUSES.map((status) => (
+                                <option key={status} value={status}>{t(getStatusDefinition('appointment', status).labelKey)}</option>
+                            ))}
+                        </select>
+                    </div>
+                )}
+
+                <div>
+                    <label htmlFor={fieldId('notes')} className={LABEL}>{t('appointmentForm.notesLabel')}</label>
+                    <textarea
+                        id={fieldId('notes')}
+                        {...register('notes')}
+                        rows={3}
+                        className={inputClass('notes')}
+                        placeholder={t('appointmentForm.notesPlaceholder')}
+                        aria-describedby={describedBy('notes')}
+                    />
+                    {fieldError('notes')}
+                </div>
+            </form>
+        </Modal>
     );
 };
+
+/**
+ * Create / edit an appointment. `onSubmit(payload)` and `onDelete()` must return promises;
+ * a rejection ({ message, details }) is shown inside the modal and keeps it open.
+ * A dentist creating an appointment is always the assigned dentist.
+ */
+const AppointmentFormModal = ({ isOpen, initialData = null, isEditMode = false, ...props }) => (
+    isOpen ? <AppointmentFormDialog initialData={initialData} isEditMode={isEditMode} {...props} /> : null
+);
 
 export default AppointmentFormModal;

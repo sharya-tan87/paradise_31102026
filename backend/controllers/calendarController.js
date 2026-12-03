@@ -1,195 +1,142 @@
-const { Appointment, Patient, User, Sequelize } = require('../models');
-const { Op } = Sequelize;
-const logger = require('../utils/logger');
 const Joi = require('joi');
+const { Appointment, sequelize, Sequelize } = require('../models');
+const logger = require('../utils/logger');
+const { dateOnly, time24h } = require('../utils/validation');
+const { validateInput, badRequest, notFound, sendError } = require('../services/errors');
+const { daysBetween } = require('../services/clinicCalendar');
+const {
+    appointmentIncludes,
+    createAppointment: scheduleAppointment,
+    updateAppointment: rescheduleAppointment
+} = require('../services/appointmentService');
 
-const appointmentSchema = Joi.object({
-    patientHN: Joi.string().required(),
-    appointmentDate: Joi.date().iso().required(),
-    startTime: Joi.string().pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/).required(),
-    endTime: Joi.string().pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/).required(),
-    serviceType: Joi.string().required(),
-    dentistId: Joi.string().uuid().allow(null, ''),
-    notes: Joi.string().allow(null, ''),
-    status: Joi.string().valid('scheduled', 'confirmed', 'in-progress', 'completed', 'cancelled', 'no-show')
+const { Op } = Sequelize;
+
+const MAX_CALENDAR_RANGE_DAYS = 366;
+
+const STATUSES = ['scheduled', 'confirmed', 'in-progress', 'completed', 'cancelled', 'no-show'];
+
+const fields = {
+    patientHN: Joi.string().trim().max(50),
+    appointmentDate: dateOnly,
+    startTime: time24h,
+    endTime: time24h,
+    serviceType: Joi.string().trim().min(1).max(255),
+    dentistId: Joi.string().guid({ version: 'uuidv4' }).allow(null),
+    status: Joi.string().valid(...STATUSES),
+    notes: Joi.string().trim().max(2000).allow(null, '')
+};
+
+const createAppointmentSchema = Joi.object({
+    ...fields,
+    patientHN: fields.patientHN.required(),
+    appointmentDate: fields.appointmentDate.required(),
+    startTime: fields.startTime.required(),
+    endTime: fields.endTime.required(),
+    serviceType: fields.serviceType.required()
 });
 
-// Schema for partial updates (drag-and-drop, status changes, etc.)
-const updateAppointmentSchema = Joi.object({
-    patientHN: Joi.string(),
-    appointmentDate: Joi.date().iso(),
-    startTime: Joi.string().pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/),
-    endTime: Joi.string().pattern(/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/),
-    serviceType: Joi.string(),
-    dentistId: Joi.string().uuid().allow(null, ''),
-    notes: Joi.string().allow(null, ''),
-    status: Joi.string().valid('scheduled', 'confirmed', 'in-progress', 'completed', 'cancelled', 'no-show')
-}).min(1); // At least one field must be provided
+// Unknown keys are rejected (Joi default), so clients cannot write other columns.
+const updateAppointmentSchema = Joi.object(fields).min(1)
+    .messages({ 'object.min': 'Provide at least one field to update' });
+
+const calendarQuerySchema = Joi.object({
+    start: dateOnly.required(),
+    end: dateOnly.required(),
+    dentistId: Joi.string().guid({ version: 'uuidv4' })
+});
+
+const loadWithIncludes = (id, transaction) =>
+    Appointment.findByPk(id, { include: appointmentIncludes(), transaction });
 
 const getCalendarAppointments = async (req, res) => {
     try {
-        const { start, end, dentistId } = req.query;
+        const { start, end, dentistId } = validateInput(calendarQuerySchema, req.query);
+        const span = daysBetween(start, end);
+        if (span < 0) {
+            throw badRequest('Validation failed', [{ field: 'end', message: 'end must be on or after start' }]);
+        }
+        if (span > MAX_CALENDAR_RANGE_DAYS) {
+            throw badRequest('Validation failed', [
+                { field: 'end', message: `The range cannot exceed ${MAX_CALENDAR_RANGE_DAYS} days` }
+            ]);
+        }
 
-        const whereClause = {
-            active: true,
-            appointmentDate: {
-                [Op.between]: [start, end]
-            }
-        };
-
+        const where = { active: true, appointmentDate: { [Op.between]: [start, end] } };
         if (dentistId) {
-            whereClause.dentistId = dentistId;
+            where.dentistId = dentistId;
         }
 
         const appointments = await Appointment.findAll({
-            where: whereClause,
-            include: [
-                {
-                    model: Patient,
-                    as: 'patient',
-                    attributes: ['hn', 'firstName', 'lastName', 'phone']
-                },
-                {
-                    model: User,
-                    as: 'dentist',
-                    attributes: ['id', 'username', 'email'] // Assuming User model has these
-                }
-            ]
+            where,
+            include: appointmentIncludes(),
+            order: [['appointmentDate', 'ASC'], ['startTime', 'ASC']]
         });
 
-        // Transform for frontend if needed, but returning raw is usually fine.
-        // Frontend expects: id, title, start, end, etc.
-        // We will send raw data and let f/e transform, or transform here?
-        // AC 5 says "Transform appointment data to FullCalendar event format" - this suggests F/E task.
-        // AC 8 says "API endpoints: GET /api/appointments/calendar"
-
-        return res.status(200).json({
-            success: true,
-            data: appointments
-        });
+        return res.status(200).json({ success: true, data: appointments });
     } catch (error) {
-        logger.error('Failed to get calendar appointments', { error: error.message });
-        return res.status(500).json({
-            success: false,
-            message: 'Failed to fetch appointments'
-        });
+        return sendError(res, error, 'Failed to fetch appointments');
     }
 };
 
 const createAppointment = async (req, res) => {
     try {
-        const { error, value } = appointmentSchema.validate(req.body);
-        if (error) {
-            return res.status(400).json({
-                success: false,
-                message: error.details[0].message
-            });
-        }
-
-        // Check for overlaps (basic check) - Optional but good practice
-        // "no overlapping appointments" is in Task 6 (Validation) but good to enforce in backend too.
-        // For now, let's keep it simple as per story spec, maybe add later if strict.
-
-        // Ensure patient exists
-        const patient = await Patient.findOne({ where: { hn: value.patientHN } });
-        if (!patient) {
-            return res.status(404).json({
-                success: false,
-                message: 'Patient not found'
-            });
-        }
-
-        const appointment = await Appointment.create({
-            ...value,
-            createdBy: req.user ? req.user.id : null
+        const value = validateInput(createAppointmentSchema, req.body);
+        const appointment = await sequelize.transaction(async (transaction) => {
+            const created = await scheduleAppointment(value, { userId: req.user.userId, transaction });
+            return loadWithIncludes(created.id, transaction);
         });
 
-        logger.info('Appointment created', { id: appointment.id, hn: value.patientHN });
+        logger.info('Appointment created', { id: appointment.id, hn: appointment.patientHN, userId: req.user.userId });
 
-        return res.status(201).json({
-            success: true,
-            data: appointment
-        });
+        return res.status(201).json({ success: true, data: appointment });
     } catch (error) {
-        logger.error('Failed to create appointment', { error: error.message });
-        return res.status(500).json({
-            success: false,
-            message: 'Failed to create appointment'
-        });
+        return sendError(res, error, 'Failed to create appointment');
     }
 };
 
 const updateAppointment = async (req, res) => {
     try {
         const { id } = req.params;
-        const { error, value } = updateAppointmentSchema.validate(req.body);
+        const changes = validateInput(updateAppointmentSchema, req.body);
 
-        if (error) {
-            return res.status(400).json({
-                success: false,
-                message: error.details[0].message
+        const appointment = await sequelize.transaction(async (transaction) => {
+            const existing = await Appointment.findOne({
+                where: { id, active: true },
+                transaction,
+                lock: transaction.LOCK.UPDATE
             });
-        }
-
-        const [updated] = await Appointment.update({
-            ...value,
-            updatedBy: req.user ? req.user.id : null
-        }, {
-            where: { id, active: true }
+            if (!existing) {
+                throw notFound('Appointment not found');
+            }
+            await rescheduleAppointment(existing, changes, { userId: req.user.userId, transaction });
+            return loadWithIncludes(id, transaction);
         });
 
-        if (!updated) {
-            return res.status(404).json({
-                success: false,
-                message: 'Appointment not found'
-            });
-        }
+        logger.info('Appointment updated', { id, userId: req.user.userId, fields: Object.keys(changes) });
 
-        const appointment = await Appointment.findByPk(id, {
-            include: ['patient', 'dentist']
-        });
-
-        logger.info('Appointment updated', { id });
-
-        return res.status(200).json({
-            success: true,
-            data: appointment
-        });
+        return res.status(200).json({ success: true, data: appointment });
     } catch (error) {
-        logger.error('Failed to update appointment', { id: req.params.id, error: error.message });
-        return res.status(500).json({
-            success: false,
-            message: 'Failed to update appointment'
-        });
+        return sendError(res, error, 'Failed to update appointment', { id: req.params.id });
     }
 };
 
 const deleteAppointment = async (req, res) => {
     try {
         const { id } = req.params;
-        const [updated] = await Appointment.update({ active: false }, {
-            where: { id, active: true }
-        });
-
+        const [updated] = await Appointment.update(
+            { active: false, updatedBy: req.user.userId },
+            { where: { id, active: true } }
+        );
         if (!updated) {
-            return res.status(404).json({
-                success: false,
-                message: 'Appointment not found'
-            });
+            throw notFound('Appointment not found');
         }
 
-        logger.info('Appointment deleted (soft)', { id });
+        logger.info('Appointment deleted (soft)', { id, userId: req.user.userId });
 
-        return res.status(200).json({
-            success: true,
-            message: 'Appointment deleted successfully'
-        });
+        return res.status(200).json({ success: true, message: 'Appointment deleted successfully' });
     } catch (error) {
-        logger.error('Failed to delete appointment', { id: req.params.id, error: error.message });
-        return res.status(500).json({
-            success: false,
-            message: 'Failed to delete appointment'
-        });
+        return sendError(res, error, 'Failed to delete appointment', { id: req.params.id });
     }
 };
 

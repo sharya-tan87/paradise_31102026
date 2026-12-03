@@ -2,25 +2,26 @@
 const { Model } = require('sequelize');
 const bcrypt = require('bcryptjs');
 
+const ROLES = Object.freeze(['admin', 'manager', 'dentist', 'staff', 'patient']);
+const BCRYPT_COST = 10;
+const CREDENTIAL_ATTRIBUTES = ['password_hash', 'failedLoginAttempts', 'lockUntil'];
+
 module.exports = (sequelize, DataTypes) => {
     class User extends Model {
-        /**
-         * Helper method for defining associations.
-         * This method is not a part of Sequelize lifecycle.
-         * The `models/index` file will call this method automatically.
-         */
-        static associate(models) {
-            // define association here
-        }
-
         static async hashPassword(password) {
-            return await bcrypt.hash(password, 10);
+            return bcrypt.hash(password, BCRYPT_COST);
         }
 
+        /**
+         * Requires the instance to be loaded with the `withCredentials` scope.
+         */
         async validatePassword(password) {
-            return await bcrypt.compare(password, this.password_hash);
+            return bcrypt.compare(password, this.password_hash);
         }
     }
+
+    User.ROLES = ROLES;
+
     User.init({
         id: {
             type: DataTypes.UUID,
@@ -37,7 +38,7 @@ module.exports = (sequelize, DataTypes) => {
             allowNull: false
         },
         role: {
-            type: DataTypes.ENUM('admin', 'manager', 'dentist', 'staff', 'patient'),
+            type: DataTypes.ENUM(...ROLES),
             allowNull: false,
             defaultValue: 'patient'
         },
@@ -93,7 +94,15 @@ module.exports = (sequelize, DataTypes) => {
         tableName: 'Users',
         timestamps: true,
         createdAt: 'created_at',
-        updatedAt: 'updated_at'
+        updatedAt: 'updated_at',
+        // Credentials are never loaded unless explicitly requested, so a User
+        // returned directly or through an include can never leak them.
+        defaultScope: {
+            attributes: { exclude: CREDENTIAL_ATTRIBUTES }
+        },
+        scopes: {
+            withCredentials: {}
+        }
     });
     return User;
 };

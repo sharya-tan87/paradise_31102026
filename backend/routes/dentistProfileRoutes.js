@@ -1,30 +1,29 @@
 const express = require('express');
-const router = express.Router();
 const dentistProfileController = require('../controllers/dentistProfileController');
 const authenticate = require('../middleware/authenticate');
 const authorizeRole = require('../middleware/authorizeRole');
+const { singleImage } = require('../middleware/upload');
 
-// Get specialization options
-router.get('/specializations', authenticate, dentistProfileController.getSpecializations);
+const router = express.Router();
 
-// Get all dentist profiles
-router.get('/', authenticate, authorizeRole(['admin', 'manager', 'staff']), dentistProfileController.getAllDentistProfiles);
+const readers = [authenticate, authorizeRole(['staff', 'dentist', 'manager', 'admin'])];
+// Ownership (a dentist may only edit their own profile) is enforced per route below.
+const writers = [authenticate, authorizeRole(['dentist', 'manager', 'admin'])];
 
-// Get dentist profile by user ID
-router.get('/user/:userId', authenticate, dentistProfileController.getDentistProfileByUserId);
+router.get('/specializations', ...readers, dentistProfileController.getSpecializations);
+router.get('/', ...readers, dentistProfileController.getAllDentistProfiles);
+router.get('/user/:userId', ...readers, dentistProfileController.getDentistProfileByUserId);
+router.get('/:id', ...readers, dentistProfileController.getDentistProfileById);
 
-// Get dentist profile by ID
-router.get('/:id', authenticate, dentistProfileController.getDentistProfileById);
+router.put(
+    '/user/:userId',
+    ...writers,
+    dentistProfileController.requireProfileOwnerOrManager,
+    singleImage('image'),
+    dentistProfileController.upsertDentistProfile
+);
+router.put('/:id/services', ...writers, dentistProfileController.updateDentistServices);
 
-const upload = require('../middleware/upload');
-
-// Create or update dentist profile (dentist can update their own, admin/manager/staff can update any)
-router.put('/user/:userId', authenticate, authorizeRole(['admin', 'manager', 'staff', 'dentist']), upload.single('image'), dentistProfileController.upsertDentistProfile);
-
-// Update dentist services
-router.put('/:id/services', authenticate, authorizeRole(['admin', 'manager', 'staff', 'dentist']), dentistProfileController.updateDentistServices);
-
-// Delete dentist profile (admin only)
 router.delete('/:id', authenticate, authorizeRole(['admin']), dentistProfileController.deleteDentistProfile);
 
 module.exports = router;

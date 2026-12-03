@@ -1,3 +1,5 @@
+# Render Blueprint for the API (demo backend for the GitHub Pages frontend).
+# Every variable the backend reads is documented in backend/.env.example.
 services:
   - type: web
     name: paradise-dental-api
@@ -5,9 +7,15 @@ services:
     region: singapore
     plan: free
     rootDir: backend
-    buildCommand: npm install
+    # Migrations are the only schema mechanism and the server refuses to start
+    # while any are pending, so they run here. On a paid plan, move
+    # `npm run migrate` to preDeployCommand instead (not available on free).
+    buildCommand: npm ci --omit=dev && npm run migrate
     startCommand: node server.js
+    healthCheckPath: /health
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: NODE_ENV
         value: production
       - key: PORT
@@ -19,10 +27,22 @@ services:
       - key: JWT_ACCESS_EXPIRY
         value: "15m"
       - key: JWT_REFRESH_EXPIRY
-        value: "30d"
+        value: "7d"
+      # Must be exactly 64 hex characters (generateValue does not produce hex).
+      # Generate once with `openssl rand -hex 32`, set it in the dashboard and
+      # never change it: patient data encrypted with it becomes unreadable.
       - key: ENCRYPTION_KEY
-        generateValue: true
+        sync: false
       - key: FRONTEND_URL
         value: "https://sharya-tan87.github.io"
+      - key: CLINIC_TIMEZONE
+        value: "Asia/Bangkok"
+      # mysql://user:password@host:port/database
       - key: DATABASE_URL
+        sync: false
+      # TLS with certificate verification; set DB_SSL_CA (PEM text) when the
+      # provider uses a private CA.
+      - key: DB_SSL
+        value: "true"
+      - key: DB_SSL_CA
         sync: false

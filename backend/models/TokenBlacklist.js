@@ -1,50 +1,52 @@
 /**
  * TokenBlacklist Model
  *
- * Stores invalidated JWT tokens to prevent reuse after logout.
- * Tokens are stored until their natural expiration, then can be cleaned up.
+ * Holds the SHA-256 hash of access tokens revoked before their natural expiry
+ * (logout). The raw token is never stored. Rows are removed once the token
+ * would have expired anyway (see cleanupExpired).
  */
 
-const { Model, DataTypes } = require('sequelize');
+const { Model, DataTypes, Op } = require('sequelize');
+const crypto = require('crypto');
 
 module.exports = (sequelize) => {
     class TokenBlacklist extends Model {
+        static hashToken(token) {
+            return crypto.createHash('sha256').update(token).digest('hex');
+        }
+
         /**
-         * Check if a token is blacklisted
-         * @param {string} token - The JWT token to check
-         * @returns {Promise<boolean>} True if blacklisted
+         * @param {string} token - Raw JWT
+         * @returns {Promise<boolean>}
          */
         static async isBlacklisted(token) {
             const entry = await TokenBlacklist.findOne({
-                where: { token }
+                where: { tokenHash: TokenBlacklist.hashToken(token) },
+                attributes: ['id']
             });
-            return !!entry;
+            return entry !== null;
         }
 
         /**
-         * Add a token to the blacklist
-         * @param {string} token - The JWT token to blacklist
+         * Idempotent: blacklisting the same token twice is not an error.
+         * @param {string} token - Raw JWT
          * @param {Date} expiresAt - When the token naturally expires
-         * @returns {Promise<TokenBlacklist>} The created entry
          */
         static async blacklist(token, expiresAt) {
-            return TokenBlacklist.create({ token, expiresAt });
+            await TokenBlacklist.findOrCreate({
+                where: { tokenHash: TokenBlacklist.hashToken(token) },
+                defaults: { expiresAt }
+            });
         }
 
         /**
-         * Clean up expired tokens from the blacklist
-         * Should be run periodically (e.g., daily cron job)
+         * Called periodically by the server's maintenance job.
          * @returns {Promise<number>} Number of deleted entries
          */
         static async cleanupExpired() {
-            const result = await TokenBlacklist.destroy({
-                where: {
-                    expiresAt: {
-                        [require('sequelize').Op.lt]: new Date()
-                    }
-                }
+            return TokenBlacklist.destroy({
+                where: { expiresAt: { [Op.lt]: new Date() } }
             });
-            return result;
         }
     }
 
@@ -54,9 +56,10 @@ module.exports = (sequelize) => {
             defaultValue: DataTypes.UUIDV4,
             primaryKey: true
         },
-        token: {
-            type: DataTypes.TEXT,
-            allowNull: false
+        tokenHash: {
+            type: DataTypes.CHAR(64),
+            allowNull: false,
+            unique: true
         },
         expiresAt: {
             type: DataTypes.DATE,
@@ -68,8 +71,10 @@ module.exports = (sequelize) => {
         tableName: 'token_blacklist',
         timestamps: true,
         createdAt: 'created_at',
-        updatedAt: false, // No need for updatedAt
-        indexes: []
+        updatedAt: false,
+        indexes: [
+            { fields: ['expiresAt'] }
+        ]
     });
 
     return TokenBlacklist;

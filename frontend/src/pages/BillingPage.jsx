@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
-    DollarSign, Plus, Search, FileText, Eye, CreditCard,
-    Filter, Calendar, Loader2, ChevronLeft, ChevronRight, Receipt
+    DollarSign, Plus, Search, FileText, Eye, CreditCard, Loader2, Receipt, AlertCircle
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import DashboardLayout from '../components/DashboardLayout';
@@ -10,372 +9,357 @@ import CreateInvoiceModal from '../components/CreateInvoiceModal';
 import ViewInvoiceModal from '../components/ViewInvoiceModal';
 import RecordPaymentModal from '../components/RecordPaymentModal';
 import ViewReceiptModal from '../components/ViewReceiptModal';
+import ErrorNotice from '../components/ui/ErrorNotice';
+import { formatDate } from '../components/clinical/format';
 import { getInvoices, getInvoice } from '../services/api';
+import { formatTHB, getInvoiceAmounts, sumMoney } from '../utils/money';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, ICON_BUTTON, INPUT, LABEL, CARD } from '../components/ui/styles';
+
+const EMPTY_FILTERS = { search: '', status: 'all', startDate: '', endDate: '' };
+
+const STATUS_BADGE_CLASS = {
+    paid: 'border-status-success text-status-success',
+    'partially-paid': 'border-status-warning text-status-warning',
+    unpaid: 'border-status-danger text-status-danger'
+};
+
 
 const BillingPage = () => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const location = useLocation();
+    const navigate = useNavigate();
+
     const [invoices, setInvoices] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [searchTerm, setSearchTerm] = useState('');
-    const [statusFilter, setStatusFilter] = useState('all');
-    const [startDate, setStartDate] = useState('');
-    const [endDate, setEndDate] = useState('');
+    const [loadError, setLoadError] = useState('');
+    const [draftFilters, setDraftFilters] = useState(EMPTY_FILTERS);
+    const [appliedFilters, setAppliedFilters] = useState(EMPTY_FILTERS);
+    const [filterError, setFilterError] = useState('');
 
-    // Modal States
-    const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-    const [isViewModalOpen, setIsViewModalOpen] = useState(false);
-    const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
-    const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
+    // Opened from another page (e.g. treatment charting) with a patient pre-selected.
+    const [isCreateModalOpen, setIsCreateModalOpen] = useState(() => Boolean(location.state?.autoOpen));
+    const [preSelectedPatient, setPreSelectedPatient] = useState(() => location.state?.patient ?? null);
+    const [activeModal, setActiveModal] = useState(null); // 'view' | 'payment' | 'receipt'
     const [selectedInvoice, setSelectedInvoice] = useState(null);
-    const [preSelectedPatient, setPreSelectedPatient] = useState(null);
+    const [receiptPaymentId, setReceiptPaymentId] = useState(null); // null = latest payment
+    const [actionError, setActionError] = useState('');
 
-    const fetchInvoices = async () => {
+    // Consume the one-shot navigation state so a page refresh does not re-open the create modal.
+    useEffect(() => {
+        if (location.state?.autoOpen) {
+            navigate(location.pathname, { replace: true, state: null });
+        }
+    }, [location.state, location.pathname, navigate]);
+
+    const fetchInvoices = useCallback(async () => {
         setLoading(true);
+        setLoadError('');
         try {
             const params = {};
-            if (statusFilter !== 'all') params.status = statusFilter;
-            if (searchTerm) params.search = searchTerm;
-            if (startDate) params.startDate = startDate;
-            if (endDate) params.endDate = endDate;
-
+            if (appliedFilters.status !== 'all') params.status = appliedFilters.status;
+            if (appliedFilters.search.trim()) params.search = appliedFilters.search.trim();
+            if (appliedFilters.startDate) params.startDate = appliedFilters.startDate;
+            if (appliedFilters.endDate) params.endDate = appliedFilters.endDate;
             const res = await getInvoices(params);
-            setInvoices(res || []);
+            setInvoices(Array.isArray(res) ? res : []);
         } catch (error) {
-            console.error('Error fetching invoices:', error);
+            setInvoices([]);
+            setLoadError(error.message || t('billingPage.errors.loadFailed'));
         } finally {
             setLoading(false);
         }
-    };
+    }, [appliedFilters, t]);
 
     useEffect(() => {
         fetchInvoices();
+    }, [fetchInvoices]);
 
-        // Check for navigation state
-        if (location.state?.autoOpen) {
-            if (location.state.patient) {
-                setPreSelectedPatient(location.state.patient);
-            }
-            setIsCreateModalOpen(true);
+    const updateDraft = (field) => (e) => setDraftFilters(prev => ({ ...prev, [field]: e.target.value }));
+
+    const applyFilters = (e) => {
+        e.preventDefault();
+        if (draftFilters.startDate && draftFilters.endDate && draftFilters.startDate > draftFilters.endDate) {
+            setFilterError(t('billingPage.errors.dateRange'));
+            return;
         }
-    }, [location.state]);
+        setFilterError('');
+        setAppliedFilters({ ...draftFilters });
+    };
 
-    const handleSearch = () => {
+    const openInvoiceModal = async (invoice, modal) => {
+        setActionError('');
+        try {
+            const fullInvoice = await getInvoice(invoice.invoiceNumber);
+            setSelectedInvoice(fullInvoice);
+            setReceiptPaymentId(null);
+            setActiveModal(modal);
+        } catch (error) {
+            setActionError(error.message || t('billingPage.errors.invoiceLoadFailed'));
+        }
+    };
+
+    const closeInvoiceModal = () => setActiveModal(null);
+
+    const showReceipt = (paymentId) => {
+        setReceiptPaymentId(paymentId);
+        setActiveModal('receipt');
+    };
+
+    // After a payment the API returns the updated invoice (without the patient include) and the new
+    // ledger row: merge it into the invoice already loaded and show that payment's receipt.
+    const handlePaymentRecorded = (updatedInvoice) => {
+        setSelectedInvoice(prev => ({ ...prev, ...updatedInvoice }));
+        showReceipt(updatedInvoice.payment?.id ?? null);
         fetchInvoices();
     };
 
-    const handleViewInvoice = async (invoice) => {
-        try {
-            const fullInvoice = await getInvoice(invoice.invoiceNumber);
-            setSelectedInvoice(fullInvoice);
-            setIsViewModalOpen(true);
-        } catch (error) {
-            console.error(error);
-        }
+    const closeCreateModal = () => {
+        setIsCreateModalOpen(false);
+        setPreSelectedPatient(null);
     };
 
-    const handleViewReceipt = async (invoice) => {
-        try {
-            const fullInvoice = await getInvoice(invoice.invoiceNumber);
-            setSelectedInvoice(fullInvoice);
-            setIsReceiptModalOpen(true);
-        } catch (error) {
-            console.error(error);
-        }
-    };
+    const amountsById = Object.fromEntries(invoices.map(inv => [inv.id, getInvoiceAmounts(inv)]));
+    const totalOutstanding = sumMoney(invoices.map(inv => amountsById[inv.id].balance));
+    const totalCollected = sumMoney(invoices.map(inv => amountsById[inv.id].amountPaid));
 
-    const handleRecordPayment = async (invoice) => {
-        try {
-            const fullInvoice = await getInvoice(invoice.invoiceNumber);
-            setSelectedInvoice(fullInvoice);
-            setIsPaymentModalOpen(true);
-        } catch (error) {
-            console.error(error);
-        }
-    };
+    const renderStatusBadge = (status) => (
+        <span className={`inline-block px-2 py-1 rounded-full border bg-white text-xs font-semibold ${STATUS_BADGE_CLASS[status] || 'border-brand-light text-body'}`}>
+            {t(`billingPage.status.${status}`, { defaultValue: status })}
+        </span>
+    );
 
-    const getStatusBadgeClass = (status) => {
-        // Brand-compliant status colors using only #CEE0F3, #2D7C9C, #214491
-        switch (status) {
-            case 'paid':
-                return 'bg-brand text-white';
-            case 'partially-paid':
-                return 'bg-brand-light text-brand-dark border border-brand';
-            case 'unpaid':
-            default:
-                return 'bg-brand-dark text-white';
-        }
-    };
+    const renderActions = (invoice, variant) => {
+        const { amountPaid, balance } = amountsById[invoice.id];
+        const actions = [
+            amountPaid > 0 && { key: 'receipt', icon: <Receipt size={20} aria-hidden="true" />, label: t('billingPage.actions.receipt'), modal: 'receipt' },
+            { key: 'view', icon: <Eye size={20} aria-hidden="true" />, label: t('billingPage.actions.view'), modal: 'view' },
+            balance > 0 && { key: 'pay', icon: <CreditCard size={20} aria-hidden="true" />, label: t('billingPage.actions.pay'), modal: 'payment' }
+        ].filter(Boolean);
 
-    const getStatusLabel = (status) => {
-        switch (status) {
-            case 'paid': return t('billingPage.status.paid');
-            case 'partially-paid': return t('billingPage.status.partially-paid');
-            case 'unpaid': return t('billingPage.status.unpaid');
-            default: return status;
-        }
+        return actions.map(({ key, icon, label, modal }) => (
+            variant === 'icon' ? (
+                <button
+                    key={key}
+                    type="button"
+                    onClick={() => openInvoiceModal(invoice, modal)}
+                    className={ICON_BUTTON}
+                    aria-label={`${label} ${invoice.invoiceNumber}`}
+                    title={label}
+                >
+                    {icon}
+                </button>
+            ) : (
+                <button key={key} type="button" onClick={() => openInvoiceModal(invoice, modal)} className={`${BUTTON_SECONDARY} text-sm px-3`}>
+                    {label}
+                </button>
+            )
+        ));
     };
-
-    // Summary calculations
-    const totalUnpaid = invoices.filter(i => i.paymentStatus === 'unpaid').reduce((sum, i) => sum + parseFloat(i.totalAmount), 0);
-    const totalPaid = invoices.filter(i => i.paymentStatus === 'paid').reduce((sum, i) => sum + parseFloat(i.totalAmount), 0);
 
     return (
         <DashboardLayout title={t('billingPage.title')}>
             <div className="flex flex-col h-full">
-                {/* Page Header */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
                     <div>
-                        <h1 className="text-3xl font-bold text-gradient-brand flex items-center gap-3">
-                            <DollarSign className="text-teal-600" />
+                        <h1 className="text-3xl font-bold text-brand-dark flex items-center gap-3">
+                            <DollarSign className="text-brand" aria-hidden="true" />
                             {t('billingPage.title')}
                         </h1>
-                        <p className="text-text-secondary mt-1">{t('billingPage.subtitle')}</p>
+                        <p className="text-body mt-1">{t('billingPage.subtitle')}</p>
                     </div>
                     <button
+                        type="button"
                         onClick={() => setIsCreateModalOpen(true)}
-                        className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2.5 rounded-lg font-medium flex items-center gap-2 shadow-sm transition-all"
+                        className={BUTTON_PRIMARY}
                     >
-                        <Plus size={20} />
+                        <Plus size={20} aria-hidden="true" />
                         {t('billingPage.createInvoice')}
                     </button>
                 </div>
 
-                {/* Summary Cards */}
+                {/* Summary */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                    <div className="bg-white p-5 rounded-xl border border-primary-100 shadow-sm">
-                        <p className="text-text-secondary text-sm">{t('billingPage.totalInvoices')}</p>
+                    <div className={`${CARD} p-6`}>
+                        <p className="text-body text-sm">{t('billingPage.totalInvoices')}</p>
                         <p className="text-3xl font-bold text-brand-dark">{invoices.length}</p>
                     </div>
-                    <div className="bg-gradient-to-br from-red-50 to-red-100 p-5 rounded-xl border border-red-200">
-                        <p className="text-red-600 text-sm font-medium">{t('billingPage.unpaidAmount')}</p>
-                        <p className="text-3xl font-bold text-red-700">฿{totalUnpaid.toLocaleString(undefined, { minimumFractionDigits: 2 })}</p>
+                    <div className={`${CARD} p-6`}>
+                        <p className="text-body text-sm">{t('billingPage.outstandingAmount')}</p>
+                        <p className="text-3xl font-bold text-brand-dark">{formatTHB(totalOutstanding)}</p>
                     </div>
-                    <div className="bg-gradient-to-br from-green-50 to-green-100 p-5 rounded-xl border border-green-200">
-                        <p className="text-green-600 text-sm font-medium">{t('billingPage.collected')}</p>
-                        <p className="text-3xl font-bold text-green-700">฿{totalPaid.toLocaleString(undefined, { minimumFractionDigits: 2 })}</p>
+                    <div className={`${CARD} p-6`}>
+                        <p className="text-body text-sm">{t('billingPage.collected')}</p>
+                        <p className="text-3xl font-bold text-brand">{formatTHB(totalCollected)}</p>
                     </div>
                 </div>
 
-                {/* Filters & Search */}
-                <div className="bg-white p-4 rounded-xl border border-primary-100 shadow-sm mb-6">
-                    <div className="flex flex-col lg:flex-row gap-4">
-                        {/* Search */}
-                        <div className="relative flex-grow">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 h-5 w-5" />
-                            <input
-                                type="text"
-                                placeholder={t('billingPage.searchPlaceholder')}
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-                                className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                            />
+                {/* Filters */}
+                <form onSubmit={applyFilters} className={`${CARD} p-4 mb-6`} noValidate>
+                    <div className="flex flex-col lg:flex-row gap-4 lg:items-end">
+                        <div className="flex-grow">
+                            <label htmlFor="billing-search" className={LABEL}>{t('billingPage.filters.search')}</label>
+                            <div className="relative">
+                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-brand h-5 w-5" aria-hidden="true" />
+                                <input
+                                    id="billing-search"
+                                    type="search"
+                                    placeholder={t('billingPage.searchPlaceholder')}
+                                    value={draftFilters.search}
+                                    onChange={updateDraft('search')}
+                                    className={`${INPUT} pl-10`}
+                                />
+                            </div>
                         </div>
-
-                        {/* Status Filter */}
-                        <select
-                            value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                            className="px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none bg-white"
-                        >
-                            <option value="all">{t('billingPage.status.all')}</option>
-                            <option value="unpaid">{t('billingPage.status.unpaid')}</option>
-                            <option value="partially-paid">{t('billingPage.status.partially-paid')}</option>
-                            <option value="paid">{t('billingPage.status.paid')}</option>
-                        </select>
-
-                        {/* Date Range */}
-                        <div className="flex items-center gap-2">
-                            <input
-                                type="date"
-                                value={startDate}
-                                onChange={(e) => setStartDate(e.target.value)}
-                                className="px-3 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 outline-none"
-                            />
-                            <span className="text-gray-400">to</span>
-                            <input
-                                type="date"
-                                value={endDate}
-                                onChange={(e) => setEndDate(e.target.value)}
-                                className="px-3 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 outline-none"
-                            />
+                        <div>
+                            <label htmlFor="billing-status" className={LABEL}>{t('billingPage.filters.status')}</label>
+                            <select id="billing-status" value={draftFilters.status} onChange={updateDraft('status')} className={INPUT}>
+                                <option value="all">{t('billingPage.status.all')}</option>
+                                <option value="unpaid">{t('billingPage.status.unpaid')}</option>
+                                <option value="partially-paid">{t('billingPage.status.partially-paid')}</option>
+                                <option value="paid">{t('billingPage.status.paid')}</option>
+                            </select>
                         </div>
-
-                        <button
-                            onClick={handleSearch}
-                            className="px-6 py-2.5 bg-primary-600 text-white font-medium rounded-lg hover:bg-primary-700 transition-colors"
-                        >
+                        <div className="grid grid-cols-2 gap-2">
+                            <div>
+                                <label htmlFor="billing-start" className={LABEL}>{t('billingPage.filters.startDate')}</label>
+                                <input id="billing-start" type="date" value={draftFilters.startDate} onChange={updateDraft('startDate')} className={INPUT} />
+                            </div>
+                            <div>
+                                <label htmlFor="billing-end" className={LABEL}>{t('billingPage.filters.endDate')}</label>
+                                <input id="billing-end" type="date" value={draftFilters.endDate} min={draftFilters.startDate || undefined} onChange={updateDraft('endDate')} className={INPUT} />
+                            </div>
+                        </div>
+                        <button type="submit" className={BUTTON_PRIMARY}>
                             {t('billingPage.apply')}
                         </button>
                     </div>
-                </div>
+                    {filterError && (
+                        <p role="alert" className="mt-3 text-sm text-status-danger flex items-center gap-2">
+                            <AlertCircle size={16} aria-hidden="true" />
+                            {filterError}
+                        </p>
+                    )}
+                </form>
 
-                {/* Invoices Table / Cards */}
+                <ErrorNotice error={actionError} onDismiss={() => setActionError('')} />
+
                 {loading ? (
-                    <div className="flex justify-center py-20">
-                        <Loader2 className="h-10 w-10 text-primary-500 animate-spin" />
+                    <div className="flex justify-center py-20" role="status" aria-label={t('billingPage.loading')}>
+                        <Loader2 className="h-10 w-10 text-brand animate-spin" aria-hidden="true" />
                     </div>
+                ) : loadError ? (
+                    <ErrorNotice error={loadError} onRetry={fetchInvoices} />
                 ) : invoices.length === 0 ? (
-                    <div className="bg-white rounded-xl border border-dashed border-gray-300 p-12 text-center">
-                        <FileText className="h-12 w-12 text-gray-300 mx-auto mb-4" />
-                        <h3 className="text-lg font-medium text-gradient-brand">{t('billingPage.noInvoices')}</h3>
-                        <p className="text-text-secondary mt-1">{t('billingPage.noInvoicesDesc')}</p>
+                    <div className="bg-white rounded-xl border border-dashed border-brand-light p-12 text-center">
+                        <FileText className="h-12 w-12 text-brand mx-auto mb-4" aria-hidden="true" />
+                        <h2 className="text-lg font-semibold text-brand-dark">{t('billingPage.noInvoices')}</h2>
+                        <p className="text-body mt-1">{t('billingPage.noInvoicesDesc')}</p>
                     </div>
                 ) : (
                     <>
-                        {/* Desktop Table */}
-                        <div className="hidden md:block bg-white rounded-xl shadow-soft border border-primary-100 overflow-hidden">
+                        {/* Desktop table */}
+                        <div className="hidden md:block bg-white rounded-xl shadow-soft border border-brand-light overflow-x-auto">
                             <table className="w-full text-left border-collapse">
                                 <thead>
-                                    <tr className="bg-primary-50/50 text-primary-900 text-sm border-b border-primary-100">
-                                        <th className="px-6 py-4 font-semibold">{t('billingPage.table.invoiceNo')}</th>
-                                        <th className="px-6 py-4 font-semibold">{t('billingPage.table.patient')}</th>
-                                        <th className="px-6 py-4 font-semibold">{t('billingPage.table.date')}</th>
-                                        <th className="px-6 py-4 font-semibold text-right">{t('billingPage.table.amount')}</th>
-                                        <th className="px-6 py-4 font-semibold">{t('billingPage.table.status')}</th>
-                                        <th className="px-6 py-4 font-semibold text-right">{t('billingPage.table.actions')}</th>
+                                    <tr className="bg-brand-light text-brand-dark text-sm">
+                                        <th scope="col" className="px-4 py-4 font-semibold">{t('billingPage.table.invoiceNo')}</th>
+                                        <th scope="col" className="px-4 py-4 font-semibold">{t('billingPage.table.patient')}</th>
+                                        <th scope="col" className="px-4 py-4 font-semibold">{t('billingPage.table.date')}</th>
+                                        <th scope="col" className="px-4 py-4 font-semibold text-right">{t('billingPage.table.amount')}</th>
+                                        <th scope="col" className="px-4 py-4 font-semibold text-right">{t('billingPage.table.paid')}</th>
+                                        <th scope="col" className="px-4 py-4 font-semibold text-right">{t('billingPage.table.balance')}</th>
+                                        <th scope="col" className="px-4 py-4 font-semibold">{t('billingPage.table.status')}</th>
+                                        <th scope="col" className="px-4 py-4 font-semibold text-right">{t('billingPage.table.actions')}</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-gray-100">
-                                    {invoices.map((invoice) => (
-                                        <tr key={invoice.id} className="hover:bg-gray-50 transition-colors group">
-                                            <td className="px-6 py-4">
-                                                <span className="font-mono text-sm text-primary-600 bg-primary-50 px-2 py-1 rounded font-medium">
-                                                    {invoice.invoiceNumber}
-                                                </span>
-                                            </td>
-                                            <td className="px-6 py-4">
-                                                <div className="font-medium text-text-secondary">
-                                                    {invoice.patient?.firstName} {invoice.patient?.lastName}
-                                                </div>
-                                                <div className="text-xs text-text-secondary">{invoice.patientHN}</div>
-                                            </td>
-                                            <td className="px-6 py-4 text-sm text-text-secondary">
-                                                {new Date(invoice.invoiceDate).toLocaleDateString()}
-                                            </td>
-                                            <td className="px-6 py-4 text-right font-mono font-medium text-text-secondary">
-                                                ฿{parseFloat(invoice.totalAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                                            </td>
-                                            <td className="px-6 py-4">
-                                                <span className={`px-2 py-1 rounded-full text-xs font-bold uppercase ${getStatusBadgeClass(invoice.paymentStatus)}`}>
-                                                    {getStatusLabel(invoice.paymentStatus)}
-                                                </span>
-                                            </td>
-                                            <td className="px-6 py-4 text-right">
-                                                <div className="flex items-center justify-end gap-2 opacity-50 group-hover:opacity-100 transition-opacity">
-                                                    {invoice.paymentStatus === 'paid' && (
-                                                        <button
-                                                            onClick={() => handleViewReceipt(invoice)}
-                                                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                                            title="View Receipt"
-                                                        >
-                                                            <Receipt size={18} />
-                                                        </button>
-                                                    )}
-                                                    <button
-                                                        onClick={() => handleViewInvoice(invoice)}
-                                                        className="p-1.5 text-teal-600 hover:bg-teal-50 rounded-lg transition-colors"
-                                                        title="View Invoice"
-                                                    >
-                                                        <Eye size={18} />
-                                                    </button>
-                                                    {invoice.paymentStatus !== 'paid' && (
-                                                        <button
-                                                            onClick={() => handleRecordPayment(invoice)}
-                                                            className="p-1.5 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
-                                                            title="Record Payment"
-                                                        >
-                                                            <CreditCard size={18} />
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                <tbody className="divide-y divide-brand-light">
+                                    {invoices.map((invoice) => {
+                                        const { totalAmount, amountPaid, balance } = amountsById[invoice.id];
+                                        return (
+                                            <tr key={invoice.id} className="hover:bg-brand-light/30 transition-colors">
+                                                <td className="px-4 py-4">
+                                                    <span className="font-mono text-sm text-brand-dark font-semibold">{invoice.invoiceNumber}</span>
+                                                </td>
+                                                <td className="px-4 py-4">
+                                                    <div className="font-semibold text-body">{invoice.patient?.firstName} {invoice.patient?.lastName}</div>
+                                                    <div className="text-sm text-body/80">{invoice.patientHN}</div>
+                                                </td>
+                                                <td className="px-4 py-4 text-sm text-body">{formatDate(invoice.invoiceDate, i18n.language)}</td>
+                                                <td className="px-4 py-4 text-right font-mono text-body">{formatTHB(totalAmount)}</td>
+                                                <td className="px-4 py-4 text-right font-mono text-body">{formatTHB(amountPaid)}</td>
+                                                <td className="px-4 py-4 text-right font-mono font-semibold text-brand-dark">{formatTHB(balance)}</td>
+                                                <td className="px-4 py-4">{renderStatusBadge(invoice.paymentStatus)}</td>
+                                                <td className="px-4 py-4">
+                                                    <div className="flex items-center justify-end gap-1">{renderActions(invoice, 'icon')}</div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         </div>
 
-                        {/* Mobile Cards */}
-                        <div className="md:hidden space-y-4">
-                            {invoices.map((invoice) => (
-                                <div key={invoice.id} className="bg-white p-5 rounded-xl shadow-sm border border-primary-100">
-                                    <div className="flex justify-between items-start mb-3">
-                                        <div>
-                                            <span className="text-xs font-bold text-primary-600 bg-primary-50 px-2 py-0.5 rounded">
-                                                {invoice.invoiceNumber}
-                                            </span>
-                                            <h3 className="font-bold text-gradient-brand mt-2">
-                                                {invoice.patient?.firstName} {invoice.patient?.lastName}
-                                            </h3>
-                                            <p className="text-sm text-text-secondary">{new Date(invoice.invoiceDate).toLocaleDateString()}</p>
+                        {/* Mobile cards */}
+                        <ul className="md:hidden space-y-4">
+                            {invoices.map((invoice) => {
+                                const { totalAmount, amountPaid, balance } = amountsById[invoice.id];
+                                return (
+                                    <li key={invoice.id} className="bg-white p-5 rounded-xl shadow-soft border border-brand-light">
+                                        <div className="flex justify-between items-start gap-3 mb-3">
+                                            <div>
+                                                <span className="font-mono text-sm font-semibold text-brand-dark">{invoice.invoiceNumber}</span>
+                                                <h2 className="font-semibold text-brand-dark mt-1">{invoice.patient?.firstName} {invoice.patient?.lastName}</h2>
+                                                <p className="text-sm text-body">{formatDate(invoice.invoiceDate, i18n.language)}</p>
+                                            </div>
+                                            {renderStatusBadge(invoice.paymentStatus)}
                                         </div>
-                                        <span className={`px-2 py-1 rounded-full text-xs font-bold uppercase ${getStatusBadgeClass(invoice.paymentStatus)}`}>
-                                            {getStatusLabel(invoice.paymentStatus)}
-                                        </span>
-                                    </div>
-
-                                    <div className="flex justify-between items-center pt-3 border-t border-gray-100">
-                                        <span className="font-mono font-bold text-lg text-brand-dark">
-                                            ฿{parseFloat(invoice.totalAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                                        </span>
-                                        <div className="flex gap-2">
-                                            {invoice.paymentStatus === 'paid' && (
-                                                <button
-                                                    onClick={() => handleViewReceipt(invoice)}
-                                                    className="px-3 py-1.5 text-sm font-medium text-blue-700 bg-blue-50 rounded-lg hover:bg-blue-100"
-                                                >
-                                                    Receipt
-                                                </button>
-                                            )}
-                                            <button
-                                                onClick={() => handleViewInvoice(invoice)}
-                                                className="px-3 py-1.5 text-sm font-medium text-teal-700 bg-teal-50 rounded-lg hover:bg-teal-100"
-                                            >
-                                                View
-                                            </button>
-                                            {invoice.paymentStatus !== 'paid' && (
-                                                <button
-                                                    onClick={() => handleRecordPayment(invoice)}
-                                                    className="px-3 py-1.5 text-sm font-medium text-green-700 bg-green-50 rounded-lg hover:bg-green-100"
-                                                >
-                                                    {t('billingPage.actions.pay')}
-                                                </button>
-                                            )}
+                                        <dl className="grid grid-cols-3 gap-2 py-3 border-t border-brand-light text-sm">
+                                            <div>
+                                                <dt className="text-body/80">{t('billingPage.table.amount')}</dt>
+                                                <dd className="font-mono text-body">{formatTHB(totalAmount)}</dd>
+                                            </div>
+                                            <div>
+                                                <dt className="text-body/80">{t('billingPage.table.paid')}</dt>
+                                                <dd className="font-mono text-body">{formatTHB(amountPaid)}</dd>
+                                            </div>
+                                            <div>
+                                                <dt className="text-body/80">{t('billingPage.table.balance')}</dt>
+                                                <dd className="font-mono font-semibold text-brand-dark">{formatTHB(balance)}</dd>
+                                            </div>
+                                        </dl>
+                                        <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-brand-light">
+                                            {renderActions(invoice, 'text')}
                                         </div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
+                                    </li>
+                                );
+                            })}
+                        </ul>
                     </>
                 )}
 
-                {/* Modals */}
                 <CreateInvoiceModal
                     isOpen={isCreateModalOpen}
-                    onClose={() => {
-                        setIsCreateModalOpen(false);
-                        setPreSelectedPatient(null);
-                    }}
-                    onSuccess={() => fetchInvoices()}
+                    onClose={closeCreateModal}
+                    onSuccess={fetchInvoices}
                     initialPatient={preSelectedPatient}
                 />
                 <ViewInvoiceModal
-                    isOpen={isViewModalOpen}
-                    onClose={() => setIsViewModalOpen(false)}
+                    isOpen={activeModal === 'view'}
+                    onClose={closeInvoiceModal}
                     invoice={selectedInvoice}
+                    onViewReceipt={showReceipt}
                 />
                 <ViewReceiptModal
-                    isOpen={isReceiptModalOpen}
-                    onClose={() => setIsReceiptModalOpen(false)}
+                    isOpen={activeModal === 'receipt'}
+                    onClose={closeInvoiceModal}
                     invoice={selectedInvoice}
+                    paymentId={receiptPaymentId}
                 />
                 <RecordPaymentModal
-                    isOpen={isPaymentModalOpen}
-                    onClose={() => setIsPaymentModalOpen(false)}
+                    isOpen={activeModal === 'payment'}
+                    onClose={closeInvoiceModal}
                     invoice={selectedInvoice}
-                    onSuccess={() => fetchInvoices()}
+                    onSuccess={handlePaymentRecorded}
                 />
             </div>
         </DashboardLayout>

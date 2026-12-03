@@ -22,8 +22,8 @@ const AboutPage = () => {
                 {/* Hero Section - Same Style as HomePage */}
                 <section className="relative min-h-screen flex items-center overflow-hidden pt-24 pb-0" style={{ background: 'linear-gradient(120deg, #ffffff 0%, #ffffff 60%, rgba(206, 224, 243, 0.6) 100%)' }}>
                     {/* Background Blobs - Enhanced */}
-                    <div className="absolute top-[-10%] right-[-5%] w-[600px] h-[600px] bg-gradient-to-br from-brand-light/30 to-blue-200/20 rounded-full blur-3xl opacity-60 animate-pulse-slow"></div>
-                    <div className="absolute bottom-[-10%] left-[-10%] w-[700px] h-[700px] bg-gradient-to-tr from-brand-light/20 to-purple-100/30 rounded-full blur-3xl opacity-50"></div>
+                    <div className="absolute top-[-10%] right-[-5%] w-[600px] h-[600px] bg-gradient-to-br from-brand-light/30 to-brand-light/20 rounded-full blur-3xl opacity-60 animate-pulse-slow"></div>
+                    <div className="absolute bottom-[-10%] left-[-10%] w-[700px] h-[700px] bg-gradient-to-tr from-brand-light/20 to-brand-light/30 rounded-full blur-3xl opacity-50"></div>
 
                     <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-16 xl:px-20 w-full relative z-10">
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20 items-center">
@@ -33,7 +33,7 @@ const AboutPage = () => {
                             <div className="relative flex justify-center lg:justify-start lg:h-[700px] items-center order-2 lg:order-1">
                                 <img
                                     src={`${import.meta.env.BASE_URL}img/paradise_aboutus.svg`}
-                                    alt="About Paradise Dental"
+                                    alt=""
                                     className="w-full max-w-lg lg:max-w-xl h-auto drop-shadow-2xl animate-float relative z-10 hover:scale-105 transition-transform duration-500 ease-out"
                                 />
                             </div>

@@ -1,58 +1,70 @@
-const { Parser } = require('json2csv');
+const { Parser } = require('@json2csv/plainjs');
+const { toDecimalString } = require('./money');
 
-// P&L Report CSV
-exports.generatePandLCSV = (data) => {
-    const rows = [
-        { Category: 'Revenue', Description: 'Total Revenue', Amount: data.totalRevenue },
-        { Category: 'Revenue', Description: 'Invoice Count', Amount: data.invoiceCount },
-        { Category: 'Expenses', Description: 'Total Expenses', Amount: data.totalExpenses || 0 },
-        { Category: 'Summary', Description: 'Net Profit', Amount: data.netProfit }
-    ];
+/*
+ * Every cell goes through neutraliseCell: spreadsheet apps execute text starting with = + - @ TAB or
+ * CR as a formula (CSV injection), so such text is prefixed with a single quote. Plain numbers
+ * ("-120.50") cannot be formulas and are left untouched. Output starts with a UTF-8 BOM so Excel
+ * shows Thai text correctly. All amounts in `data` are integer satang.
+ */
+const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
 
-    const parser = new Parser({ fields: ['Category', 'Description', 'Amount'] });
-    return parser.parse(rows);
+const neutraliseCell = (value) => {
+    if (typeof value !== 'string') {
+        return value;
+    }
+    return FORMULA_TRIGGER.test(value) && !PLAIN_NUMBER.test(value) ? `'${value}` : value;
 };
 
-// Daily Collections Report CSV
-exports.generateDailyCollectionsCSV = (data) => {
-    const rows = data.collections.map(item => ({
-        Date: item.date,
-        'Invoice Number': item.invoiceNumber,
-        'Patient Name': item.patientName,
-        Amount: parseFloat(item.amount).toFixed(2),
-        'Payment Method': item.paymentMethod || '-'
-    }));
-
-    // Add total row
-    rows.push({
-        Date: '',
-        'Invoice Number': '',
-        'Patient Name': 'TOTAL',
-        Amount: data.totalAmount.toFixed(2),
-        'Payment Method': ''
-    });
-
-    const parser = new Parser({ fields: ['Date', 'Invoice Number', 'Patient Name', 'Amount', 'Payment Method'] });
-    return parser.parse(rows);
+const toCsv = (fields, rows) => {
+    const safeRows = rows.map((row) =>
+        Object.fromEntries(fields.map((field) => [field, neutraliseCell(row[field])]))
+    );
+    return new Parser({ fields, withBOM: true }).parse(safeRows);
 };
 
-// Monthly Summary Report CSV
-exports.generateMonthlySummaryCSV = (data) => {
-    const rows = data.months.map(item => ({
-        Month: item.month,
-        'Total Revenue': parseFloat(item.revenue).toFixed(2),
-        'Invoice Count': item.invoiceCount,
-        'Average Invoice': parseFloat(item.averageInvoice).toFixed(2)
-    }));
+const amount = toDecimalString;
 
-    // Add total row
-    rows.push({
-        Month: 'GRAND TOTAL',
-        'Total Revenue': data.grandTotal.toFixed(2),
-        'Invoice Count': data.months.reduce((sum, m) => sum + m.invoiceCount, 0),
-        'Average Invoice': ''
-    });
+exports.generatePandLCSV = (data) => toCsv(['Category', 'Description', 'Amount'], [
+    { Category: 'Revenue', Description: 'Payments collected', Amount: amount(data.totalRevenue) },
+    { Category: 'Revenue', Description: 'Invoices with payments', Amount: String(data.invoiceCount) },
+    ...data.expensesByCategory.map((row) => ({
+        Category: 'Expenses',
+        Description: row.category,
+        Amount: amount(row.amount)
+    })),
+    { Category: 'Expenses', Description: 'Total Expenses', Amount: amount(data.totalExpenses) },
+    { Category: 'Summary', Description: 'Net Profit', Amount: amount(data.netProfit) }
+]);
 
-    const parser = new Parser({ fields: ['Month', 'Total Revenue', 'Invoice Count', 'Average Invoice'] });
-    return parser.parse(rows);
-};
+exports.generateDailyCollectionsCSV = (data) => toCsv(
+    ['Payment Date', 'Invoice Number', 'Patient Name', 'Payment Method', 'Amount Collected'],
+    [
+        ...data.collections.map((item) => ({
+            'Payment Date': item.date,
+            'Invoice Number': item.invoiceNumber,
+            'Patient Name': item.patientName,
+            'Payment Method': item.paymentMethod,
+            'Amount Collected': amount(item.amount)
+        })),
+        { 'Patient Name': 'TOTAL', 'Amount Collected': amount(data.totalAmount) }
+    ]
+);
+
+exports.generateMonthlySummaryCSV = (data) => toCsv(
+    ['Month', 'Collected', 'Invoices', 'Average per Invoice'],
+    [
+        ...data.months.map((item) => ({
+            Month: item.month,
+            Collected: amount(item.revenue),
+            Invoices: String(item.invoiceCount),
+            'Average per Invoice': amount(item.averageInvoice)
+        })),
+        {
+            Month: 'GRAND TOTAL',
+            Collected: amount(data.grandTotal),
+            Invoices: String(data.invoiceCount)
+        }
+    ]
+);

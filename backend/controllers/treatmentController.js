@@ -1,184 +1,168 @@
-const { Treatment, User, Patient, Appointment, Invoice } = require('../models');
-const { Op } = require('sequelize');
+const Joi = require('joi');
+const { Treatment, User, Patient, Appointment } = require('../models');
+const logger = require('../utils/logger');
+const procedureCodes = require('../config/procedureCodes');
+const { dateOnly } = require('../utils/validation');
+const { validateInput, badRequest, conflict, forbidden, notFound, sendError } = require('../services/errors');
+const { assertActiveDentist, USER_PUBLIC_ATTRIBUTES } = require('../services/appointmentService');
+
+const PROCEDURE_CODES = procedureCodes.map((procedure) => procedure.code);
+const STATUSES = ['planned', 'in-progress', 'completed'];
+const MANAGING_ROLES = ['admin', 'manager'];
+
+const fields = {
+    appointmentId: Joi.string().guid({ version: 'uuidv4' }).allow(null),
+    treatmentDate: dateOnly,
+    procedureCodes: Joi.array().items(Joi.string().valid(...PROCEDURE_CODES)).min(1).unique(),
+    description: Joi.string().trim().max(2000).allow(null, ''),
+    // Universal tooth numbering, as used by the charting UI
+    toothNumbers: Joi.array().items(Joi.number().integer().min(1).max(32)).unique(),
+    performedBy: Joi.string().guid({ version: 'uuidv4' }),
+    clinicalNotes: Joi.string().trim().max(5000).allow(null, ''),
+    estimatedCost: Joi.number().min(0).max(99999999.99).precision(2),
+    status: Joi.string().valid(...STATUSES)
+};
+
+const createTreatmentSchema = Joi.object({
+    ...fields,
+    patientHN: Joi.string().trim().max(50).required(),
+    treatmentDate: fields.treatmentDate.required(),
+    procedureCodes: fields.procedureCodes.required()
+});
+
+const updateTreatmentSchema = Joi.object(fields).min(1)
+    .messages({ 'object.min': 'Provide at least one field to update' });
+
+const listQuerySchema = Joi.object({
+    patientHN: Joi.string().trim().max(50).required(),
+    excludeInvoiced: Joi.boolean().truthy('true').falsy('false').default(false)
+});
+
+const dentistInclude = { model: User, as: 'dentist', attributes: USER_PUBLIC_ATTRIBUTES };
+
+const assertAppointmentForPatient = async (appointmentId, patientHN) => {
+    const appointment = await Appointment.findOne({
+        where: { id: appointmentId, active: true },
+        attributes: ['patientHN']
+    });
+    if (!appointment || appointment.patientHN !== patientHN) {
+        throw badRequest('Validation failed', [
+            { field: 'appointmentId', message: 'appointmentId must be an appointment of this patient' }
+        ]);
+    }
+};
+
+/**
+ * The performing dentist: required when the caller is not a dentist, the caller by default otherwise.
+ */
+const resolvePerformedBy = async (performedBy, user) => {
+    if (!performedBy && user.role !== 'dentist') {
+        throw badRequest('Validation failed', [
+            { field: 'performedBy', message: 'performedBy (the dentist who performed the treatment) is required' }
+        ]);
+    }
+    const dentistId = performedBy || user.userId;
+    await assertActiveDentist(dentistId, { field: 'performedBy' });
+    return dentistId;
+};
 
 exports.getTreatments = async (req, res) => {
     try {
-        const { patientHN, excludeInvoiced } = req.query;
-        const whereClause = {};
-
-        if (patientHN) {
-            whereClause.patientHN = patientHN;
-        }
-
-        if (excludeInvoiced === 'true' && patientHN) {
-            // Find all invoices for this patient to filter out already invoiced treatments
-            const invoices = await Invoice.findAll({
-                where: { patientHN },
-                attributes: ['lineItems']
-            });
-
-            // Extract all treatment IDs that have been invoiced
-            const invoicedTreatmentIds = invoices.reduce((acc, invoice) => {
-                if (Array.isArray(invoice.lineItems)) {
-                    invoice.lineItems.forEach(item => {
-                        if (item.treatmentId) {
-                            acc.push(item.treatmentId);
-                        }
-                    });
-                }
-                return acc;
-            }, []);
-
-            if (invoicedTreatmentIds.length > 0) {
-                whereClause.id = { [Op.notIn]: invoicedTreatmentIds };
-            }
+        const { patientHN, excludeInvoiced } = validateInput(listQuerySchema, req.query);
+        const where = { patientHN };
+        if (excludeInvoiced) {
+            where.invoiceId = null;
         }
 
         const treatments = await Treatment.findAll({
-            where: whereClause,
-            include: [
-                {
-                    model: User,
-                    as: 'dentist',
-                    attributes: ['id', 'firstName', 'lastName']
-                }
-            ],
+            where,
+            include: [dentistInclude],
             order: [['treatmentDate', 'DESC'], ['created_at', 'DESC']]
         });
 
         res.json(treatments);
     } catch (error) {
-        console.error('Error fetching treatments:', error);
-        res.status(500).json({ message: 'Failed to fetch treatments' });
+        sendError(res, error, 'Failed to fetch treatments');
     }
 };
 
 exports.getTreatmentDetails = async (req, res) => {
     try {
-        const { id } = req.params;
-        const treatment = await Treatment.findByPk(id, {
+        const treatment = await Treatment.findByPk(req.params.id, {
             include: [
-                {
-                    model: User,
-                    as: 'dentist',
-                    attributes: ['id', 'firstName', 'lastName']
-                },
-                {
-                    model: Patient,
-                    as: 'patient',
-                    attributes: ['firstName', 'lastName', 'hn']
-                }
+                dentistInclude,
+                { model: Patient, as: 'patient', attributes: ['firstName', 'lastName', 'hn'] }
             ]
         });
-
         if (!treatment) {
-            return res.status(404).json({ message: 'Treatment not found' });
+            throw notFound('Treatment not found');
         }
-
         res.json(treatment);
     } catch (error) {
-        console.error('Error fetching treatment details:', error);
-        res.status(500).json({ message: 'Failed to fetch treatment details' });
+        sendError(res, error, 'Failed to fetch treatment details', { id: req.params.id });
     }
 };
 
 exports.createTreatment = async (req, res) => {
     try {
-        const {
-            patientHN,
-            appointmentId,
-            treatmentDate,
-            procedureCodes,
-            description,
-            toothNumbers,
-            performedBy,
-            clinicalNotes,
-            estimatedCost,
-            status
-        } = req.body;
+        const value = validateInput(createTreatmentSchema, req.body);
 
-        // Validation - ensure patient exists
-        const patient = await Patient.findOne({ where: { hn: patientHN } });
+        const patient = await Patient.findOne({ where: { hn: value.patientHN, active: true }, attributes: ['hn'] });
         if (!patient) {
-            return res.status(404).json({ message: 'Patient not found' });
+            throw notFound('Patient not found');
         }
-
-        // Validate performedBy (optional check)
-        // If performedBy is provided (e.g. by admin selecting a dentist), check if that user exists
-        let dentistId = performedBy || req.user.userId;
-
-        // Ensure dentistId is valid
-        const dentist = await User.findByPk(dentistId);
-        if (!dentist) {
-            return res.status(400).json({ message: 'Invalid dentist/user ID for performedBy field' });
+        if (value.appointmentId) {
+            await assertAppointmentForPatient(value.appointmentId, value.patientHN);
         }
+        const performedBy = await resolvePerformedBy(value.performedBy, req.user);
 
-        const treatmentData = {
-            patientHN,
-            appointmentId: appointmentId || null,
-            treatmentDate,
-            procedureCodes: procedureCodes || [],
-            description,
-            toothNumbers: toothNumbers || [],
-            performedBy: dentistId,
-            clinicalNotes,
-            estimatedCost: estimatedCost || 0,
-            status: status || 'planned'
-        };
+        const treatment = await Treatment.create({
+            ...value,
+            appointmentId: value.appointmentId ?? null,
+            toothNumbers: value.toothNumbers ?? [],
+            estimatedCost: value.estimatedCost ?? 0,
+            status: value.status ?? 'planned',
+            performedBy
+        });
 
-        const treatment = await Treatment.create(treatmentData);
+        logger.info('Treatment created', { id: treatment.id, hn: value.patientHN, userId: req.user.userId });
         res.status(201).json(treatment);
     } catch (error) {
-        console.error('Error creating treatment:', error);
-        res.status(500).json({
-            message: 'Failed to create treatment',
-            details: error.message
-        });
+        sendError(res, error, 'Failed to create treatment');
     }
 };
 
 exports.updateTreatment = async (req, res) => {
     try {
-        const { id } = req.params;
-        const treatment = await Treatment.findByPk(id);
-
+        const treatment = await Treatment.findByPk(req.params.id);
         if (!treatment) {
-            return res.status(404).json({ message: 'Treatment not found' });
+            throw notFound('Treatment not found');
         }
 
-        // Permission check: Admin or Creator (Dentist)
-        const isCreator = req.user.userId === treatment.performedBy;
-        const isAdmin = req.user.role === 'admin';
-
-        if (!isCreator && !isAdmin) {
-            return res.status(403).json({ message: 'Unauthorized to edit this treatment' });
+        const isManager = MANAGING_ROLES.includes(req.user.role);
+        const isPerformingDentist = req.user.role === 'dentist' && req.user.userId === treatment.performedBy;
+        if (!isManager && !isPerformingDentist) {
+            throw forbidden('Only the dentist who performed this treatment, a manager or an admin can edit it');
         }
 
-        const {
-            treatmentDate,
-            procedureCodes,
-            description,
-            toothNumbers,
-            performedBy,
-            clinicalNotes,
-            estimatedCost,
-            status
-        } = req.body;
+        const changes = validateInput(updateTreatmentSchema, req.body);
 
-        await treatment.update({
-            treatmentDate,
-            procedureCodes,
-            description,
-            toothNumbers,
-            performedBy,
-            clinicalNotes,
-            estimatedCost,
-            status
-        });
+        if (treatment.invoiceId && changes.estimatedCost !== undefined
+            && Number(changes.estimatedCost) !== Number(treatment.estimatedCost)) {
+            throw conflict('This treatment has already been invoiced; its cost can no longer be changed');
+        }
+        if (changes.appointmentId) {
+            await assertAppointmentForPatient(changes.appointmentId, treatment.patientHN);
+        }
+        if (changes.performedBy) {
+            await assertActiveDentist(changes.performedBy, { field: 'performedBy' });
+        }
 
+        await treatment.update(changes);
+
+        logger.info('Treatment updated', { id: treatment.id, userId: req.user.userId, fields: Object.keys(changes) });
         res.json(treatment);
     } catch (error) {
-        console.error('Error updating treatment:', error);
-        res.status(500).json({ message: 'Failed to update treatment' });
+        sendError(res, error, 'Failed to update treatment', { id: req.params.id });
     }
 };

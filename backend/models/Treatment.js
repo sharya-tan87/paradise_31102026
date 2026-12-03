@@ -6,6 +6,7 @@ module.exports = (sequelize) => {
             Treatment.belongsTo(models.Patient, { foreignKey: 'patientHN', targetKey: 'hn', as: 'patient' });
             Treatment.belongsTo(models.Appointment, { foreignKey: 'appointmentId', as: 'appointment' });
             Treatment.belongsTo(models.User, { foreignKey: 'performedBy', as: 'dentist' });
+            Treatment.belongsTo(models.Invoice, { foreignKey: 'invoiceId', as: 'invoice' });
         }
     }
 
@@ -53,7 +54,7 @@ module.exports = (sequelize) => {
             type: DataTypes.UUID,
             allowNull: false,
             references: {
-                model: 'users',
+                model: 'Users',
                 key: 'id'
             }
         },
@@ -69,6 +70,15 @@ module.exports = (sequelize) => {
         status: {
             type: DataTypes.ENUM('planned', 'in-progress', 'completed'),
             defaultValue: 'planned'
+        },
+        // Set when the treatment is billed; a treatment is on at most one invoice.
+        invoiceId: {
+            type: DataTypes.UUID,
+            allowNull: true,
+            references: {
+                model: 'invoices',
+                key: 'id'
+            }
         }
     }, {
         sequelize,

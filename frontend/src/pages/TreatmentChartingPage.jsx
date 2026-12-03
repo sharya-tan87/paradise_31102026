@@ -1,545 +1,461 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import {
-    Search, Plus, Stethoscope, Calendar, DollarSign,
-    User, ChevronRight, AlertCircle, FileText, CheckCircle, Clock,
-    Users, Activity, Phone
-} from 'lucide-react';
+import { Search, Plus, Stethoscope, Calendar, Banknote, User, ChevronRight, FileText, Clock, Users, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import DashboardLayout from '../components/DashboardLayout';
 import TreatmentFormModal from '../components/TreatmentFormModal';
+import StatusBadge from '../components/StatusBadge';
+import ErrorNotice from '../components/ui/ErrorNotice';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT } from '../components/ui/styles';
 import { searchPatients, getTreatments, createTreatment, updateTreatment, getCalendarAppointments, getPatient } from '../services/api';
+import useSession from '../utils/useSession';
+import { todayLocal } from '../utils/date';
+import { ageInYears, formatCurrency, formatDate, personName, toTime24h } from '../components/clinical/format';
+import { serviceLabelKey } from '../components/clinical/appointments';
 import { PROCEDURE_CODES } from '../config/procedureCodes';
 
+const QUEUE_STATUSES = ['scheduled', 'confirmed', 'in-progress'];
+const BILLING_ROLES = ['staff', 'manager', 'admin'];
+const MANAGING_ROLES = ['manager', 'admin'];
+
+const procedureLabel = (code) => PROCEDURE_CODES.find((procedure) => procedure.code === code)?.label || code;
+
 const TreatmentChartingPage = () => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const location = useLocation();
     const navigate = useNavigate();
+    const user = useSession();
+    const userId = user?.id;
+    const isDentist = user?.role === 'dentist';
+    const canBill = BILLING_ROLES.includes(user?.role);
 
-    // Get current user safely
-    let currentUser = null;
-    try {
-        const userStr = localStorage.getItem('user');
-        if (userStr) {
-            currentUser = JSON.parse(userStr);
-        }
-    } catch (e) {
-        console.error('Failed to parse user', e);
-    }
-
-    const isDentist = currentUser?.role === 'dentist';
-
-    // State
     const [selectedPatient, setSelectedPatient] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
-    const [patients, setPatients] = useState([]);
+    const [searchResults, setSearchResults] = useState([]);
     const [isSearching, setIsSearching] = useState(false);
     const [hasSearched, setHasSearched] = useState(false);
+    const [patientError, setPatientError] = useState(null);
 
     const [treatments, setTreatments] = useState([]);
     const [isLoadingTreatments, setIsLoadingTreatments] = useState(false);
+    const [treatmentsError, setTreatmentsError] = useState(null);
 
-    // Today's Queue State
     const [todaysQueue, setTodaysQueue] = useState([]);
     const [isLoadingQueue, setIsLoadingQueue] = useState(true);
+    const [queueError, setQueueError] = useState(null);
 
-    // Modal State
     const [isModalOpen, setIsModalOpen] = useState(false);
-    const [modalMode, setModalMode] = useState('add'); // add, edit, view
+    const [modalMode, setModalMode] = useState('add');
     const [selectedTreatment, setSelectedTreatment] = useState(null);
-    const [isSaving, setIsSaving] = useState(false);
 
-    // Fetch Today's Queue for Dentists
-    useEffect(() => {
-        if ((isDentist || currentUser?.role === 'staff' || currentUser?.role === 'admin') && currentUser?.id) {
-            fetchTodaysQueue();
-        } else {
-            setIsLoadingQueue(false);
-        }
-    }, [currentUser?.id, currentUser?.role]);
-
-    const fetchTodaysQueue = async () => {
+    const fetchTodaysQueue = useCallback(async () => {
+        if (!userId) return;
         setIsLoadingQueue(true);
+        setQueueError(null);
         try {
-            const today = new Date();
-            const start = new Date(today);
-            start.setHours(0, 0, 0, 0);
-            const end = new Date(today);
-            end.setHours(23, 59, 59, 999);
-
-            const params = {
-                start: start.toISOString(),
-                end: end.toISOString()
-            };
-
-            if (isDentist) {
-                params.dentistId = currentUser.id;
-            }
-
+            const today = todayLocal();
+            const params = { start: today, end: today };
+            if (isDentist) params.dentistId = userId;
             const response = await getCalendarAppointments(params);
-            if (response?.success) {
-                // Filter confirmed and in-progress, sort by time
-                const filtered = (response.data || [])
-                    .filter(app => ['confirmed', 'in-progress', 'scheduled'].includes(app.status))
-                    .sort((a, b) => a.startTime.localeCompare(b.startTime));
-                setTodaysQueue(filtered);
-            }
+            setTodaysQueue((response?.data || [])
+                .filter((appointment) => QUEUE_STATUSES.includes(appointment.status))
+                .sort((a, b) => a.startTime.localeCompare(b.startTime)));
         } catch (error) {
-            console.error('Failed to fetch today\'s queue', error);
+            setQueueError(error);
         } finally {
             setIsLoadingQueue(false);
         }
-    };
+    }, [userId, isDentist]);
 
-    // Search Patients
-    const handleSearch = async (e) => {
-        if (e) e.preventDefault();
-        const term = searchTerm || (location.state && location.state.searchTerm);
-        if (!term || !term.trim()) return;
-
-        setIsSearching(true);
-        setHasSearched(true);
-        try {
-            const res = await searchPatients({ search: term, limit: 10 });
-            setPatients(res.data || []);
-            // Auto-select if exact match or only one result
-            if (res.data && res.data.length === 1) {
-                handleSelectPatient(res.data[0]);
-            }
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setIsSearching(false);
-        }
-    };
-
-    // Auto-search on mount if state provided
     useEffect(() => {
-        if (location.state?.searchTerm) {
-            setSearchTerm(location.state.searchTerm);
-            // We need to call search logic, but since handleSearch relies on state potentially not updated yet,
-            // we'll duplicate the logic slightly or use a specialized effect.
-            // Better: just set the term and let a separate effect run or call it directly with the value.
-            const performAutoSearch = async () => {
-                setIsSearching(true);
-                setHasSearched(true);
-                try {
-                    const res = await searchPatients({ search: location.state.searchTerm, limit: 10 });
-                    setPatients(res.data || []);
-                    if (res.data && res.data.length === 1) {
-                        handleSelectPatient(res.data[0]);
-                    }
-                } catch (error) {
-                    console.error(error);
-                } finally {
-                    setIsSearching(false);
-                    // Clear state so it doesn't re-trigger on refresh weirdly (optional)
-                    // navigate(location.pathname, { replace: true, state: {} });
-                }
-            };
-            performAutoSearch();
-        }
-    }, [location.state]);
+        fetchTodaysQueue();
+    }, [fetchTodaysQueue]);
 
-    // Select Patient & Load Treatments
-    const handleSelectPatient = (patient) => {
-        setSelectedPatient(patient);
-        setPatients([]); // Clear search list results to focus on patient
-        setSearchTerm('');
-        fetchTreatments(patient.hn);
-    };
-
-    // Select patient from queue
-    const handleSelectFromQueue = async (appointment) => {
-        if (appointment.patient?.hn) {
-            try {
-                // Fetch full patient details including medical history and allergies
-                const response = await getPatient(appointment.patient.hn);
-                // API returns { success: true, data: patientObject }
-                if (response?.success && response?.data) {
-                    handleSelectPatient(response.data);
-                } else {
-                    // Fallback to basic info if fetch structure is unexpected
-                    handleSelectPatient(appointment.patient);
-                }
-            } catch (error) {
-                console.error("Failed to fetch full patient details", error);
-                // Fallback to basic info from appointment
-                handleSelectPatient(appointment.patient);
-            }
-        }
-    };
-
-    const fetchTreatments = async (hn) => {
+    const fetchTreatments = useCallback(async (hn) => {
         setIsLoadingTreatments(true);
+        setTreatmentsError(null);
         try {
-            const res = await getTreatments({ patientHN: hn });
-            setTreatments(res || []);
+            const response = await getTreatments({ patientHN: hn });
+            setTreatments(Array.isArray(response) ? response : response?.data || []);
         } catch (error) {
-            console.error(error);
+            setTreatments([]);
+            setTreatmentsError(error);
         } finally {
             setIsLoadingTreatments(false);
         }
-    };
+    }, []);
 
-    // Modal Actions
-    const handleOpenAdd = () => {
-        setModalMode('add');
-        setSelectedTreatment(null);
-        setIsModalOpen(true);
-    };
+    const selectPatient = useCallback((patient) => {
+        setSelectedPatient(patient);
+        setSearchResults([]);
+        setHasSearched(false);
+        setSearchTerm('');
+        fetchTreatments(patient.hn);
+    }, [fetchTreatments]);
 
-    const handleOpenEdit = (treatment) => {
-        setModalMode('edit');
-        setSelectedTreatment(treatment);
-        setIsModalOpen(true);
-    };
-
-    const handleOpenView = (treatment) => {
-        setModalMode('view');
-        setSelectedTreatment(treatment);
-        setIsModalOpen(true);
-    };
-
-    const handleSubmit = async (data) => {
-        setIsSaving(true);
+    // The full record (medical history, allergies) is loaded for the chart header
+    const openPatientByHN = useCallback(async (hn) => {
+        setPatientError(null);
         try {
-            if (modalMode === 'add') {
-                await createTreatment({ ...data, patientHN: selectedPatient.hn });
-            } else if (modalMode === 'edit') {
-                await updateTreatment(selectedTreatment.id, data);
-            }
-            await fetchTreatments(selectedPatient.hn);
-            setIsModalOpen(false);
+            const response = await getPatient(hn);
+            selectPatient(response.data);
         } catch (error) {
-            console.error('Failed to save treatment:', error);
-            const msg = error.message || error.error || 'Failed to save treatment';
-            alert(`Error: ${msg}`);
-        } finally {
-            setIsSaving(false);
+            setPatientError(error);
         }
+    }, [selectPatient]);
+
+    const runSearch = useCallback(async (term) => {
+        const query = term.trim();
+        if (!query) return;
+        setIsSearching(true);
+        setHasSearched(true);
+        setPatientError(null);
+        try {
+            const response = await searchPatients({ search: query, limit: 10 });
+            const results = response?.data || [];
+            if (results.length === 1) {
+                openPatientByHN(results[0].hn);
+            } else {
+                setSearchResults(results);
+            }
+        } catch (error) {
+            setSearchResults([]);
+            setPatientError(error);
+        } finally {
+            setIsSearching(false);
+        }
+    }, [openPatientByHN]);
+
+    // Arrivals from the queue / appointment pages: { patientHN } or { searchTerm }
+    useEffect(() => {
+        const { patientHN, searchTerm: incomingTerm } = location.state || {};
+        if (!patientHN && !incomingTerm) return;
+        if (patientHN) {
+            openPatientByHN(patientHN);
+        } else {
+            setSearchTerm(incomingTerm);
+            runSearch(incomingTerm);
+        }
+        navigate(location.pathname, { replace: true, state: null });
+    }, [location.state, location.pathname, navigate, openPatientByHN, runSearch]);
+
+    const handleSearch = (event) => {
+        event.preventDefault();
+        runSearch(searchTerm);
     };
 
-    // Access Control helper
-    const canEdit = (treatment) => {
-        if (!currentUser) return false;
-        if (currentUser.role === 'admin' || currentUser.role === 'staff') return true;
-        if (currentUser.role === 'dentist' && treatment.performedBy === currentUser.id) return true;
-        return false;
+    const openModal = (mode, treatment = null) => {
+        setModalMode(mode);
+        setSelectedTreatment(treatment);
+        setIsModalOpen(true);
     };
 
-    // Calculations
-    const totalCost = treatments.reduce((sum, t) => sum + parseFloat(t.estimatedCost || 0), 0);
-
-    // Format time helper
-    const formatTime = (time) => time ? time.substring(0, 5) : '';
-
-    // Get status color for queue items
-    const getQueueStatusColor = (status) => {
-        const colors = {
-            'scheduled': 'bg-blue-50 text-blue-700 border-blue-200',
-            'confirmed': 'bg-emerald-50 text-emerald-700 border-emerald-200',
-            'in-progress': 'bg-amber-50 text-amber-700 border-amber-200'
-        };
-        return colors[status] || colors['scheduled'];
+    const handleSubmit = async (payload) => {
+        if (modalMode === 'add') {
+            await createTreatment({ ...payload, patientHN: selectedPatient.hn });
+        } else {
+            await updateTreatment(selectedTreatment.id, payload);
+        }
+        setIsModalOpen(false);
+        fetchTreatments(selectedPatient.hn);
     };
+
+    const canEdit = (treatment) =>
+        MANAGING_ROLES.includes(user?.role) || (isDentist && treatment.performedBy === userId);
+
+    const totalCost = treatments.reduce((sum, treatment) => sum + (Number(treatment.estimatedCost) || 0), 0);
+
+    const treatmentActions = (treatment) => (
+        <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" onClick={() => openModal('view', treatment)} className={BUTTON_SECONDARY}>
+                {t('treatmentCharting.actions.view')}
+            </button>
+            {canEdit(treatment) && (
+                <button type="button" onClick={() => openModal('edit', treatment)} className={BUTTON_SECONDARY}>
+                    {t('treatmentCharting.actions.edit')}
+                </button>
+            )}
+        </div>
+    );
+
+    const procedureChips = (treatment) => (treatment.procedureCodes || []).map((code) => (
+        <span key={code} className="mb-1 mr-1 inline-block rounded bg-brand-light px-2 py-0.5 text-xs text-brand-dark">
+            {procedureLabel(code)}
+        </span>
+    ));
+
+    const age = ageInYears(selectedPatient?.dateOfBirth);
 
     return (
         <DashboardLayout title={t('treatmentCharting.title')}>
-            <div className="flex flex-col h-full">
-                <h1 className="text-3xl font-bold text-gradient-brand mb-6 flex items-center gap-3">
-                    <Stethoscope className="text-teal-600" />
-                    {t('treatmentCharting.title')}
-                </h1>
+            <h1 className="mb-6 flex items-center gap-3 text-2xl font-semibold text-brand-dark sm:text-3xl">
+                <Stethoscope className="text-brand" aria-hidden="true" />
+                {t('treatmentCharting.title')}
+            </h1>
 
-                {/* Today's Queue Section - Available for Dentists and Staff */}
-                {(isDentist || currentUser?.role === 'staff' || currentUser?.role === 'admin') && (
-                    <div className="bg-gradient-to-r from-indigo-50 to-purple-50 border border-indigo-100 rounded-2xl p-5 mb-6">
-                        <div className="flex items-center justify-between mb-4">
-                            <div className="flex items-center gap-3">
-                                <div className="bg-indigo-100 p-2 rounded-lg">
-                                    <Users className="w-5 h-5 text-indigo-600" />
-                                </div>
-                                <div>
-                                    <h2 className="font-bold text-indigo-900">
-                                        {t('treatmentCharting.todaysQueue') || "Today's Queue"}
-                                    </h2>
-                                    <p className="text-xs text-indigo-600">
-                                        {t('treatmentCharting.todaysQueueDesc') || 'Click on a patient to start treatment'}
-                                    </p>
-                                </div>
-                            </div>
-                            <span className="bg-indigo-100 text-indigo-700 px-3 py-1 rounded-full text-sm font-bold">
-                                {todaysQueue.length} {t('treatmentCharting.patients') || 'patients'}
-                            </span>
+            <section className={`${CARD} mb-6 p-5`} aria-labelledby="todays-queue-heading">
+                <div className="mb-4 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                        <span className="rounded-lg bg-brand-light p-2 text-brand" aria-hidden="true">
+                            <Users className="h-5 w-5" />
+                        </span>
+                        <div>
+                            <h2 id="todays-queue-heading" className="font-semibold text-brand-dark">{t('treatmentCharting.todaysQueue')}</h2>
+                            <p className="text-sm text-body">{t('treatmentCharting.todaysQueueDesc')}</p>
                         </div>
-
-                        {isLoadingQueue ? (
-                            <div className="flex items-center justify-center py-6">
-                                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
-                            </div>
-                        ) : todaysQueue.length === 0 ? (
-                            <div className="text-center py-6 text-indigo-600">
-                                <Calendar className="w-10 h-10 mx-auto mb-2 opacity-50" />
-                                <p className="text-sm">{t('treatmentCharting.noQueueToday') || 'No appointments scheduled for today'}</p>
-                            </div>
-                        ) : (
-                            <div className="flex gap-3 overflow-x-auto pb-2">
-                                {todaysQueue.map((appointment) => {
-                                    const patientName = appointment.patient
-                                        ? `${appointment.patient.firstName} ${appointment.patient.lastName}`
-                                        : 'Unknown';
-                                    const isSelected = selectedPatient?.hn === appointment.patient?.hn;
-
-                                    return (
-                                        <button
-                                            key={appointment.id}
-                                            onClick={() => handleSelectFromQueue(appointment)}
-                                            className={`flex-shrink-0 bg-white p-4 rounded-xl border-2 transition-all hover:shadow-md min-w-[200px] text-left ${isSelected
-                                                ? 'border-indigo-500 shadow-md ring-2 ring-indigo-200'
-                                                : 'border-white hover:border-indigo-200'
-                                                }`}
-                                        >
-                                            <div className="flex items-center gap-3 mb-2">
-                                                <div className={`p-2 rounded-lg ${isSelected ? 'bg-indigo-100' : 'bg-slate-100'}`}>
-                                                    <User className={`w-4 h-4 ${isSelected ? 'text-indigo-600' : 'text-slate-500'}`} />
-                                                </div>
-                                                <div className="flex-1 min-w-0">
-                                                    <p className={`font-semibold truncate ${isSelected ? 'text-indigo-900' : 'text-slate-800'}`}>
-                                                        {patientName}
-                                                    </p>
-                                                    <p className="text-xs text-slate-500 font-mono">
-                                                        HN: {appointment.patient?.hn || '-'}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center justify-between text-xs">
-                                                <div className="flex items-center gap-1 text-slate-500">
-                                                    <Clock className="w-3 h-3" />
-                                                    {formatTime(appointment.startTime)}
-                                                </div>
-                                                <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${getQueueStatusColor(appointment.status)}`}>
-                                                    {appointment.status}
-                                                </span>
-                                            </div>
-                                            {appointment.serviceType && (
-                                                <div className="mt-2 flex items-center gap-1 text-xs text-slate-500">
-                                                    <Stethoscope className="w-3 h-3" />
-                                                    <span className="truncate">{appointment.serviceType}</span>
-                                                </div>
-                                            )}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        )}
                     </div>
-                )}
-
-                {/* Search Section */}
-                <div className="bg-white p-6 rounded-xl border border-primary-100 shadow-sm mb-6">
-                    <div className="max-w-xl mx-auto">
-                        <label className="block text-sm font-medium text-text-secondary mb-2 text-center">{t('treatmentCharting.selectPatient')}</label>
-                        <form onSubmit={handleSearch} className="relative flex gap-2">
-                            <input
-                                type="text"
-                                placeholder={t('treatmentCharting.searchPlaceholder')}
-                                className="flex-grow px-4 py-3 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none shadow-sm"
-                                value={searchTerm}
-                                onChange={e => setSearchTerm(e.target.value)}
-                            />
-                            <button
-                                type="submit"
-                                className="bg-primary-600 text-white px-6 py-3 rounded-lg font-medium hover:bg-primary-700 transition-colors shadow-sm disabled:opacity-70"
-                                disabled={isSearching}
-                            >
-                                {isSearching ? t('treatmentCharting.searching') : t('treatmentCharting.search')}
-                            </button>
-                        </form>
-
-                        {/* Search Results Dropdown/Area */}
-                        {hasSearched && patients.length > 0 && (
-                            <div className="mt-4 border border-gray-100 rounded-lg overflow-hidden shadow-lg bg-white">
-                                {patients.map(p => (
-                                    <div
-                                        key={p.hn}
-                                        onClick={() => handleSelectPatient(p)}
-                                        className="p-4 border-b border-gray-50 hover:bg-teal-50 cursor-pointer flex justify-between items-center transition-colors"
-                                    >
-                                        <div>
-                                            <p className="font-bold text-brand-dark">{p.firstName} {p.lastName}</p>
-                                            <p className="text-sm text-text-secondary">{p.hn} • {p.phone}</p>
-                                        </div>
-                                        <ChevronRight className="text-gray-400" />
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                        {hasSearched && patients.length === 0 && !isSearching && (
-                            <p className="text-center text-gray-500 mt-4">{t('treatmentCharting.noPatientsFound')}</p>
-                        )}
-                    </div>
+                    <span className="rounded-full bg-brand-light px-3 py-1 text-sm font-semibold text-brand-dark">
+                        {t('treatmentCharting.patientCount', { count: todaysQueue.length })}
+                    </span>
                 </div>
 
-                {/* Selected Patient Content */}
-                {selectedPatient ? (
-                    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                        {/* Patient & Summary Card */}
-                        <div className={`grid grid-cols-1 ${!isDentist ? 'md:grid-cols-3' : 'md:grid-cols-1'} gap-6`}>
-                            {/* Patient Info */}
-                            <div className="md:col-span-2 bg-white p-6 rounded-xl border border-primary-100 shadow-sm flex items-start justify-between">
-                                <div className="flex gap-4">
-                                    <div className="bg-primary-50 p-4 rounded-full h-16 w-16 flex items-center justify-center">
-                                        <User className="h-8 w-8 text-primary-600" />
-                                    </div>
-                                    <div>
-                                        <h2 className="text-xl font-bold text-gradient-brand">{selectedPatient.firstName} {selectedPatient.lastName}</h2>
-                                        <div className="flex flex-wrap gap-x-6 gap-y-1 mt-1 text-sm text-text-secondary">
-                                            <span className="font-medium bg-gray-100 px-2 rounded">{selectedPatient.hn}</span>
-                                            <span>Age: {selectedPatient.dateOfBirth ? (new Date().getFullYear() - new Date(selectedPatient.dateOfBirth).getFullYear()) : 'N/A'}</span>
-                                            <span>Gender: {selectedPatient.gender || '-'}</span>
-                                            <span>Phone: {selectedPatient.phone}</span>
-                                        </div>
-                                        <div className="mt-3 text-sm text-text-secondary max-w-lg">
-                                            <span className="font-semibold text-text-secondary">{t('treatmentCharting.medicalHistory')}:</span> {selectedPatient.medicalHistory || 'None'}
-                                            <br />
-                                            <span className="font-semibold text-text-secondary">{t('treatmentCharting.allergies')}:</span> <span className="text-red-600">{selectedPatient.allergies || 'None'}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <button
-                                    onClick={handleOpenAdd}
-                                    className="bg-teal-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-teal-700 transition-colors shadow-sm flex items-center gap-2"
-                                >
-                                    <Plus size={20} />
-                                    {t('treatmentCharting.addTreatment')}
-                                </button>
-                            </div>
+                <ErrorNotice error={queueError} title={t('treatmentCharting.errors.queueFailed')} onRetry={fetchTodaysQueue} />
+                {isLoadingQueue ? (
+                    <div className="flex justify-center py-6" role="status">
+                        <Loader2 className="h-8 w-8 animate-spin text-brand" aria-hidden="true" />
+                        <span className="sr-only">{t('treatmentCharting.loading')}</span>
+                    </div>
+                ) : !queueError && todaysQueue.length === 0 ? (
+                    <div className="py-6 text-center text-body">
+                        <Calendar className="mx-auto mb-2 h-10 w-10 text-brand" aria-hidden="true" />
+                        <p className="text-sm">{t('treatmentCharting.noQueueToday')}</p>
+                    </div>
+                ) : (
+                    <ul className="flex gap-3 overflow-x-auto pb-2">
+                        {todaysQueue.map((appointment) => {
+                            const isSelected = selectedPatient?.hn === appointment.patient?.hn;
+                            const serviceKey = serviceLabelKey(appointment.serviceType);
+                            return (
+                                <li key={appointment.id} className="shrink-0">
+                                    <button
+                                        type="button"
+                                        onClick={() => appointment.patient?.hn && openPatientByHN(appointment.patient.hn)}
+                                        aria-pressed={isSelected}
+                                        className={`min-w-[220px] rounded-xl border-2 bg-white p-4 text-left transition-colors hover:border-brand ${isSelected ? 'border-brand' : 'border-brand-light'}`}
+                                    >
+                                        <span className="mb-2 flex items-center gap-3">
+                                            <span className="rounded-lg bg-brand-light p-2 text-brand" aria-hidden="true">
+                                                <User className="h-4 w-4" />
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block truncate font-semibold text-brand-dark">
+                                                    {personName(appointment.patient) || t('treatmentCharting.unknownPatient')}
+                                                </span>
+                                                <span className="block font-mono text-xs text-body">HN: {appointment.patient?.hn || '-'}</span>
+                                            </span>
+                                        </span>
+                                        <span className="flex items-center justify-between gap-2 text-xs text-body">
+                                            <span className="flex items-center gap-1">
+                                                <Clock className="h-3 w-3 text-brand" aria-hidden="true" />
+                                                {toTime24h(appointment.startTime)}
+                                            </span>
+                                            <StatusBadge status={appointment.status} type="appointment" />
+                                        </span>
+                                        {appointment.serviceType && (
+                                            <span className="mt-2 flex items-center gap-1 text-xs text-body">
+                                                <Stethoscope className="h-3 w-3 text-brand" aria-hidden="true" />
+                                                <span className="truncate">{serviceKey ? t(serviceKey) : appointment.serviceType}</span>
+                                            </span>
+                                        )}
+                                    </button>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                )}
+            </section>
 
-                            {/* Cost Summary - Hidden for Dentists */}
-                            {!isDentist && (
-                                <div className="bg-gradient-to-br from-teal-600 to-emerald-700 text-white p-6 rounded-xl shadow-lg flex flex-col justify-center relative overflow-hidden">
-                                    <div className="absolute inset-0 bg-white/5" style={{ backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(255,255,255,0.05) 10px, rgba(255,255,255,0.05) 20px)' }} />
-                                    <div className="relative">
-                                        <h3 className="text-teal-100 font-medium mb-1">{t('treatmentCharting.totalValue')}</h3>
-                                        <p className="text-4xl font-bold">฿{totalCost.toLocaleString()}</p>
-                                        <p className="text-sm text-teal-200 mt-2 opacity-80">
-                                            {t('treatmentCharting.totalValueDesc')}
-                                        </p>
-                                        <button
-                                            onClick={() => navigate('/dashboard/billing', { state: { patient: selectedPatient, autoOpen: true } })}
-                                            className="mt-4 w-full bg-white text-teal-700 py-2.5 rounded-lg font-bold transition-all hover:bg-teal-50 hover:shadow-lg flex items-center justify-center gap-2 shadow-md"
-                                        >
-                                            <DollarSign size={18} />
-                                            {t('treatmentCharting.createInvoice') || 'สร้างใบแจ้งหนี้'}
-                                        </button>
-                                    </div>
+            <section className={`${CARD} mb-6 p-6`}>
+                <div className="mx-auto max-w-xl">
+                    <form onSubmit={handleSearch} className="flex flex-col gap-2 sm:flex-row" role="search">
+                        <label htmlFor="treatment-patient-search" className="sr-only">{t('treatmentCharting.selectPatient')}</label>
+                        <div className="relative flex-grow">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-brand" aria-hidden="true" />
+                            <input
+                                id="treatment-patient-search"
+                                type="search"
+                                placeholder={t('treatmentCharting.searchPlaceholder')}
+                                className={`${INPUT} pl-10`}
+                                value={searchTerm}
+                                onChange={(event) => setSearchTerm(event.target.value)}
+                            />
+                        </div>
+                        <button type="submit" className={BUTTON_PRIMARY} disabled={isSearching}>
+                            {isSearching ? t('treatmentCharting.searching') : t('treatmentCharting.search')}
+                        </button>
+                    </form>
+                    <p className="mt-2 text-center text-sm text-body">{t('treatmentCharting.selectPatient')}</p>
+
+                    <ErrorNotice error={patientError} title={t('treatmentCharting.errors.patientFailed')} onDismiss={() => setPatientError(null)} />
+
+                    {hasSearched && searchResults.length > 0 && (
+                        <ul className="mt-4 overflow-hidden rounded-lg border border-brand-light">
+                            {searchResults.map((patient) => (
+                                <li key={patient.hn} className="border-b border-brand-light last:border-b-0">
+                                    <button
+                                        type="button"
+                                        onClick={() => openPatientByHN(patient.hn)}
+                                        className="flex min-h-[44px] w-full items-center justify-between p-4 text-left transition-colors hover:bg-brand-light/40"
+                                    >
+                                        <span>
+                                            <span className="block font-semibold text-brand-dark">{personName(patient)}</span>
+                                            <span className="block text-sm text-body">{patient.hn} • {patient.phone}</span>
+                                        </span>
+                                        <ChevronRight className="text-brand" aria-hidden="true" />
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    {hasSearched && !isSearching && !patientError && searchResults.length === 0 && !selectedPatient && (
+                        <p className="mt-4 text-center text-body">{t('treatmentCharting.noPatientsFound')}</p>
+                    )}
+                </div>
+            </section>
+
+            {selectedPatient ? (
+                <div className="space-y-6">
+                    <div className={`grid grid-cols-1 gap-6 ${canBill ? 'md:grid-cols-3' : ''}`}>
+                        <div className={`${CARD} flex flex-col items-start justify-between gap-4 p-6 sm:flex-row ${canBill ? 'md:col-span-2' : ''}`}>
+                            <div className="flex gap-4">
+                                <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-brand-light" aria-hidden="true">
+                                    <User className="h-8 w-8 text-brand" />
+                                </span>
+                                <div>
+                                    <h2 className="text-xl font-semibold text-brand-dark">{personName(selectedPatient)}</h2>
+                                    <dl className="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-sm text-body">
+                                        <div><dt className="sr-only">HN</dt><dd className="rounded bg-brand-light px-2 font-medium text-brand-dark">{selectedPatient.hn}</dd></div>
+                                        <div className="flex gap-1"><dt>{t('treatmentCharting.age')}:</dt><dd>{age ?? '-'}</dd></div>
+                                        <div className="flex gap-1"><dt>{t('treatmentCharting.gender')}:</dt><dd>{selectedPatient.gender ? t(`patientForm.options.${selectedPatient.gender}`) : '-'}</dd></div>
+                                        <div className="flex gap-1"><dt>{t('treatmentCharting.phone')}:</dt><dd>{selectedPatient.phone || '-'}</dd></div>
+                                    </dl>
+                                    <dl className="mt-3 max-w-lg space-y-1 text-sm text-body">
+                                        <div>
+                                            <dt className="inline font-semibold">{t('treatmentCharting.medicalHistory')}: </dt>
+                                            <dd className="inline">{selectedPatient.medicalHistory || t('treatmentCharting.none')}</dd>
+                                        </div>
+                                        <div>
+                                            <dt className="inline font-semibold">{t('treatmentCharting.allergies')}: </dt>
+                                            <dd className={`inline ${selectedPatient.allergies ? 'font-semibold text-status-danger' : ''}`}>
+                                                {selectedPatient.allergies || t('treatmentCharting.none')}
+                                            </dd>
+                                        </div>
+                                    </dl>
                                 </div>
-                            )}
+                            </div>
+                            <button type="button" onClick={() => openModal('add')} className={BUTTON_PRIMARY}>
+                                <Plus size={20} aria-hidden="true" />
+                                {t('treatmentCharting.addTreatment')}
+                            </button>
                         </div>
 
-                        {/* Treatment History List */}
-                        <div className="bg-white rounded-xl shadow-sm border border-primary-100 overflow-hidden">
-                            <div className="p-6 border-b border-gray-100">
-                                <h3 className="text-lg font-bold text-gradient-brand">{t('treatmentCharting.history')}</h3>
+                        {canBill && (
+                            <div className="flex flex-col justify-center rounded-xl bg-brand-dark p-6 text-white shadow-soft">
+                                <h3 className="mb-1 font-medium">{t('treatmentCharting.totalValue')}</h3>
+                                <p className="text-3xl font-semibold">{formatCurrency(totalCost, i18n.language)}</p>
+                                <p className="mt-2 text-sm">{t('treatmentCharting.totalValueDesc')}</p>
+                                <button
+                                    type="button"
+                                    onClick={() => navigate('/dashboard/billing', { state: { patient: selectedPatient, autoOpen: true } })}
+                                    className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-white px-4 font-semibold text-brand-dark transition-colors hover:bg-brand-light"
+                                >
+                                    <Banknote size={18} aria-hidden="true" />
+                                    {t('treatmentCharting.createInvoice')}
+                                </button>
                             </div>
+                        )}
+                    </div>
 
-                            {isLoadingTreatments ? (
-                                <div className="p-12 text-center text-gray-500">{t('treatmentCharting.loading')}</div>
-                            ) : treatments.length === 0 ? (
-                                <div className="p-12 text-center text-gray-500">
-                                    <FileText className="h-12 w-12 mx-auto mb-3 text-gray-300" />
-                                    <p>{t('treatmentCharting.noHistory')}</p>
-                                </div>
-                            ) : (
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-left border-collapse">
-                                        <thead className="bg-gray-50 text-gray-600 text-sm uppercase tracking-wider">
+                    <section className={`${CARD} overflow-hidden`} aria-labelledby="treatment-history-heading">
+                        <div className="border-b border-brand-light p-6">
+                            <h3 id="treatment-history-heading" className="text-lg font-semibold text-brand-dark">{t('treatmentCharting.history')}</h3>
+                        </div>
+                        <div className="px-6 pt-4">
+                            <ErrorNotice error={treatmentsError} title={t('treatmentCharting.errors.historyFailed')} onRetry={() => fetchTreatments(selectedPatient.hn)} />
+                        </div>
+
+                        {isLoadingTreatments ? (
+                            <p className="p-12 text-center text-body" role="status">{t('treatmentCharting.loading')}</p>
+                        ) : treatmentsError ? null : treatments.length === 0 ? (
+                            <div className="p-12 text-center text-body">
+                                <FileText className="mx-auto mb-3 h-12 w-12 text-brand" aria-hidden="true" />
+                                <p>{t('treatmentCharting.noHistory')}</p>
+                            </div>
+                        ) : (
+                            <>
+                                <div className="hidden overflow-x-auto md:block">
+                                    <table className="w-full border-collapse text-left">
+                                        <thead className="bg-brand-light text-sm text-brand-dark">
                                             <tr>
-                                                <th className="px-6 py-4 font-semibold">{t('treatmentCharting.table.date')}</th>
-                                                <th className="px-6 py-4 font-semibold">{t('treatmentCharting.table.procedures')}</th>
-                                                <th className="px-6 py-4 font-semibold">{t('treatmentCharting.table.teeth')}</th>
-                                                <th className="px-6 py-4 font-semibold">{t('treatmentCharting.table.dentist')}</th>
-                                                <th className="px-6 py-4 font-semibold">{t('treatmentCharting.table.status')}</th>
-                                                {!isDentist && <th className="px-6 py-4 font-semibold text-right">{t('treatmentCharting.table.cost')}</th>}
-                                                <th className="px-6 py-4 font-semibold text-right">{t('treatmentCharting.table.actions')}</th>
+                                                <th scope="col" className="px-6 py-4 font-semibold">{t('treatmentCharting.table.date')}</th>
+                                                <th scope="col" className="px-6 py-4 font-semibold">{t('treatmentCharting.table.procedures')}</th>
+                                                <th scope="col" className="px-6 py-4 font-semibold">{t('treatmentCharting.table.teeth')}</th>
+                                                <th scope="col" className="px-6 py-4 font-semibold">{t('treatmentCharting.table.dentist')}</th>
+                                                <th scope="col" className="px-6 py-4 font-semibold">{t('treatmentCharting.table.status')}</th>
+                                                {canBill && <th scope="col" className="px-6 py-4 text-right font-semibold">{t('treatmentCharting.table.cost')}</th>}
+                                                <th scope="col" className="px-6 py-4 text-right font-semibold">{t('treatmentCharting.table.actions')}</th>
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-gray-100">
-                                            {treatments.map(treatment => (
-                                                <tr key={treatment.id} className="hover:bg-gray-50 transition-colors">
-                                                    <td className="px-6 py-4 text-sm text-text-secondary whitespace-nowrap">
-                                                        {new Date(treatment.treatmentDate).toLocaleDateString()}
-                                                    </td>
-                                                    <td className="px-6 py-4 text-sm text-text-secondary max-w-xs truncate">
-                                                        {treatment.procedureCodes && treatment.procedureCodes.map(code => {
-                                                            const p = PROCEDURE_CODES.find(pc => pc.code === code);
-                                                            return <span key={code} className="inline-block bg-gray-100 px-2 py-0.5 rounded text-xs mr-1 mb-1">{p ? p.label : code}</span>
-                                                        })}
-                                                    </td>
-                                                    <td className="px-6 py-4 text-sm text-text-secondary">
-                                                        {treatment.toothNumbers && treatment.toothNumbers.length > 0 ? treatment.toothNumbers.join(', ') : '-'}
-                                                    </td>
-                                                    <td className="px-6 py-4 text-sm text-text-secondary">
-                                                        Dr. {treatment.dentist ? treatment.dentist.lastName : 'Unknown'}
-                                                    </td>
-                                                    <td className="px-6 py-4">
-                                                        <span className={`px-2 py-1 rounded-full text-xs font-bold uppercase ${treatment.status === 'completed' ? 'bg-green-100 text-green-700' :
-                                                            treatment.status === 'in-progress' ? 'bg-blue-100 text-blue-700' :
-                                                                'bg-gray-100 text-gray-700'
-                                                            }`}>
-                                                            {treatment.status}
-                                                        </span>
-                                                    </td>
-                                                    {!isDentist && (
-                                                        <td className="px-6 py-4 text-right text-sm font-medium text-text-secondary">
-                                                            ฿{parseFloat(treatment.estimatedCost).toLocaleString()}
-                                                        </td>
-                                                    )}
-                                                    <td className="px-6 py-4 text-right">
-                                                        <button
-                                                            onClick={() => handleOpenView(treatment)}
-                                                            className="text-teal-600 hover:text-teal-800 font-medium text-sm mr-3"
-                                                        >
-                                                            {t('treatmentCharting.actions.view')}
-                                                        </button>
-                                                        {canEdit(treatment) && (
-                                                            <button
-                                                                onClick={() => handleOpenEdit(treatment)}
-                                                                className="text-blue-600 hover:text-blue-800 font-medium text-sm"
-                                                            >
-                                                                {t('treatmentCharting.actions.edit')}
-                                                            </button>
-                                                        )}
-                                                    </td>
+                                        <tbody className="divide-y divide-brand-light">
+                                            {treatments.map((treatment) => (
+                                                <tr key={treatment.id} className="transition-colors hover:bg-brand-light/20">
+                                                    <td className="whitespace-nowrap px-6 py-4 text-sm text-body">{formatDate(treatment.treatmentDate, i18n.language)}</td>
+                                                    <td className="max-w-xs px-6 py-4 text-sm text-body">{procedureChips(treatment)}</td>
+                                                    <td className="px-6 py-4 text-sm text-body">{treatment.toothNumbers?.length ? treatment.toothNumbers.join(', ') : '-'}</td>
+                                                    <td className="px-6 py-4 text-sm text-body">{personName(treatment.dentist) || '-'}</td>
+                                                    <td className="px-6 py-4"><StatusBadge status={treatment.status} type="treatment" /></td>
+                                                    {canBill && <td className="px-6 py-4 text-right text-sm font-medium text-body">{formatCurrency(treatment.estimatedCost, i18n.language)}</td>}
+                                                    <td className="px-6 py-4">{treatmentActions(treatment)}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
                                     </table>
                                 </div>
-                            )}
-                        </div>
-                    </div>
-                ) : (
-                    <div className="flex flex-col items-center justify-center py-20 bg-white rounded-xl border border-dashed border-primary-200">
-                        <User className="h-16 w-16 text-primary-200 mb-4" />
-                        <h3 className="text-lg font-medium text-brand-dark">{t('treatmentCharting.noPatientSelected')}</h3>
-                        <p className="text-text-secondary max-w-sm text-center mt-2">
-                            {t('treatmentCharting.noPatientDesc')}
-                        </p>
-                    </div>
-                )}
+                                <ul className="space-y-3 p-4 md:hidden">
+                                    {treatments.map((treatment) => (
+                                        <li key={treatment.id} className="rounded-xl border border-brand-light p-4">
+                                            <div className="mb-2 flex items-center justify-between gap-2">
+                                                <span className="text-sm font-semibold text-brand-dark">{formatDate(treatment.treatmentDate, i18n.language)}</span>
+                                                <StatusBadge status={treatment.status} type="treatment" />
+                                            </div>
+                                            <div className="mb-2">{procedureChips(treatment)}</div>
+                                            <dl className="mb-3 grid grid-cols-2 gap-2 text-sm text-body">
+                                                <dt>{t('treatmentCharting.table.teeth')}</dt>
+                                                <dd>{treatment.toothNumbers?.length ? treatment.toothNumbers.join(', ') : '-'}</dd>
+                                                <dt>{t('treatmentCharting.table.dentist')}</dt>
+                                                <dd>{personName(treatment.dentist) || '-'}</dd>
+                                                {canBill && (
+                                                    <>
+                                                        <dt>{t('treatmentCharting.table.cost')}</dt>
+                                                        <dd>{formatCurrency(treatment.estimatedCost, i18n.language)}</dd>
+                                                    </>
+                                                )}
+                                            </dl>
+                                            {treatmentActions(treatment)}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </>
+                        )}
+                    </section>
+                </div>
+            ) : (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-brand-light bg-white py-20">
+                    <User className="mb-4 h-16 w-16 text-brand" aria-hidden="true" />
+                    <h3 className="text-lg font-semibold text-brand-dark">{t('treatmentCharting.noPatientSelected')}</h3>
+                    <p className="mt-2 max-w-sm text-center text-body">{t('treatmentCharting.noPatientDesc')}</p>
+                </div>
+            )}
 
-                <TreatmentFormModal
-                    isOpen={isModalOpen}
-                    onClose={() => setIsModalOpen(false)}
-                    onSubmit={handleSubmit}
-                    initialData={selectedTreatment}
-                    patient={selectedPatient}
-                    isLoading={isSaving}
-                    isViewMode={modalMode === 'view'}
-                />
-            </div>
+            <TreatmentFormModal
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                onSubmit={handleSubmit}
+                initialData={selectedTreatment}
+                patient={selectedPatient}
+                isViewMode={modalMode === 'view'}
+                requireDentist={!isDentist}
+            />
         </DashboardLayout>
     );
 };

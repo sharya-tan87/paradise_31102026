@@ -1,129 +1,169 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { X, CreditCard, Loader2 } from 'lucide-react';
+import { yupResolver } from '@hookform/resolvers/yup';
+import * as yup from 'yup';
+import { CreditCard, Loader2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import Modal from './ui/Modal';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, INPUT, INPUT_INVALID, LABEL } from './ui/styles';
 import { recordPayment } from '../services/api';
+import { todayLocal } from '../utils/date';
+import { formatTHB, getInvoiceAmounts, roundMoney } from '../utils/money';
+
+const PAYMENT_METHODS = ['cash', 'card', 'transfer', 'promptpay'];
+
+const FORM_ID = 'record-payment-form';
+
+const buildSchema = (t, balance) => yup.object({
+    amount: yup.number()
+        .transform((value, original) => (original === '' ? undefined : value))
+        .typeError(t('billingPage.payment.errors.amountRequired'))
+        .required(t('billingPage.payment.errors.amountRequired'))
+        .moreThan(0, t('billingPage.payment.errors.amountPositive'))
+        .max(balance, t('billingPage.payment.errors.amountExceedsBalance', { balance: formatTHB(balance) }))
+        .test('cents', t('billingPage.payment.errors.amountCents'), (value) => value === undefined || roundMoney(value) === value),
+    paymentDate: yup.string()
+        .required(t('billingPage.payment.errors.dateRequired'))
+        .test('not-future', t('billingPage.payment.errors.dateFuture'), (value) => !value || value <= todayLocal()),
+    paymentMethod: yup.string()
+        .oneOf(PAYMENT_METHODS, t('billingPage.payment.errors.methodRequired'))
+        .required(t('billingPage.payment.errors.methodRequired'))
+});
 
 const RecordPaymentModal = ({ isOpen, onClose, invoice, onSuccess }) => {
-    const [isSaving, setIsSaving] = useState(false);
-    const { register, handleSubmit, reset, formState: { errors } } = useForm({
-        defaultValues: {
-            paymentDate: new Date().toISOString().split('T')[0],
-            paymentMethod: 'cash',
-            amountPaid: invoice?.totalAmount || 0
-        }
+    const { t } = useTranslation();
+    const [submitError, setSubmitError] = useState(null);
+    const { totalAmount, amountPaid, balance } = getInvoiceAmounts(invoice);
+    const schema = useMemo(() => buildSchema(t, balance), [t, balance]);
+
+    const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm({
+        resolver: yupResolver(schema),
+        defaultValues: { amount: '', paymentDate: todayLocal(), paymentMethod: 'cash' }
     });
 
     useEffect(() => {
         if (isOpen && invoice) {
-            reset({
-                paymentDate: new Date().toISOString().split('T')[0],
-                paymentMethod: 'cash',
-                amountPaid: parseFloat(invoice.totalAmount || 0)
-            });
+            reset({ amount: balance, paymentDate: todayLocal(), paymentMethod: 'cash' });
         }
-    }, [isOpen, invoice, reset]);
+    }, [isOpen, invoice, balance, reset]);
 
-    if (!isOpen || !invoice) return null;
+    const handleClose = () => {
+        setSubmitError(null);
+        onClose();
+    };
 
-    const onSubmit = async (data) => {
-        setIsSaving(true);
+    const onSubmit = async ({ amount, paymentDate, paymentMethod }) => {
+        setSubmitError(null);
         try {
-            await recordPayment(invoice.id, data);
-            onSuccess();
-            onClose();
+            // The response is the updated invoice plus `payment`, the ledger row just created.
+            onSuccess(await recordPayment(invoice.id, { amount: roundMoney(amount), paymentDate, paymentMethod }));
         } catch (error) {
-            alert(error.message || 'Failed to record payment');
-        } finally {
-            setIsSaving(false);
+            setSubmitError({
+                message: error.message || t('billingPage.payment.errors.saveFailed'),
+                details: error.details
+            });
         }
     };
 
+    const open = Boolean(isOpen && invoice);
+
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-            <div className="bg-white rounded-xl shadow-xl w-full max-w-md">
-                {/* Header */}
-                <div className="flex justify-between items-center p-6 border-b border-gray-100">
-                    <div>
-                        <h2 className="text-xl font-bold text-primary-900">Record Payment</h2>
-                        <p className="text-sm text-gray-500">{invoice.invoiceNumber}</p>
-                    </div>
-                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
-                        <X size={24} />
+        <Modal
+            open={open}
+            onClose={handleClose}
+            size="sm"
+            title={t('billingPage.payment.title', { number: invoice?.invoiceNumber ?? '' })}
+            error={submitError}
+            footer={(
+                <>
+                    <button type="button" onClick={handleClose} className={BUTTON_SECONDARY}>
+                        {t('billingPage.cancel')}
                     </button>
-                </div>
-
-                {/* Content */}
-                <form onSubmit={handleSubmit(onSubmit)} className="p-6 space-y-4">
-                    {/* Invoice Summary */}
-                    <div className="bg-gray-50 p-4 rounded-lg">
-                        <div className="flex justify-between mb-2">
-                            <span className="text-gray-600">Patient</span>
-                            <span className="font-medium text-gray-900">{invoice.patient?.firstName} {invoice.patient?.lastName}</span>
-                        </div>
-                        <div className="flex justify-between">
-                            <span className="text-gray-600">Total Amount</span>
-                            <span className="font-bold text-lg text-teal-600">฿{parseFloat(invoice.totalAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-                        </div>
-                    </div>
-
-                    {/* Payment Date */}
-                    <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">Payment Date</label>
-                        <input
-                            type="date"
-                            {...register('paymentDate', { required: 'Date is required' })}
-                            className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                        />
-                        {errors.paymentDate && <span className="text-red-500 text-xs">{errors.paymentDate.message}</span>}
-                    </div>
-
-                    {/* Payment Method */}
-                    <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">Payment Method</label>
-                        <select
-                            {...register('paymentMethod', { required: 'Method is required' })}
-                            className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                        >
-                            <option value="cash">Cash</option>
-                            <option value="credit">Credit Card</option>
-                            <option value="transfer">Bank Transfer</option>
-                            <option value="promptpay">PromptPay</option>
-                        </select>
-                    </div>
-
-                    {/* Amount Paid */}
-                    <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">Amount Paid (฿)</label>
-                        <input
-                            type="number"
-                            step="0.01"
-                            {...register('amountPaid', { required: 'Amount is required', min: 0 })}
-                            className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none font-mono"
-                        />
-                        {errors.amountPaid && <span className="text-red-500 text-xs">{errors.amountPaid.message}</span>}
-                    </div>
-
-                    {/* Actions */}
-                    <div className="flex justify-end gap-3 pt-4">
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 font-medium hover:bg-gray-50"
-                        >
-                            Cancel
+                    {balance > 0 && (
+                        <button type="submit" form={FORM_ID} disabled={isSubmitting} className={BUTTON_PRIMARY}>
+                            {isSubmitting ? <Loader2 className="animate-spin" size={18} aria-hidden="true" /> : <CreditCard size={18} aria-hidden="true" />}
+                            {t('billingPage.payment.submit')}
                         </button>
-                        <button
-                            type="submit"
-                            disabled={isSaving}
-                            className="px-4 py-2 bg-teal-600 text-white rounded-lg font-medium hover:bg-teal-700 flex items-center gap-2 disabled:opacity-70"
-                        >
-                            {isSaving ? <Loader2 className="animate-spin" size={18} /> : <CreditCard size={18} />}
-                            Record Payment
-                        </button>
-                    </div>
+                    )}
+                </>
+            )}
+        >
+            {open && (
+                <form id={FORM_ID} onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+                    <dl className="p-4 rounded-lg border border-brand-light space-y-2 text-body">
+                        <div className="flex justify-between gap-4">
+                            <dt>{t('billingPage.payment.patient')}</dt>
+                            <dd className="font-semibold text-right">{invoice.patient?.firstName} {invoice.patient?.lastName}</dd>
+                        </div>
+                        <div className="flex justify-between gap-4">
+                            <dt>{t('billingPage.invoice.total')}</dt>
+                            <dd className="font-mono">{formatTHB(totalAmount)}</dd>
+                        </div>
+                        <div className="flex justify-between gap-4">
+                            <dt>{t('billingPage.invoice.paid')}</dt>
+                            <dd className="font-mono">{formatTHB(amountPaid)}</dd>
+                        </div>
+                        <div className="flex justify-between gap-4 pt-2 border-t border-brand-light font-semibold text-brand-dark">
+                            <dt>{t('billingPage.invoice.balance')}</dt>
+                            <dd className="font-mono">{formatTHB(balance)}</dd>
+                        </div>
+                    </dl>
+
+                    {balance === 0 ? (
+                        <p className="text-body">{t('billingPage.payment.alreadyPaid')}</p>
+                    ) : (
+                        <>
+                            <div>
+                                <label htmlFor="payment-amount" className={LABEL}>{t('billingPage.payment.amount')}</label>
+                                <input
+                                    id="payment-amount"
+                                    type="number"
+                                    inputMode="decimal"
+                                    step="0.01"
+                                    min="0.01"
+                                    max={balance}
+                                    aria-invalid={Boolean(errors.amount)}
+                                    aria-describedby={errors.amount ? 'payment-amount-error' : undefined}
+                                    {...register('amount')}
+                                    className={`${INPUT} font-mono ${errors.amount ? INPUT_INVALID : ''}`}
+                                />
+                                {errors.amount && <p id="payment-amount-error" className={FIELD_ERROR}>{errors.amount.message}</p>}
+                            </div>
+
+                            <div>
+                                <label htmlFor="payment-date" className={LABEL}>{t('billingPage.payment.date')}</label>
+                                <input
+                                    id="payment-date"
+                                    type="date"
+                                    max={todayLocal()}
+                                    aria-invalid={Boolean(errors.paymentDate)}
+                                    aria-describedby={errors.paymentDate ? 'payment-date-error' : undefined}
+                                    {...register('paymentDate')}
+                                    className={`${INPUT} ${errors.paymentDate ? INPUT_INVALID : ''}`}
+                                />
+                                {errors.paymentDate && <p id="payment-date-error" className={FIELD_ERROR}>{errors.paymentDate.message}</p>}
+                            </div>
+
+                            <div>
+                                <label htmlFor="payment-method" className={LABEL}>{t('billingPage.payment.method')}</label>
+                                <select
+                                    id="payment-method"
+                                    aria-invalid={Boolean(errors.paymentMethod)}
+                                    aria-describedby={errors.paymentMethod ? 'payment-method-error' : undefined}
+                                    {...register('paymentMethod')}
+                                    className={`${INPUT} ${errors.paymentMethod ? INPUT_INVALID : ''}`}
+                                >
+                                    {PAYMENT_METHODS.map(method => (
+                                        <option key={method} value={method}>{t(`billingPage.paymentMethods.${method}`)}</option>
+                                    ))}
+                                </select>
+                                {errors.paymentMethod && <p id="payment-method-error" className={FIELD_ERROR}>{errors.paymentMethod.message}</p>}
+                            </div>
+                        </>
+                    )}
                 </form>
-            </div>
-        </div>
+            )}
+        </Modal>
     );
 };
 

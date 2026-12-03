@@ -1,5 +1,7 @@
 'use strict';
 
+const { addIndexIfMissing } = require('./helpers/schema');
+
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
     async up(queryInterface, Sequelize) {
@@ -122,7 +124,7 @@ module.exports = {
         });
 
         // Add unique constraint for dentist-service combination
-        await queryInterface.addIndex('dentist_services', ['dentistProfileId', 'serviceId'], {
+        await addIndexIfMissing(queryInterface, 'dentist_services', ['dentistProfileId', 'serviceId'], {
             unique: true,
             name: 'dentist_services_unique'
         });

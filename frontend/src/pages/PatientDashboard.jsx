@@ -1,26 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { User, Calendar, FileText, Receipt } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
+import useSession from '../utils/useSession';
+
+const UPCOMING_FEATURES = [
+    { key: 'appointments', icon: Calendar },
+    { key: 'treatments', icon: FileText },
+    { key: 'invoices', icon: Receipt }
+];
 
 const PatientDashboard = () => {
-    const [user, setUser] = useState(null);
-
-    useEffect(() => {
-        // Task 1 & 2: Get user data from localStorage
-        const userStr = localStorage.getItem('user');
-        if (userStr) {
-            try {
-                // eslint-disable-next-line react-hooks/set-state-in-effect
-                setUser(JSON.parse(userStr));
-            } catch (e) {
-                console.error("Failed to parse user data", e);
-            }
-        }
-    }, []);
+    const { t } = useTranslation();
+    const user = useSession();
 
     if (!user) {
-        return null; // Or some loading state, though ProtectedRoute handles access
+        return null;
     }
 
     return (
@@ -30,89 +26,68 @@ const PatientDashboard = () => {
             <main className="flex-grow py-8 px-4 sm:px-6 lg:px-8">
                 <div className="max-w-7xl mx-auto space-y-8">
 
-                    {/* Welcome Message */}
                     <div>
                         <h1 className="text-3xl font-bold text-gradient-brand">
-                            Welcome, {user.username}!
+                            {t('patientDashboard.welcome', { name: user.firstName || user.username })}
                         </h1>
                         <p className="text-text-secondary mt-2">
-                            Manage your appointments and personalized care here.
+                            {t('patientDashboard.subtitle')}
                         </p>
                     </div>
 
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                        {/* Task 2: Profile Card Component */}
-                        <div className="lg:col-span-1">
-                            <div className="bg-white border border-primary-100 rounded-xl shadow-soft p-6">
+                        <section className="lg:col-span-1" aria-labelledby="profile-heading">
+                            <div className="bg-white border border-brand-light rounded-xl shadow-soft p-6">
                                 <div className="flex items-center gap-4 mb-6">
-                                    <div className="bg-primary-50 p-3 rounded-full">
-                                        <User className="h-8 w-8 text-primary-500" />
+                                    <div className="bg-brand-light p-3 rounded-full">
+                                        <User className="h-8 w-8 text-brand" aria-hidden="true" />
                                     </div>
                                     <div>
-                                        <h2 className="text-xl font-bold text-gradient-brand">My Profile</h2>
+                                        <h2 id="profile-heading" className="text-xl font-bold text-gradient-brand">{t('patientDashboard.profile')}</h2>
                                         <p className="text-sm text-brand font-medium">
-                                            {user.role.charAt(0).toUpperCase() + user.role.slice(1)} Account
+                                            {t(`roles.${user.role}`, user.role)}
                                         </p>
                                     </div>
                                 </div>
 
-                                <div className="space-y-4">
+                                <dl className="space-y-4">
                                     <div>
-                                        <label className="block text-sm font-semibold text-text-secondary mb-1">
-                                            Username
-                                        </label>
-                                        <p className="text-text-secondary bg-gray-50 px-3 py-2 rounded-lg border border-gray-100">
+                                        <dt className="block text-sm font-semibold text-text-secondary mb-1">
+                                            {t('patientDashboard.username')}
+                                        </dt>
+                                        <dd className="text-text-secondary px-3 py-2 rounded-lg border border-brand-light">
                                             {user.username}
-                                        </p>
+                                        </dd>
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-semibold text-text-secondary mb-1">
-                                            Email Address
-                                        </label>
-                                        <p className="text-text-secondary bg-gray-50 px-3 py-2 rounded-lg border border-gray-100">
-                                            {user.email || 'No email provided'}
-                                        </p>
+                                        <dt className="block text-sm font-semibold text-text-secondary mb-1">
+                                            {t('patientDashboard.email')}
+                                        </dt>
+                                        <dd className="text-text-secondary px-3 py-2 rounded-lg border border-brand-light">
+                                            {user.email || t('patientDashboard.noEmail')}
+                                        </dd>
                                     </div>
-                                    {/* Additional profile fields could go here */}
-                                </div>
+                                </dl>
                             </div>
-                        </div>
+                        </section>
 
-                        {/* Task 5: Navigation Placeholder */}
-                        <div className="lg:col-span-2">
-                            <div className="bg-white border border-primary-100 rounded-xl shadow-soft p-6">
-                                <h2 className="text-xl font-bold text-gradient-brand mb-6">Quick Actions</h2>
+                        <section className="lg:col-span-2" aria-labelledby="actions-heading">
+                            <div className="bg-white border border-brand-light rounded-xl shadow-soft p-6">
+                                <h2 id="actions-heading" className="text-xl font-bold text-gradient-brand mb-6">{t('patientDashboard.quickActions')}</h2>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                    {/* Placeholder: My Appointments */}
-                                    <div className="border border-gray-200 rounded-xl p-6 flex flex-col items-center justify-center text-center opacity-70 hover:opacity-100 transition-opacity cursor-not-allowed bg-gray-50">
-                                        <div className="bg-white p-3 rounded-full mb-3 ml-auto mr-auto shadow-sm">
-                                            <Calendar className="h-8 w-8 text-gray-400" />
-                                        </div>
-                                        <h3 className="font-bold text-text-secondary text-lg mb-1">My Appointments</h3>
-                                        <span className="text-xs font-medium bg-gray-200 text-gray-600 px-2 py-1 rounded-full">Coming Soon</span>
-                                    </div>
-
-                                    {/* Placeholder: Treatment History */}
-                                    <div className="border border-gray-200 rounded-xl p-6 flex flex-col items-center justify-center text-center opacity-70 hover:opacity-100 transition-opacity cursor-not-allowed bg-gray-50">
-                                        <div className="bg-white p-3 rounded-full mb-3 ml-auto mr-auto shadow-sm">
-                                            <FileText className="h-8 w-8 text-gray-400" />
-                                        </div>
-                                        <h3 className="font-bold text-text-secondary text-lg mb-1">Treatment History</h3>
-                                        <span className="text-xs font-medium bg-gray-200 text-gray-600 px-2 py-1 rounded-full">Coming Soon</span>
-                                    </div>
-
-                                    {/* Placeholder: My Invoices */}
-                                    <div className="border border-gray-200 rounded-xl p-6 flex flex-col items-center justify-center text-center opacity-70 hover:opacity-100 transition-opacity cursor-not-allowed bg-gray-50">
-                                        <div className="bg-white p-3 rounded-full mb-3 ml-auto mr-auto shadow-sm">
-                                            <Receipt className="h-8 w-8 text-gray-400" />
-                                        </div>
-                                        <h3 className="font-bold text-text-secondary text-lg mb-1">My Invoices</h3>
-                                        <span className="text-xs font-medium bg-gray-200 text-gray-600 px-2 py-1 rounded-full">Coming Soon</span>
-                                    </div>
-                                </div>
+                                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    {UPCOMING_FEATURES.map((feature) => (
+                                        <li key={feature.key} className="border border-brand-light rounded-xl p-6 flex flex-col items-center justify-center text-center">
+                                            <div className="bg-brand-light p-3 rounded-full mb-3">
+                                                <feature.icon className="h-8 w-8 text-brand" aria-hidden="true" />
+                                            </div>
+                                            <h3 className="font-bold text-text-secondary text-lg mb-1">{t(`patientDashboard.features.${feature.key}`)}</h3>
+                                            <span className="text-xs font-medium bg-brand-light text-brand-dark px-2 py-1 rounded-full">{t('patientDashboard.comingSoon')}</span>
+                                        </li>
+                                    ))}
+                                </ul>
                             </div>
-                        </div>
+                        </section>
                     </div>
                 </div>
             </main>

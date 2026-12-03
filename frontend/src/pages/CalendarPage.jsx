@@ -1,483 +1,285 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import interactionPlugin from '@fullcalendar/interaction';
-import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Plus, Filter, Calendar as CalendarIcon, Loader2 } from 'lucide-react';
 import DashboardLayout from '../components/DashboardLayout';
 import AppointmentFormModal from '../components/AppointmentFormModal';
-import { getCalendarAppointments, createAppointment, updateAppointment, deleteAppointment, getDentists } from '../services/api';
+import ErrorNotice from '../components/ui/ErrorNotice';
+import { BUTTON_PRIMARY, INPUT } from '../components/ui/styles';
+import {
+    getCalendarAppointments, createAppointment, updateAppointment, deleteAppointment, getDentists
+} from '../services/api';
+import useSession from '../utils/useSession';
+import { toLocalDateString, todayLocal } from '../utils/date';
+import { addMinutesToTime, personName, toTime24h } from '../components/clinical/format';
+import {
+    CALENDAR_THEME_CLASSES, CLINIC_CLOSE, CLINIC_OPEN, DEFAULT_APPOINTMENT_MINUTES, serviceLabelKey
+} from '../components/clinical/appointments';
+import { appointmentEventClasses } from '../components/clinical/status';
+import businessConfig from '../config/business';
+
+const OPEN_DAYS = [0, 1, 2, 3, 4, 5, 6].filter((day) => !businessConfig.businessHours.closedDays.includes(day));
+
+const toLocalTime = (date) => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+
+// FullCalendar's range end is exclusive; the API expects an inclusive end date
+const toInclusiveRange = ({ start, end }) => {
+    const lastDay = new Date(end);
+    lastDay.setDate(lastDay.getDate() - 1);
+    return { start: toLocalDateString(start), end: toLocalDateString(lastDay) };
+};
 
 const CalendarPage = () => {
-    const { t } = useTranslation();
-    const navigate = useNavigate();
-    const calendarRef = useRef(null);
-    const [events, setEvents] = useState([]);
-    const [loading, setLoading] = useState(false);
-    const [isReady, setIsReady] = useState(false);
-    const [user, setUser] = useState(null);
+    const { t, i18n } = useTranslation();
+    const user = useSession();
 
-    // Filters
+    const [appointments, setAppointments] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [loadError, setLoadError] = useState(null);
+    const [actionError, setActionError] = useState(null);
+    const [range, setRange] = useState(null);
+
     const [dentists, setDentists] = useState([]);
+    const [dentistsError, setDentistsError] = useState(null);
     const [selectedDentist, setSelectedDentist] = useState('');
 
-    // Modals
     const [isModalOpen, setIsModalOpen] = useState(false);
-    const [modalData, setModalData] = useState({});
+    const [modalData, setModalData] = useState(null);
     const [isEditMode, setIsEditMode] = useState(false);
 
-    // Current View Range
-    const [currentRange, setCurrentRange] = useState({ start: null, end: null });
-
-    // Verify Auth
-    useEffect(() => {
-        const userStr = localStorage.getItem('user');
-        if (!userStr) {
-            navigate('/login');
-        } else {
-            try {
-                setUser(JSON.parse(userStr));
-            } catch (e) {
-                console.error('Failed to parse user', e);
-            }
-            setIsReady(true);
-        }
-    }, [navigate]);
-
-    // Load Dentists
-    useEffect(() => {
-        if (!isReady) return;
-
-        const fetchDentists = async () => {
-            try {
-                const response = await getDentists();
-                if (response && response.success) {
-                    setDentists(response.data || []);
-                }
-            } catch (error) {
-                console.error('Failed to load dentists', error);
-            }
-        };
-        fetchDentists();
-    }, [isReady]);
-
-    // Fetch Events
-    const fetchEvents = async (start, end) => {
-        if (!start || !end) return;
-
-        setLoading(true);
+    const loadDentists = useCallback(async () => {
+        setDentistsError(null);
         try {
-            const params = {
-                start: start.toISOString(),
-                end: end.toISOString()
-            };
-            if (selectedDentist) params.dentistId = selectedDentist;
-
-            const response = await getCalendarAppointments(params);
-            if (response && response.success) {
-                const formattedEvents = (response.data || []).map(app => {
-                    const patientName = app.patient ? `${app.patient.firstName} ${app.patient.lastName}` : 'Unknown';
-                    const dentistName = app.dentist ? app.dentist.username : '';
-                    const serviceType = app.serviceType || '';
-
-                    // Format: "Patient Name - Service (Dr.Name)"
-                    let eventTitle = patientName;
-                    if (serviceType) eventTitle += ` - ${serviceType}`;
-                    if (dentistName) eventTitle += ` (${dentistName})`;
-
-                    return {
-                        id: app.id,
-                        title: eventTitle,
-                        start: `${app.appointmentDate}T${app.startTime}`,
-                        end: `${app.appointmentDate}T${app.endTime}`,
-                        backgroundColor: getStatusColor(app.status),
-                        borderColor: getStatusColor(app.status),
-                        textColor: '#ffffff',
-                        extendedProps: { ...app }
-                    };
-                });
-                setEvents(formattedEvents);
-            }
+            const response = await getDentists();
+            setDentists(response?.data || []);
         } catch (error) {
-            console.error('Failed to fetch appointments', error);
+            setDentistsError(error);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadDentists();
+    }, [loadDentists]);
+
+    const loadAppointments = useCallback(async () => {
+        if (!range) return;
+        setLoading(true);
+        setLoadError(null);
+        try {
+            const params = { ...range };
+            if (selectedDentist) params.dentistId = selectedDentist;
+            const response = await getCalendarAppointments(params);
+            setAppointments(response?.data || []);
+        } catch (error) {
+            setLoadError(error);
         } finally {
             setLoading(false);
         }
-    };
+    }, [range, selectedDentist]);
 
-    const getStatusColor = (status) => {
-        const colors = {
-            'scheduled': '#2D7C9C',
-            'confirmed': '#10B981',
-            'in-progress': '#F59E0B',
-            'completed': '#6B7280',
-            'cancelled': '#EF4444',
-            'no-show': '#374151'
-        };
-        return colors[status] || '#2D7C9C';
-    };
-
-    const handleDatesSet = (dateInfo) => {
-        setCurrentRange({ start: dateInfo.start, end: dateInfo.end });
-        fetchEvents(dateInfo.start, dateInfo.end);
-    };
-
-    // Refetch when filter changes
     useEffect(() => {
-        if (currentRange.start && currentRange.end) {
-            fetchEvents(currentRange.start, currentRange.end);
-        }
-    }, [selectedDentist]);
+        loadAppointments();
+    }, [loadAppointments]);
 
-    const handleDateClick = (arg) => {
-        const date = arg.dateStr.split('T')[0];
-        let time = '09:00';
-        if (arg.dateStr.includes('T')) {
-            time = arg.dateStr.split('T')[1].substring(0, 5);
-        }
+    const events = useMemo(() => appointments.map((appointment) => {
+        const serviceKey = serviceLabelKey(appointment.serviceType);
+        const parts = [
+            personName(appointment.patient) || t('calendarPage.unknownPatient'),
+            serviceKey ? t(serviceKey) : appointment.serviceType,
+            personName(appointment.dentist) && `(${personName(appointment.dentist)})`,
+        ].filter(Boolean);
+        return {
+            id: appointment.id,
+            title: parts.join(' · '),
+            start: `${appointment.appointmentDate}T${toTime24h(appointment.startTime)}`,
+            end: `${appointment.appointmentDate}T${toTime24h(appointment.endTime)}`,
+            classNames: appointmentEventClasses(appointment.status),
+            extendedProps: { appointment },
+        };
+    }), [appointments, t]);
 
-        let endTime = '09:30';
-        if (time) {
-            const [h, m] = time.split(':').map(Number);
-            const endDate = new Date();
-            endDate.setHours(h, m + 30);
-            endTime = `${String(endDate.getHours()).padStart(2, '0')}:${String(endDate.getMinutes()).padStart(2, '0')}`;
-        }
+    const handleDatesSet = useCallback((dateInfo) => {
+        setRange((current) => {
+            const next = toInclusiveRange(dateInfo);
+            return current && current.start === next.start && current.end === next.end ? current : next;
+        });
+    }, []);
 
+    const isOtherDentistsAppointment = (appointment) =>
+        user?.role === 'dentist' && appointment.dentistId && appointment.dentistId !== user.id;
+
+    const openCreate = (date, startTime) => {
+        setActionError(null);
         setModalData({
             appointmentDate: date,
-            startTime: time,
-            endTime: endTime,
-            status: 'scheduled'
+            startTime,
+            endTime: addMinutesToTime(startTime, DEFAULT_APPOINTMENT_MINUTES),
+            status: 'scheduled',
         });
         setIsEditMode(false);
         setIsModalOpen(true);
     };
 
-    const handleEventClick = (info) => {
-        const app = info.event.extendedProps;
-
-        // Restriction: Dentists cannot manage other dentists' appointments
-        if (user?.role === 'dentist' && app.dentistId && app.dentistId !== user.id) {
-            alert(t('calendarPage.errors.cannotManageOtherDentist') || "You can only manage your own appointments.");
-            return;
-        }
-
-        setModalData({
-            ...app,
-            appointmentDate: app.appointmentDate,
-            startTime: app.startTime ? app.startTime.substring(0, 5) : '09:00',
-            endTime: app.endTime ? app.endTime.substring(0, 5) : '09:30'
-        });
-        setIsEditMode(true);
-        setIsModalOpen(true);
-    };
-
-    const handleFormSubmit = async (data) => {
-        try {
-            if (isEditMode) {
-                await updateAppointment(modalData.id, data);
-            } else {
-                await createAppointment(data);
-            }
-            setIsModalOpen(false);
-            if (currentRange.start && currentRange.end) {
-                fetchEvents(currentRange.start, currentRange.end);
-            }
-        } catch (error) {
-            alert(error.message || 'Operation failed');
-        }
-    };
-
-    const handleDelete = async () => {
-        if (!window.confirm('Are you sure you want to delete this appointment?')) return;
-        try {
-            await deleteAppointment(modalData.id);
-            setIsModalOpen(false);
-            if (currentRange.start && currentRange.end) {
-                fetchEvents(currentRange.start, currentRange.end);
-            }
-        } catch (error) {
-            alert(error.message || 'ลบนัดหมายไม่สำเร็จ');
-        }
+    const handleDateClick = (arg) => {
+        const startTime = arg.allDay ? CLINIC_OPEN : toLocalTime(arg.date);
+        openCreate(toLocalDateString(arg.date), startTime);
     };
 
     const handleNewAppointment = () => {
         const now = new Date();
-        const timeString = `${String(now.getHours()).padStart(2, '0')}:00`;
+        const nextHour = `${String(Math.min(now.getHours() + 1, 23)).padStart(2, '0')}:00`;
+        const startTime = nextHour < CLINIC_OPEN || nextHour >= CLINIC_CLOSE ? CLINIC_OPEN : nextHour;
+        openCreate(todayLocal(), startTime);
+    };
 
-        const initialData = {
-            appointmentDate: now.toISOString().split('T')[0],
-            startTime: timeString,
-            endTime: `${String(Math.min(now.getHours() + 1, 23)).padStart(2, '0')}:00`,
-            status: 'scheduled'
-        };
-
-        if (user?.role === 'dentist') {
-            initialData.dentistId = user.id;
+    const handleEventClick = (info) => {
+        const { appointment } = info.event.extendedProps;
+        if (isOtherDentistsAppointment(appointment)) {
+            setActionError({ message: t('calendarPage.errors.cannotManageOtherDentist') });
+            return;
         }
-
-        setModalData(initialData);
-        setIsEditMode(false);
+        setActionError(null);
+        setModalData(appointment);
+        setIsEditMode(true);
         setIsModalOpen(true);
     };
 
-    // Handle event drag (change time/date)
-    const handleEventDrop = async (info) => {
-        const { event, revert } = info;
-        const app = event.extendedProps;
+    const closeModal = () => setIsModalOpen(false);
 
-        // Restriction: Dentists cannot move other dentists' appointments
-        if (user?.role === 'dentist' && app.dentistId && app.dentistId !== user.id) {
-            alert(t('calendarPage.errors.cannotManageOtherDentist') || "You can only manage your own appointments.");
+    const handleFormSubmit = async (payload) => {
+        if (isEditMode) {
+            await updateAppointment(modalData.id, payload);
+        } else {
+            await createAppointment(payload);
+        }
+        setIsModalOpen(false);
+        loadAppointments();
+    };
+
+    const handleDelete = async () => {
+        await deleteAppointment(modalData.id);
+        setIsModalOpen(false);
+        loadAppointments();
+    };
+
+    // Drag (move) and resize send only the changed schedule fields
+    const handleEventChange = async ({ event, revert }) => {
+        const { appointment } = event.extendedProps;
+        if (isOtherDentistsAppointment(appointment)) {
+            setActionError({ message: t('calendarPage.errors.cannotManageOtherDentist') });
             revert();
             return;
         }
-
+        const startTime = toLocalTime(event.start);
+        const endTime = event.end ? toLocalTime(event.end) : addMinutesToTime(startTime, DEFAULT_APPOINTMENT_MINUTES);
+        setActionError(null);
         try {
-            const newStart = event.start;
-            const newEnd = event.end;
-
-            const appointmentDate = newStart.toISOString().split('T')[0];
-            const startTime = newStart.toTimeString().substring(0, 5);
-            const endTime = newEnd ? newEnd.toTimeString().substring(0, 5) : startTime;
-
-            await updateAppointment(app.id, {
-                appointmentDate,
+            await updateAppointment(appointment.id, {
+                appointmentDate: toLocalDateString(event.start),
                 startTime,
-                endTime
+                endTime,
             });
-
-            // Refresh events to ensure consistency
-            if (currentRange.start && currentRange.end) {
-                fetchEvents(currentRange.start, currentRange.end);
-            }
+            loadAppointments();
         } catch (error) {
-            console.error('Failed to update appointment', error);
-            alert(error.message || 'Failed to update appointment');
-            revert(); // Revert to original position on error
-        }
-    };
-
-    // Handle event resize (change duration)
-    const handleEventResize = async (info) => {
-        const { event, revert } = info;
-        const app = event.extendedProps;
-
-        // Restriction: Dentists cannot resize other dentists' appointments
-        if (user?.role === 'dentist' && app.dentistId && app.dentistId !== user.id) {
-            alert(t('calendarPage.errors.cannotManageOtherDentist') || "You can only manage your own appointments.");
             revert();
-            return;
-        }
-
-        try {
-            const newStart = event.start;
-            const newEnd = event.end;
-
-            const startTime = newStart.toTimeString().substring(0, 5);
-            const endTime = newEnd ? newEnd.toTimeString().substring(0, 5) : startTime;
-
-            await updateAppointment(app.id, {
-                startTime,
-                endTime
-            });
-
-            // Refresh events to ensure consistency
-            if (currentRange.start && currentRange.end) {
-                fetchEvents(currentRange.start, currentRange.end);
-            }
-        } catch (error) {
-            console.error('Failed to update appointment', error);
-            alert(error.message || 'Failed to update appointment duration');
-            revert(); // Revert to original size on error
+            setActionError(error);
         }
     };
-
-    // Don't render until auth check is complete
-    if (!isReady) {
-        return (
-            <div className="min-h-screen flex items-center justify-center bg-gray-50">
-                <Loader2 className="w-8 h-8 text-primary-600 animate-spin" />
-            </div>
-        );
-    }
 
     return (
         <DashboardLayout title={t('calendarPage.title')}>
-            {/* Header Section */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+            <div className="mb-6 flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
                 <div>
-                    <h1 className="text-2xl font-bold text-gradient-brand flex items-center gap-3">
-                        <div className="bg-teal-100 p-2 rounded-lg text-teal-600">
+                    <h1 className="flex items-center gap-3 text-2xl font-semibold text-brand-dark sm:text-3xl">
+                        <span className="rounded-lg bg-brand-light p-2 text-brand" aria-hidden="true">
                             <CalendarIcon size={24} />
-                        </div>
+                        </span>
                         {t('calendarPage.header')}
                     </h1>
-                    <p className="text-text-secondary text-sm mt-1 ml-11">{t('calendarPage.subtitle')}</p>
+                    <p className="mt-1 text-body">{t('calendarPage.subtitle')}</p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-                    <div className="relative group">
-                        <Filter className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
+                <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+                    <div className="relative">
+                        <label htmlFor="calendar-dentist-filter" className="sr-only">{t('calendarPage.filterLabel')}</label>
+                        <Filter className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand" aria-hidden="true" />
                         <select
+                            id="calendar-dentist-filter"
                             value={selectedDentist}
-                            onChange={(e) => setSelectedDentist(e.target.value)}
-                            className="pl-10 pr-8 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:ring-2 focus:ring-teal-100 focus:border-teal-500 outline-none hover:border-teal-300 transition-all shadow-sm cursor-pointer"
+                            onChange={(event) => setSelectedDentist(event.target.value)}
+                            className={`${INPUT} pl-10 sm:w-56`}
                         >
                             <option value="">{t('calendarPage.filterDentist')}</option>
-                            {dentists.map(d => (
-                                <option key={d.id} value={d.id}>{d.username}</option>
+                            {dentists.map((dentist) => (
+                                <option key={dentist.id} value={dentist.id}>{personName(dentist)}</option>
                             ))}
                         </select>
                     </div>
-
-                    <button
-                        onClick={handleNewAppointment}
-                        className="bg-teal-600 text-white px-5 py-2.5 rounded-xl font-medium flex items-center gap-2 hover:bg-teal-700 transition-all shadow-md hover:shadow-lg active:scale-95"
-                    >
-                        <Plus size={18} />
-                        <span>{t('calendarPage.newAppointment')}</span>
+                    <button type="button" onClick={handleNewAppointment} className={BUTTON_PRIMARY}>
+                        <Plus size={20} aria-hidden="true" />
+                        {t('calendarPage.newAppointment')}
                     </button>
                 </div>
             </div>
 
-            {/* Calendar Container */}
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 relative min-h-[600px]">
+            <ErrorNotice error={loadError} title={t('calendarPage.errors.loadFailed')} onRetry={loadAppointments} />
+            <ErrorNotice error={dentistsError} title={t('calendarPage.errors.dentistsFailed')} onRetry={loadDentists} />
+            <ErrorNotice error={actionError} onDismiss={() => setActionError(null)} />
+
+            <div className={`relative min-h-[600px] rounded-xl border border-brand-light bg-white p-3 shadow-soft sm:p-6 ${CALENDAR_THEME_CLASSES} [&_.fc-non-business]:!bg-brand-light/40`}>
                 {loading && (
-                    <div className="absolute inset-0 z-20 bg-white/60 backdrop-blur-[2px] flex items-center justify-center rounded-2xl">
-                        <Loader2 className="w-10 h-10 text-brand animate-spin" />
+                    <div className="absolute inset-0 z-20 flex items-center justify-center rounded-xl bg-white/70" role="status">
+                        <Loader2 className="h-10 w-10 animate-spin text-brand" aria-hidden="true" />
+                        <span className="sr-only">{t('calendarPage.loading')}</span>
                     </div>
                 )}
 
-                <style>{`
-                    /* Brand-compliant FullCalendar styles */
-                    /* Colors: #CEE0F3 (light), #2D7C9C (brand), #214491 (dark) */
-                    .fc { font-family: inherit; }
-                    .fc-theme-standard td, .fc-theme-standard th { border-color: #CEE0F3; }
-                    .fc-col-header-cell { background-color: #CEE0F3; padding: 10px 0; }
-                    .fc-timegrid-slot { height: 3rem; }
-
-                    .fc-header-toolbar { margin-bottom: 1.5rem !important; }
-                    .fc-toolbar-title { font-size: 1.25rem !important; font-weight: 600 !important; color: #214491; }
-
-                    .fc-button-primary {
-                        background-color: #2D7C9C !important;
-                        border-color: #2D7C9C !important;
-                        font-weight: 500 !important;
-                        padding: 0.5rem 1rem !important;
-                        border-radius: 0.5rem !important;
-                    }
-                    .fc-button-primary:hover {
-                        background-color: #214491 !important;
-                        border-color: #214491 !important;
-                    }
-                    .fc-button-active {
-                        background-color: #214491 !important;
-                        border-color: #214491 !important;
-                    }
-
-                    /* Event Styling with Drag & Drop */
-                    .fc-event {
-                        border-radius: 6px;
-                        border: none;
-                        padding: 4px 6px;
-                        font-size: 0.85rem;
-                        cursor: grab;
-                        transition: transform 0.15s ease, box-shadow 0.15s ease;
-                    }
-                    .fc-event:hover {
-                        filter: brightness(1.05);
-                        box-shadow: 0 4px 12px rgba(33, 68, 145, 0.15);
-                        transform: scale(1.01);
-                    }
-                    .fc-event:active,
-                    .fc-event.fc-event-dragging {
-                        cursor: grabbing;
-                        box-shadow: 0 8px 20px rgba(33, 68, 145, 0.25);
-                        transform: scale(1.03);
-                        z-index: 999 !important;
-                    }
-
-                    /* Resize handle styling */
-                    .fc-event-resizer {
-                        opacity: 0;
-                        transition: opacity 0.2s ease;
-                    }
-                    .fc-event:hover .fc-event-resizer {
-                        opacity: 1;
-                    }
-                    .fc-event-resizer-end {
-                        bottom: -2px;
-                        height: 8px;
-                        cursor: ns-resize;
-                        background: linear-gradient(transparent, rgba(255,255,255,0.5));
-                        border-radius: 0 0 6px 6px;
-                    }
-
-                    /* Mirror event (ghost while dragging) */
-                    .fc-event-mirror {
-                        opacity: 0.7;
-                        box-shadow: 0 8px 20px rgba(33, 68, 145, 0.3);
-                    }
-
-                    .fc-day-today { background-color: rgba(206, 224, 243, 0.3) !important; }
-
-                    /* Highlight drop zones */
-                    .fc-timegrid-slot:hover {
-                        background-color: rgba(45, 124, 156, 0.05);
-                    }
-                `}</style>
-
                 <FullCalendar
-                    ref={calendarRef}
                     plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
                     initialView="timeGridWeek"
                     headerToolbar={{
                         left: 'prev,next today',
                         center: 'title',
-                        right: 'dayGridMonth,timeGridWeek,timeGridDay'
+                        right: 'dayGridMonth,timeGridWeek,timeGridDay',
                     }}
                     buttonText={{
-                        today: 'วันนี้',
-                        month: 'เดือน',
-                        week: 'สัปดาห์',
-                        day: 'วัน'
+                        today: t('calendarPage.buttons.today'),
+                        month: t('calendarPage.buttons.month'),
+                        week: t('calendarPage.buttons.week'),
+                        day: t('calendarPage.buttons.day'),
                     }}
+                    locale={i18n.language}
                     slotMinTime="08:00:00"
-                    slotMaxTime="20:00:00"
+                    slotMaxTime="21:00:00"
+                    businessHours={{ daysOfWeek: OPEN_DAYS, startTime: CLINIC_OPEN, endTime: CLINIC_CLOSE }}
                     allDaySlot={false}
                     height="auto"
                     datesSet={handleDatesSet}
                     dateClick={handleDateClick}
                     eventClick={handleEventClick}
                     events={events}
-                    locale="th"
-                    nowIndicator={true}
-                    weekends={true}
-                    // Drag and Drop settings
-                    editable={true}
-                    droppable={true}
-                    eventDurationEditable={true}
-                    eventStartEditable={true}
+                    nowIndicator
+                    editable
+                    eventDurationEditable
+                    eventStartEditable
                     snapDuration="00:15:00"
-                    eventDrop={handleEventDrop}
-                    eventResize={handleEventResize}
+                    eventDrop={handleEventChange}
+                    eventResize={handleEventChange}
                 />
             </div>
 
             <AppointmentFormModal
                 isOpen={isModalOpen}
-                onClose={() => setIsModalOpen(false)}
+                onClose={closeModal}
                 onSubmit={handleFormSubmit}
                 onDelete={isEditMode ? handleDelete : undefined}
                 initialData={modalData}
                 isEditMode={isEditMode}
                 userRole={user?.role}
                 currentUserId={user?.id}
-                isCreateMode={!isEditMode}
             />
         </DashboardLayout>
     );

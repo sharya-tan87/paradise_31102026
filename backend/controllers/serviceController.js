@@ -1,180 +1,169 @@
-const { Service } = require('../models');
-const { Op } = require('sequelize');
+const Joi = require('joi');
+const { Service, DentistService, Sequelize } = require('../models');
+const logger = require('../utils/logger');
+const { validateInput, conflict, notFound, sendError } = require('../services/errors');
 
-// Get all services
-exports.getAllServices = async (req, res) => {
+const { Op } = Sequelize;
+
+const CATEGORIES = [
+    { value: 'general', label: 'General Dentistry', labelTh: 'ทันตกรรมทั่วไป' },
+    { value: 'cosmetic', label: 'Cosmetic Dentistry', labelTh: 'ทันตกรรมเพื่อความงาม' },
+    { value: 'orthodontics', label: 'Orthodontics', labelTh: 'ทันตกรรมจัดฟัน' },
+    { value: 'surgical', label: 'Oral Surgery', labelTh: 'ศัลยกรรมช่องปาก' },
+    { value: 'preventive', label: 'Preventive Care', labelTh: 'ทันตกรรมป้องกัน' },
+    { value: 'restorative', label: 'Restorative Dentistry', labelTh: 'ทันตกรรมบูรณะ' },
+    { value: 'pediatric', label: 'Pediatric Dentistry', labelTh: 'ทันตกรรมเด็ก' }
+];
+const CATEGORY_VALUES = CATEGORIES.map((category) => category.value);
+
+const PUBLIC_ATTRIBUTES = ['id', 'name', 'nameTh', 'description', 'descriptionTh', 'category', 'basePrice', 'duration', 'sortOrder'];
+
+const fields = {
+    name: Joi.string().trim().min(1).max(100),
+    nameTh: Joi.string().trim().max(100).allow(null, ''),
+    description: Joi.string().trim().max(2000).allow(null, ''),
+    descriptionTh: Joi.string().trim().max(2000).allow(null, ''),
+    category: Joi.string().valid(...CATEGORY_VALUES),
+    basePrice: Joi.number().min(0).max(99999999.99).precision(2).allow(null),
+    duration: Joi.number().integer().min(5).max(480),
+    active: Joi.boolean(),
+    sortOrder: Joi.number().integer().min(0).max(10000)
+};
+
+const createServiceSchema = Joi.object({ ...fields, name: fields.name.required() });
+const updateServiceSchema = Joi.object(fields).min(1)
+    .messages({ 'object.min': 'Provide at least one field to update' });
+
+const listQuerySchema = Joi.object({
+    category: Joi.string().valid('all', ...CATEGORY_VALUES),
+    active: Joi.boolean().truthy('true').falsy('false'),
+    search: Joi.string().trim().max(100).allow('')
+});
+
+const escapeLike = (value) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
+
+const assertUniqueName = async (name, excludeId) => {
+    const where = { name };
+    if (excludeId) {
+        where.id = { [Op.ne]: excludeId };
+    }
+    if (await Service.findOne({ where, attributes: ['id'] })) {
+        throw conflict('Service with this name already exists');
+    }
+};
+
+const findServiceOrThrow = async (id) => {
+    const service = await Service.findByPk(id);
+    if (!service) {
+        throw notFound('Service not found');
+    }
+    return service;
+};
+
+const ORDER = [['sortOrder', 'ASC'], ['name', 'ASC']];
+
+// GET /api/services/public — active services only, for the public site and booking form
+exports.getPublicServices = async (req, res) => {
     try {
-        const { category, active, search } = req.query;
-
-        const whereClause = {};
-
-        if (category && category !== 'all') {
-            whereClause.category = category;
-        }
-
-        if (active !== undefined) {
-            whereClause.active = active === 'true';
-        }
-
-        if (search) {
-            whereClause[Op.or] = [
-                { name: { [Op.like]: `%${search}%` } },
-                { nameTh: { [Op.like]: `%${search}%` } }
-            ];
-        }
-
-        const services = await Service.findAll({
-            where: whereClause,
-            order: [['sortOrder', 'ASC'], ['name', 'ASC']]
-        });
-
+        const services = await Service.findAll({ where: { active: true }, attributes: PUBLIC_ATTRIBUTES, order: ORDER });
         res.json(services);
     } catch (error) {
-        console.error('Error fetching services:', error);
-        res.status(500).json({ error: 'Failed to fetch services' });
+        sendError(res, error, 'Failed to fetch services');
     }
 };
 
-// Get service by ID
+// GET /api/services?category=&active=&search=
+exports.getAllServices = async (req, res) => {
+    try {
+        const { category, active, search } = validateInput(listQuerySchema, req.query);
+        const where = {};
+        if (category && category !== 'all') {
+            where.category = category;
+        }
+        if (active !== undefined) {
+            where.active = active;
+        }
+        if (search) {
+            const pattern = `%${escapeLike(search)}%`;
+            where[Op.or] = [{ name: { [Op.like]: pattern } }, { nameTh: { [Op.like]: pattern } }];
+        }
+
+        const services = await Service.findAll({ where, order: ORDER });
+        res.json(services);
+    } catch (error) {
+        sendError(res, error, 'Failed to fetch services');
+    }
+};
+
 exports.getServiceById = async (req, res) => {
     try {
-        const { id } = req.params;
-        const service = await Service.findByPk(id);
-
-        if (!service) {
-            return res.status(404).json({ error: 'Service not found' });
-        }
-
-        res.json(service);
+        res.json(await findServiceOrThrow(req.params.id));
     } catch (error) {
-        console.error('Error fetching service:', error);
-        res.status(500).json({ error: 'Failed to fetch service' });
+        sendError(res, error, 'Failed to fetch service', { id: req.params.id });
     }
 };
 
-// Create new service
 exports.createService = async (req, res) => {
     try {
-        const { name, nameTh, description, descriptionTh, category, basePrice, duration, active, sortOrder } = req.body;
+        const value = validateInput(createServiceSchema, req.body);
+        await assertUniqueName(value.name);
 
-        if (!name) {
-            return res.status(400).json({ error: 'Service name is required' });
-        }
+        const service = await Service.create(value);
 
-        // Check for duplicate name
-        const existing = await Service.findOne({ where: { name } });
-        if (existing) {
-            return res.status(400).json({ error: 'Service with this name already exists' });
-        }
-
-        const service = await Service.create({
-            name,
-            nameTh,
-            description,
-            descriptionTh,
-            category: category || 'general',
-            basePrice: basePrice || null,
-            duration: duration || 30,
-            active: active !== false,
-            sortOrder: sortOrder || 0
-        });
-
+        logger.info('Service created', { id: service.id, userId: req.user.userId });
         res.status(201).json(service);
     } catch (error) {
-        console.error('Error creating service:', error);
-        res.status(500).json({ error: 'Failed to create service' });
+        sendError(res, error, 'Failed to create service');
     }
 };
 
-// Update service
 exports.updateService = async (req, res) => {
     try {
-        const { id } = req.params;
-        const { name, nameTh, description, descriptionTh, category, basePrice, duration, active, sortOrder } = req.body;
-
-        const service = await Service.findByPk(id);
-        if (!service) {
-            return res.status(404).json({ error: 'Service not found' });
+        const changes = validateInput(updateServiceSchema, req.body);
+        const service = await findServiceOrThrow(req.params.id);
+        if (changes.name) {
+            await assertUniqueName(changes.name, service.id);
         }
 
-        // Check for duplicate name if name is changing
-        if (name && name !== service.name) {
-            const existing = await Service.findOne({ where: { name } });
-            if (existing) {
-                return res.status(400).json({ error: 'Service with this name already exists' });
-            }
-        }
+        await service.update(changes);
 
-        await service.update({
-            name: name !== undefined ? name : service.name,
-            nameTh: nameTh !== undefined ? nameTh : service.nameTh,
-            description: description !== undefined ? description : service.description,
-            descriptionTh: descriptionTh !== undefined ? descriptionTh : service.descriptionTh,
-            category: category !== undefined ? category : service.category,
-            basePrice: basePrice !== undefined ? basePrice : service.basePrice,
-            duration: duration !== undefined ? duration : service.duration,
-            active: active !== undefined ? active : service.active,
-            sortOrder: sortOrder !== undefined ? sortOrder : service.sortOrder
-        });
-
+        logger.info('Service updated', { id: service.id, userId: req.user.userId, fields: Object.keys(changes) });
         res.json(service);
     } catch (error) {
-        console.error('Error updating service:', error);
-        res.status(500).json({ error: 'Failed to update service' });
+        sendError(res, error, 'Failed to update service', { id: req.params.id });
     }
 };
 
-// Delete service
+// A service offered by any dentist profile cannot be deleted; deactivate it instead.
 exports.deleteService = async (req, res) => {
     try {
-        const { id } = req.params;
-
-        const service = await Service.findByPk(id);
-        if (!service) {
-            return res.status(404).json({ error: 'Service not found' });
+        const service = await findServiceOrThrow(req.params.id);
+        const usage = await DentistService.count({ where: { serviceId: service.id } });
+        if (usage > 0) {
+            throw conflict(`This service is offered by ${usage} dentist profile(s). Deactivate it instead of deleting it.`);
         }
 
         await service.destroy();
-        res.json({ message: 'Service deleted successfully' });
+
+        logger.info('Service deleted', { id: service.id, userId: req.user.userId });
+        res.json({ success: true, message: 'Service deleted successfully' });
     } catch (error) {
-        console.error('Error deleting service:', error);
-        res.status(500).json({ error: 'Failed to delete service' });
+        sendError(res, error, 'Failed to delete service', { id: req.params.id });
     }
 };
 
-// Toggle service active status
 exports.toggleServiceStatus = async (req, res) => {
     try {
-        const { id } = req.params;
-
-        const service = await Service.findByPk(id);
-        if (!service) {
-            return res.status(404).json({ error: 'Service not found' });
-        }
-
+        const service = await findServiceOrThrow(req.params.id);
         await service.update({ active: !service.active });
+
+        logger.info('Service status toggled', { id: service.id, active: service.active, userId: req.user.userId });
         res.json(service);
     } catch (error) {
-        console.error('Error toggling service status:', error);
-        res.status(500).json({ error: 'Failed to toggle service status' });
+        sendError(res, error, 'Failed to toggle service status', { id: req.params.id });
     }
 };
 
-// Get service categories
-exports.getCategories = async (req, res) => {
-    try {
-        const categories = [
-            { value: 'general', label: 'General Dentistry', labelTh: 'ทันตกรรมทั่วไป' },
-            { value: 'cosmetic', label: 'Cosmetic Dentistry', labelTh: 'ทันตกรรมเพื่อความงาม' },
-            { value: 'orthodontics', label: 'Orthodontics', labelTh: 'ทันตกรรมจัดฟัน' },
-            { value: 'surgical', label: 'Oral Surgery', labelTh: 'ศัลยกรรมช่องปาก' },
-            { value: 'preventive', label: 'Preventive Care', labelTh: 'ทันตกรรมป้องกัน' },
-            { value: 'restorative', label: 'Restorative Dentistry', labelTh: 'ทันตกรรมบูรณะ' },
-            { value: 'pediatric', label: 'Pediatric Dentistry', labelTh: 'ทันตกรรมเด็ก' }
-        ];
-        res.json(categories);
-    } catch (error) {
-        console.error('Error fetching categories:', error);
-        res.status(500).json({ error: 'Failed to fetch categories' });
-    }
+exports.getCategories = (req, res) => {
+    res.json(CATEGORIES);
 };

@@ -1,778 +1,516 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
-    User, Calendar, Clock, Activity,
-    ClipboardList, ChevronRight, UserCog,
-    Stethoscope, Users, MapPin, GraduationCap,
-    Award, Quote, Hash, Wallet, Edit3
+    User, Calendar, Clock, Activity, ClipboardList, ChevronRight, UserCog, Stethoscope,
+    Users, Mail, GraduationCap, Award, Quote, Hash, Wallet, Edit3, Loader2
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
 import DentistProfileModal from '../components/DentistProfileModal';
 import StaffProfileModal from '../components/StaffProfileModal';
-import { getDentistProfileByUserId, getDentistDashboardMetrics } from '../services/api';
+import ErrorNotice from '../components/ui/ErrorNotice';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD } from '../components/ui/styles';
+import { getDentistProfileByUserId, getDentistDashboardMetrics, getCalendarAppointments } from '../services/api';
+import useSession from '../utils/useSession';
+import { todayLocal } from '../utils/date';
+import { assetUrl, formatCurrency, localeFor } from '../components/clinical/format';
+import { serviceLabelKey } from '../components/clinical/appointments';
 
-const StaffDashboard = () => {
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const WAITING_STATUSES = ['scheduled', 'confirmed'];
+
+// Jan 7 2024 is a Sunday, so day index d maps to Jan (7 + d)
+const weekdayInitial = (day, language) =>
+    new Date(2024, 0, 7 + day).toLocaleDateString(localeFor(language), { weekday: 'narrow' });
+
+const Loading = ({ label }) => (
+    <div className="flex justify-center py-6" role="status">
+        <Loader2 className="h-6 w-6 animate-spin text-brand" aria-hidden="true" />
+        <span className="sr-only">{label}</span>
+    </div>
+);
+
+const StatTile = ({ label, value, icon, action }) => (
+    <div className={`${CARD} flex flex-col justify-between p-5`}>
+        <div className="flex items-start justify-between gap-3">
+            <div>
+                <p className="text-sm font-medium text-body">{label}</p>
+                <p className="mt-2 text-3xl font-semibold text-brand-dark">{value}</p>
+            </div>
+            <span className="rounded-xl bg-brand-light p-2.5 text-brand" aria-hidden="true">{icon}</span>
+        </div>
+        {action && <div className="mt-4 border-t border-brand-light pt-3">{action}</div>}
+    </div>
+);
+
+const TileLink = ({ onClick, children }) => (
+    <button type="button" onClick={onClick} className="flex min-h-[44px] items-center gap-1 text-sm font-medium text-brand transition-colors hover:text-brand-dark">
+        {children} <ChevronRight size={16} aria-hidden="true" />
+    </button>
+);
+
+const QuickAction = ({ onClick, icon, label }) => (
+    <button
+        type="button"
+        onClick={onClick}
+        className="flex min-h-[44px] flex-col items-center gap-2 rounded-xl border border-brand-light bg-white p-4 text-center transition-colors hover:border-brand hover:bg-brand-light/30"
+    >
+        <span className="rounded-full bg-brand-light p-3 text-brand" aria-hidden="true">{icon}</span>
+        <span className="text-sm font-medium text-brand-dark">{label}</span>
+    </button>
+);
+
+const ProfileHeader = ({ imagePath, name, onEdit, editLabel, editIcon }) => (
+    <div className="relative">
+        <div className="h-24 bg-brand-light" aria-hidden="true" />
+        <div className="relative -mt-12 mb-4 flex items-end justify-between px-6">
+            <div className="h-24 w-24 overflow-hidden rounded-2xl border-4 border-white bg-white shadow-soft">
+                {imagePath ? (
+                    <img src={assetUrl(imagePath)} alt={name} className="h-full w-full object-cover" />
+                ) : (
+                    <span className="flex h-full w-full items-center justify-center bg-brand-light text-brand" aria-hidden="true">
+                        <User size={40} />
+                    </span>
+                )}
+            </div>
+            <button type="button" onClick={onEdit} className={BUTTON_SECONDARY}>
+                {editIcon}
+                {editLabel}
+            </button>
+        </div>
+    </div>
+);
+
+const DentistDashboard = ({ user }) => {
     const { t, i18n } = useTranslation();
     const navigate = useNavigate();
-    const [user, setUser] = useState(null);
     const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
-    const [isStaffProfileModalOpen, setIsStaffProfileModalOpen] = useState(false);
-    const [dentistProfile, setDentistProfile] = useState(null);
-    const [stats, setStats] = useState({
-        todayAppointments: 0,
-        waitingQueue: 0,
-        nextPatient: null,
-        avgWait: '0m'
-    });
-    const [staffStats, setStaffStats] = useState({
-        todayAppointments: 0,
-        waitingQueue: 0,
-        patientsToday: 0,
-        completedAppointments: 0,
-        pendingAppointments: 0,
-        newPatientsToday: 0
-    });
 
-    useEffect(() => {
-        const userStr = localStorage.getItem('user');
-        if (userStr) {
-            try {
-                const userData = JSON.parse(userStr);
-                setUser(userData);
-                if (userData.role === 'dentist') {
-                    loadDentistProfile(userData.id);
-                } else {
-                    loadStaffStats();
-                }
-            } catch (e) {
-                console.error("Failed to parse user data", e);
-            }
+    const [profile, setProfile] = useState(null);
+    const [profileLoading, setProfileLoading] = useState(true);
+    const [profileError, setProfileError] = useState(null);
+
+    const [metrics, setMetrics] = useState(null);
+    const [metricsLoading, setMetricsLoading] = useState(true);
+    const [metricsError, setMetricsError] = useState(null);
+
+    const loadProfile = useCallback(async () => {
+        setProfileLoading(true);
+        setProfileError(null);
+        try {
+            setProfile(await getDentistProfileByUserId(user.id));
+        } catch (error) {
+            setProfile(null);
+            // No profile yet is a normal state for a new dentist, not a failure
+            if (error?.status !== 404) setProfileError(error);
+        } finally {
+            setProfileLoading(false);
+        }
+    }, [user.id]);
+
+    const loadMetrics = useCallback(async () => {
+        setMetricsLoading(true);
+        setMetricsError(null);
+        try {
+            setMetrics(await getDentistDashboardMetrics());
+        } catch (error) {
+            setMetricsError(error);
+        } finally {
+            setMetricsLoading(false);
         }
     }, []);
 
-    const loadDentistProfile = async (userId) => {
-        try {
-            const profile = await getDentistProfileByUserId(userId);
-            setDentistProfile(profile);
+    useEffect(() => {
+        loadProfile();
+    }, [loadProfile]);
 
-            // Load dashboard stats
-            const metrics = await getDentistDashboardMetrics();
-            setStats(metrics);
-        } catch (error) {
-            console.error("Failed to load dentist profile or metrics", error);
-        }
-    };
+    useEffect(() => {
+        loadMetrics();
+    }, [loadMetrics]);
 
-    const loadStaffStats = async () => {
-        try {
-            // Fetch appointments for today count
-            const { getCalendarAppointments } = await import('../services/api');
+    const nextPatient = metrics?.nextPatient;
+    const nextServiceKey = serviceLabelKey(nextPatient?.treatment);
+    const workingHours = profile?.workingHours ? `${profile.workingHours.start} - ${profile.workingHours.end}` : null;
+    const metricValue = (value) => (metricsLoading ? '…' : metricsError ? '-' : value ?? 0);
+    const bio = i18n.language === 'th' && profile?.bioTh ? profile.bioTh : profile?.bio;
 
-            const startOfDay = new Date();
-            startOfDay.setHours(0, 0, 0, 0);
-            const endOfDay = new Date();
-            endOfDay.setHours(23, 59, 59, 999);
+    return (
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+            <div className="space-y-8 lg:col-span-2">
+                <ErrorNotice error={metricsError} title={t('dentistDashboard.metricsFailed')} onRetry={loadMetrics} />
 
-            const appointmentsRes = await getCalendarAppointments({
-                start: startOfDay.toISOString(),
-                end: endOfDay.toISOString()
-            });
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <StatTile
+                        label={t('dentistDashboard.todaysAppointments')}
+                        value={metricValue(metrics?.todayAppointments)}
+                        icon={<Calendar className="h-5 w-5" />}
+                        action={<TileLink onClick={() => navigate('/dashboard/my-appointments')}>{t('dentistAppointments.title')}</TileLink>}
+                    />
+                    <StatTile
+                        label={t('dentistDashboard.waitingQueue')}
+                        value={metricValue(metrics?.waitingQueue)}
+                        icon={<Users className="h-5 w-5" />}
+                        action={<TileLink onClick={() => navigate('/dashboard/treatments')}>{t('dentistDashboard.startTreatment')}</TileLink>}
+                    />
+                    <StatTile
+                        label={t('dentistDashboard.workSchedule')}
+                        value={<span className="text-lg">{workingHours || t('dentistDashboard.noSchedule')}</span>}
+                        icon={<Clock className="h-5 w-5" />}
+                        action={<TileLink onClick={() => setIsProfileModalOpen(true)}>{t('dentistDashboard.editSchedule')}</TileLink>}
+                    />
+                </div>
 
-            // API returns data directly or wrapped - handle both cases
-            const appointments = Array.isArray(appointmentsRes) ? appointmentsRes : (appointmentsRes?.data || []);
-            const completed = appointments.filter(a => a.status === 'completed').length;
-            const pending = appointments.filter(a => ['scheduled', 'confirmed'].includes(a.status)).length;
-            const inQueue = appointments.filter(a => a.status === 'in-progress').length;
-
-            setStaffStats({
-                todayAppointments: appointments.length,
-                waitingQueue: inQueue,
-                patientsToday: appointments.length,
-                completedAppointments: completed,
-                pendingAppointments: pending,
-                newPatientsToday: 0 // Would need a dedicated API for this
-            });
-        } catch (error) {
-            console.error("Failed to load staff stats", error);
-            // Keep default values
-        }
-    };
-
-    if (!user) {
-        return null;
-    }
-
-    const isDentist = user.role === 'dentist';
-
-    // Data from stats
-    const { todayAppointments, waitingQueue, nextPatient, avgWait } = stats;
-
-    const renderDentistDashboard = () => (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* Left Column - Work Dashboard */}
-            <div className="lg:col-span-2 space-y-8">
-                {/* Stats Row */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between hover:shadow-md transition-shadow">
-                        <div className="flex items-start justify-between">
-                            <div>
-                                <p className="text-text-secondary text-sm font-medium">{t('dentistDashboard.todaysAppointments')}</p>
-                                <h3 className="text-3xl font-bold text-gradient-brand mt-2">{todayAppointments}</h3>
-                            </div>
-                            <div className="bg-blue-50 p-2.5 rounded-xl">
-                                <Calendar className="w-5 h-5 text-blue-600" />
-                            </div>
+                <section className="rounded-xl bg-brand-dark p-6 text-white shadow-soft" aria-labelledby="next-patient-heading">
+                    <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <h2 id="next-patient-heading" className="mb-1 text-sm font-medium uppercase tracking-wider">
+                                {t('dentistDashboard.nextPatient')}
+                            </h2>
+                            <p className="flex flex-wrap items-center gap-2 text-2xl font-semibold">
+                                {metricsLoading ? '…' : nextPatient ? (
+                                    <>
+                                        {nextPatient.name}
+                                        <span className="rounded bg-white/20 px-2 py-1 text-xs font-normal">{nextPatient.id}</span>
+                                    </>
+                                ) : t('dentistDashboard.noAppointments')}
+                            </p>
                         </div>
-                        <div className="mt-4 flex items-center text-xs text-slate-400 font-medium">
-                            <span className="text-green-500 flex items-center gap-1 bg-green-50 px-2 py-0.5 rounded-full">
-                                <Activity size={12} /> +2 New
+                        {nextPatient && (
+                            <span className="flex items-center gap-2 rounded-lg bg-white/20 px-3 py-1.5">
+                                <Clock size={14} aria-hidden="true" />
+                                <span className="font-semibold">{nextPatient.time}</span>
                             </span>
-                            <span className="ml-2">since yesterday</span>
-                        </div>
+                        )}
                     </div>
-
-                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between hover:shadow-md transition-shadow">
-                        <div className="flex items-start justify-between">
-                            <div>
-                                <p className="text-slate-500 text-sm font-medium">{t('dentistDashboard.waitingQueue')}</p>
-                                <h3 className="text-3xl font-bold text-slate-800 mt-2">{waitingQueue}</h3>
-                            </div>
-                            <div className="bg-orange-50 p-2.5 rounded-xl">
-                                <Users className="w-5 h-5 text-orange-600" />
-                            </div>
-                        </div>
-                        <div className="mt-4 flex items-center text-xs text-slate-400 font-medium">
-                            <span className="bg-slate-100 px-2 py-0.5 rounded-full">{t('dentistDashboard.avgWait', { time: avgWait })}</span>
-                        </div>
-                    </div>
-
-                    <div
-                        onClick={() => setIsProfileModalOpen(true)}
-                        className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col justify-between hover:shadow-md transition-shadow cursor-pointer group"
-                    >
-                        <div className="flex items-start justify-between">
-                            <div>
-                                <p className="text-text-secondary text-sm font-medium">{t('dentistDashboard.workSchedule')}</p>
-                                <h3 className="text-lg font-bold text-gradient-brand mt-2">
-                                    {dentistProfile?.workingHours ? `${dentistProfile.workingHours.start} - ${dentistProfile.workingHours.end}` : '09:00 - 17:00'}
-                                </h3>
-                            </div>
-                            <div className="bg-teal-50 p-2.5 rounded-xl group-hover:bg-teal-100 transition-colors">
-                                <Clock className="w-5 h-5 text-teal-600" />
-                            </div>
-                        </div>
-                        <div className="mt-4 flex items-center text-xs text-slate-400 font-medium">
-                            <span className="text-teal-600 font-semibold">{t('dentistDashboard.onDuty')}</span>
-                            <span className="ml-auto text-teal-600 opacity-0 group-hover:opacity-100 transition-opacity">Edit</span>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Next Patient Card */}
-                <div className="bg-gradient-to-br from-indigo-600 to-indigo-800 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
-                    <div className="absolute top-0 right-0 p-8 opacity-10 transform translate-x-10 -translate-y-10">
-                        <Stethoscope size={150} />
-                    </div>
-
-                    <div className="relative z-10">
-                        <div className="flex justify-between items-start mb-6">
-                            <div>
-                                <h2 className="text-indigo-100 text-sm font-medium uppercase tracking-wider mb-1">
-                                    {t('dentistDashboard.nextPatient')}
-                                </h2>
-                                <h3 className="text-2xl font-bold text-white flex items-center gap-2">
-                                    {nextPatient ? (
-                                        <>
-                                            {nextPatient.name}
-                                            <span className="text-xs bg-white/20 px-2 py-1 rounded text-white font-normal">{nextPatient.id}</span>
-                                        </>
-                                    ) : (
-                                        t('dentistDashboard.noAppointments')
-                                    )}
-                                </h3>
-                            </div>
-                            <div className="bg-white/20 backdrop-blur-md px-3 py-1.5 rounded-lg flex items-center gap-2">
-                                <Clock size={14} />
-                                <span className="font-semibold">{nextPatient?.time || 'N/A'}</span>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center gap-4 mb-6">
-                            {nextPatient && (
-                                <div className="bg-white/10 px-4 py-2 rounded-lg backdrop-blur-sm border border-white/10">
-                                    <p className="text-xs text-indigo-200 mb-0.5">{t('staffDashboard.nav.treatments')}</p>
-                                    <p className="font-medium">{nextPatient.treatment || 'N/A'}</p>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="flex gap-3">
-                            <button
-                                onClick={() => navigate('/dashboard/treatments')}
-                                className="bg-white text-indigo-700 px-6 py-2.5 rounded-xl font-bold hover:bg-indigo-50 transition-colors flex items-center gap-2 shadow-sm"
-                            >
-                                <Activity size={18} />
-                                {t('dentistDashboard.startTreatment')}
-                            </button>
-                            <button
-                                onClick={() => navigate('/dashboard/my-appointments')}
-                                className="bg-indigo-500/30 text-white px-6 py-2.5 rounded-xl font-medium hover:bg-indigo-500/40 transition-colors backdrop-blur-md border border-indigo-400/30"
-                            >
-                                {t('dentistAppointments.title') || 'My Appointments'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Recent Items / Quick Actions */}
-                <div>
-                    <h3 className="text-lg font-bold text-gradient-brand mb-4">{t('dentistDashboard.quickActions')}</h3>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    {nextPatient?.treatment && (
+                        <p className="mb-6 inline-block rounded-lg border border-white/20 bg-white/10 px-4 py-2">
+                            <span className="block text-xs">{t('dentistDashboard.service')}</span>
+                            <span className="font-medium">{nextServiceKey ? t(nextServiceKey) : nextPatient.treatment}</span>
+                        </p>
+                    )}
+                    <div className="flex flex-wrap gap-3">
                         <button
-                            onClick={() => navigate('/dashboard/treatments')}
-                            className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 hover:border-teal-200 hover:shadow-md transition-all group text-left"
+                            type="button"
+                            onClick={() => navigate('/dashboard/treatments', nextPatient ? { state: { patientHN: nextPatient.id } } : undefined)}
+                            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-white px-6 font-semibold text-brand-dark transition-colors hover:bg-brand-light"
                         >
-                            <div className="mb-3 bg-teal-50 w-10 h-10 rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform">
-                                <ClipboardList className="text-teal-600" size={20} />
-                            </div>
-                            <p className="font-semibold text-slate-700 text-sm">{t('staffDashboard.nav.treatments')}</p>
+                            <Activity size={18} aria-hidden="true" />
+                            {t('dentistDashboard.startTreatment')}
                         </button>
                         <button
+                            type="button"
                             onClick={() => navigate('/dashboard/my-appointments')}
-                            className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 hover:border-blue-200 hover:shadow-md transition-all group text-left"
+                            className="inline-flex min-h-[44px] items-center rounded-lg border border-white/40 px-6 font-medium text-white transition-colors hover:bg-white/10"
                         >
-                            <div className="mb-3 bg-blue-50 w-10 h-10 rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform">
-                                <Calendar className="text-blue-600" size={20} />
-                            </div>
-                            <p className="font-semibold text-slate-700 text-sm">{t('dentistAppointments.title') || 'My Appointments'}</p>
-                        </button>
-                        <button
-                            onClick={() => navigate('/dashboard/patients')}
-                            className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 hover:border-purple-200 hover:shadow-md transition-all group text-left"
-                        >
-                            <div className="mb-3 bg-purple-50 w-10 h-10 rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform">
-                                <Users className="text-purple-600" size={20} />
-                            </div>
-                            <p className="font-semibold text-slate-700 text-sm">{t('staffDashboard.nav.patients')}</p>
-                        </button>
-                        <button
-                            onClick={() => setIsProfileModalOpen(true)}
-                            className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 hover:border-pink-200 hover:shadow-md transition-all group text-left"
-                        >
-                            <div className="mb-3 bg-pink-50 w-10 h-10 rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform">
-                                <UserCog className="text-pink-600" size={20} />
-                            </div>
-                            <p className="font-semibold text-slate-700 text-sm">{t('staffDashboard.myProfile')}</p>
+                            {t('dentistAppointments.title')}
                         </button>
                     </div>
-                </div>
+                </section>
+
+                <section aria-labelledby="dentist-quick-actions">
+                    <h2 id="dentist-quick-actions" className="mb-4 text-lg font-semibold text-brand-dark">{t('dentistDashboard.quickActions')}</h2>
+                    <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+                        <QuickAction onClick={() => navigate('/dashboard/treatments')} icon={<ClipboardList size={20} />} label={t('staffDashboard.nav.treatments')} />
+                        <QuickAction onClick={() => navigate('/dashboard/my-appointments')} icon={<Calendar size={20} />} label={t('dentistAppointments.title')} />
+                        <QuickAction onClick={() => navigate('/dashboard/patients')} icon={<Users size={20} />} label={t('staffDashboard.nav.patients')} />
+                        <QuickAction onClick={() => setIsProfileModalOpen(true)} icon={<UserCog size={20} />} label={t('staffDashboard.myProfile')} />
+                    </div>
+                </section>
             </div>
 
-            {/* Right Column - Profile Card */}
-            <div className="lg:col-span-1">
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden sticky top-8 flex flex-col group/card hover:shadow-md transition-shadow">
-                    {/* Header Image & Avatar */}
-                    <div className="relative">
-                        <div className="h-32 bg-gradient-to-r from-brand to-brand-dark relative overflow-hidden">
-                            <div className="absolute inset-0 bg-white/10 pattern-dots-sm opacity-30"></div>
-                            {/* Decorative Circles */}
-                            <div className="absolute -top-10 -right-10 w-40 h-40 bg-white/10 rounded-full blur-2xl"></div>
-                            <div className="absolute bottom-0 left-0 w-32 h-32 bg-black/5 rounded-full blur-xl"></div>
-                        </div>
-
-                        <div className="px-6 relative flex justify-between items-end -mt-12 mb-4">
-                            <div className="w-24 h-24 bg-white rounded-2xl p-1.5 shadow-lg relative overflow-hidden group mb-0">
-                                {dentistProfile?.imagePath ? (
-                                    <img
-                                        src={`${import.meta.env.VITE_API_BASE_URL?.replace('/api', '') || 'http://localhost:3001'}${dentistProfile.imagePath}`}
-                                        alt={user.username}
-                                        className="w-full h-full object-cover rounded-xl bg-slate-100"
-                                    />
-                                ) : (
-                                    <div className="w-full h-full bg-slate-50 rounded-xl flex items-center justify-center text-slate-400">
-                                        <User size={40} />
-                                    </div>
-                                )}
-                                <button
-                                    className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white cursor-pointer backdrop-blur-sm"
-                                    onClick={() => setIsProfileModalOpen(true)}
-                                >
-                                    <UserCog size={24} />
-                                </button>
-                            </div>
-
-                            <button
-                                onClick={() => setIsProfileModalOpen(true)}
-                                className="mb-1 text-xs font-bold text-brand hover:text-brand-dark bg-blue-50 hover:bg-blue-100 border border-blue-200 px-4 py-2 rounded-lg transition-all flex items-center gap-2 shadow-sm"
-                            >
-                                <UserCog size={14} />
-                                {t('dentistDashboard.editProfile')}
-                            </button>
-                        </div>
-                    </div>
-
-                    {/* Profile Content */}
-                    <div className="px-6 pb-6 space-y-6">
-                        {/* Name & Title */}
+            <aside className="lg:col-span-1">
+                <div className={`${CARD} sticky top-8 overflow-hidden`}>
+                    <ProfileHeader
+                        imagePath={profile?.imagePath}
+                        name={user.username}
+                        onEdit={() => setIsProfileModalOpen(true)}
+                        editLabel={t('dentistDashboard.editProfile')}
+                        editIcon={<UserCog size={16} aria-hidden="true" />}
+                    />
+                    <div className="space-y-6 px-6 pb-6">
                         <div>
-                            <h2 className="text-2xl font-bold text-gradient-brand">{user.username}</h2>
-                            <div className="flex flex-wrap items-center gap-2 mt-2">
-                                <span className="text-xs font-bold text-brand-dark px-2.5 py-1 rounded-md bg-blue-50 border border-blue-100 uppercase tracking-wider">
+                            <h2 className="text-2xl font-semibold text-brand-dark">{user.username}</h2>
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                                <span className="rounded-md bg-brand-dark px-2.5 py-1 text-xs font-semibold uppercase tracking-wider text-white">
                                     {t('staffDashboard.role.dentist')}
                                 </span>
-                                {dentistProfile?.licenseNumber && (
-                                    <span className="flex items-center gap-1 text-xs text-slate-500 font-medium bg-slate-100 px-2 py-1 rounded-md border border-slate-200">
-                                        <Hash size={12} className="text-slate-400" />
-                                        {dentistProfile.licenseNumber}
+                                {profile?.licenseNumber && (
+                                    <span className="flex items-center gap-1 rounded-md border border-brand-light px-2 py-1 text-xs font-medium text-body">
+                                        <Hash size={12} className="text-brand" aria-hidden="true" />
+                                        {profile.licenseNumber}
                                     </span>
                                 )}
                             </div>
                         </div>
 
-                        {/* Bio */}
-                        <div className="relative bg-slate-50 p-4 rounded-xl border border-slate-100">
-                            <Quote size={24} className="absolute -top-3 -left-2 text-brand bg-white rounded-full p-0.5 border border-slate-100 shadow-sm" />
-                            <p className="text-slate-600 text-sm leading-relaxed italic">
-                                {i18n.language === 'th' && dentistProfile?.bioTh
-                                    ? dentistProfile.bioTh
-                                    : (dentistProfile?.bio || t('staffDashboard.noBio') || 'No biography added yet.')}
-                            </p>
-                        </div>
-
-                        <div className="w-full h-px bg-slate-100"></div>
-
-                        {/* Information Grid */}
-                        <div className="space-y-5">
-                            {/* Specializations */}
-                            <div>
-                                <h4 className="flex items-center gap-2 text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
-                                    <Award size={14} className="text-brand" />
-                                    {t('dentistProfile.section.specializations')}
-                                </h4>
-                                <div className="flex flex-wrap gap-2">
-                                    {dentistProfile?.specializations?.length > 0 ? (
-                                        dentistProfile.specializations.map((spec, i) => (
-                                            <span key={i} className="px-3 py-1.5 text-xs font-semibold text-brand-dark bg-blue-50 border border-blue-200/60 rounded-lg capitalize">
-                                                {spec}
-                                            </span>
-                                        ))
-                                    ) : (
-                                        <span className="text-xs text-slate-400 italic px-2">
-                                            No specializations added
-                                        </span>
-                                    )}
+                        <ErrorNotice error={profileError} title={t('dentistDashboard.profileFailed')} onRetry={loadProfile} />
+                        {profileLoading ? <Loading label={t('dentistDashboard.loading')} /> : (
+                            <>
+                                <div className="relative rounded-xl border border-brand-light p-4">
+                                    <Quote size={24} className="absolute -left-2 -top-3 rounded-full border border-brand-light bg-white p-0.5 text-brand" aria-hidden="true" />
+                                    <p className="text-sm italic leading-relaxed text-body">{bio || t('staffDashboard.noBio')}</p>
                                 </div>
-                            </div>
 
-                            {/* Services */}
-                            {dentistProfile?.services?.length > 0 && (
                                 <div>
-                                    <h4 className="flex items-center gap-2 text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
-                                        <Stethoscope size={14} className="text-indigo-500" />
-                                        {t('dentistProfile.section.services')}
-                                    </h4>
+                                    <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-brand">
+                                        <Award size={14} aria-hidden="true" />
+                                        {t('dentistProfile.section.specializations')}
+                                    </h3>
                                     <div className="flex flex-wrap gap-2">
-                                        {dentistProfile.services.map((service, i) => (
-                                            <span key={i} className="px-2 py-1 text-[10px] font-medium text-indigo-600 bg-indigo-50 border border-indigo-100 rounded-md">
-                                                {i18n.language === 'th' ? service.nameTh : service.name}
+                                        {profile?.specializations?.length > 0 ? profile.specializations.map((spec) => (
+                                            <span key={spec} className="rounded-lg bg-brand-light px-3 py-1.5 text-xs font-semibold capitalize text-brand-dark">
+                                                {spec.replace(/_/g, ' ')}
                                             </span>
-                                        ))}
+                                        )) : <span className="px-2 text-xs italic text-body">{t('dentistDashboard.noSpecializations')}</span>}
                                     </div>
                                 </div>
-                            )}
 
-                            {/* Education */}
-                            {dentistProfile?.education?.length > 0 && (
+                                {profile?.services?.length > 0 && (
+                                    <div>
+                                        <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-brand">
+                                            <Stethoscope size={14} aria-hidden="true" />
+                                            {t('dentistProfile.section.services')}
+                                        </h3>
+                                        <div className="flex flex-wrap gap-2">
+                                            {profile.services.map((service) => (
+                                                <span key={service.id} className="rounded-md border border-brand-light px-2 py-1 text-xs font-medium text-brand-dark">
+                                                    {i18n.language === 'th' && service.nameTh ? service.nameTh : service.name}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {profile?.education?.length > 0 && (
+                                    <div>
+                                        <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-brand">
+                                            <GraduationCap size={14} aria-hidden="true" />
+                                            {t('dentistProfile.section.education')}
+                                        </h3>
+                                        <ul className="space-y-3 pl-1">
+                                            {profile.education.map((education, index) => (
+                                                <li key={`${education.degree}-${index}`} className="border-l-2 border-brand-light pl-4 text-sm">
+                                                    <p className="text-xs font-semibold text-brand-dark">{education.degree}</p>
+                                                    <p className="mt-0.5 text-xs text-body">{[education.institution, education.year].filter(Boolean).join(' • ')}</p>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+
                                 <div>
-                                    <h4 className="flex items-center gap-2 text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
-                                        <GraduationCap size={14} className="text-blue-500" />
-                                        {t('dentistProfile.section.education')}
-                                    </h4>
-                                    <ul className="space-y-3 pl-1">
-                                        {dentistProfile.education.map((edu, i) => (
-                                            <li key={i} className="flex gap-3 text-sm relative pl-4 border-l-2 border-slate-100 hover:border-blue-300 transition-colors">
-                                                <div>
-                                                    <p className="font-semibold text-slate-700 text-xs">{edu.degree}</p>
-                                                    <p className="text-[10px] text-slate-500 uppercase tracking-wide mt-0.5">{edu.institution} • {edu.year}</p>
-                                                </div>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
-                            )}
-
-                            {/* Working Hours */}
-                            <div>
-                                <h4 className="flex items-center gap-2 text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
-                                    <Clock size={14} className="text-orange-500" />
-                                    {t('dentistProfile.section.schedule')}
-                                </h4>
-                                <div className="bg-white rounded-xl p-3 border border-slate-200 shadow-sm">
-                                    <div className="flex justify-between items-center mb-3">
-                                        <span className="text-xs font-bold text-slate-600">{t('dentistProfile.form.availableDays')}</span>
-                                        <div className="flex gap-1">
-                                            {[1, 2, 3, 4, 5, 6, 0].map(d => {
-                                                const isActive = dentistProfile?.availableDays?.includes(d);
-                                                let label = '';
-                                                if (d === 1) label = 'M';
-                                                if (d === 2) label = 'T';
-                                                if (d === 3) label = 'W';
-                                                if (d === 4) label = 'T';
-                                                if (d === 5) label = 'F';
-                                                if (d === 6) label = 'S';
-                                                if (d === 0) label = 'S';
-
-                                                return (
-                                                    <div
-                                                        key={d}
-                                                        className={`w-6 h-6 rounded-md flex items-center justify-center text-[10px] font-bold border transition-colors ${isActive
-                                                            ? 'bg-orange-50 text-orange-600 border-orange-100 shadow-sm'
-                                                            : 'bg-slate-50 text-slate-300 border-transparent'
-                                                            }`}
-                                                        title={isActive ? 'Available' : 'Unavailable'}
-                                                    >
-                                                        {label}
-                                                    </div>
-                                                )
-                                            })}
+                                    <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-brand">
+                                        <Clock size={14} aria-hidden="true" />
+                                        {t('dentistProfile.section.schedule')}
+                                    </h3>
+                                    <div className="rounded-xl border border-brand-light p-3">
+                                        <div className="mb-3 flex items-center justify-between gap-2">
+                                            <span className="text-xs font-semibold text-body">{t('dentistProfile.form.availableDays')}</span>
+                                            <ul className="flex gap-1">
+                                                {WEEK_ORDER.map((day) => {
+                                                    const isActive = profile?.availableDays?.includes(day);
+                                                    return (
+                                                        <li
+                                                            key={day}
+                                                            className={`flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-semibold ${isActive ? 'bg-brand text-white' : 'border border-brand-light text-body'}`}
+                                                        >
+                                                            <span aria-hidden="true">{weekdayInitial(day, i18n.language)}</span>
+                                                            <span className="sr-only">
+                                                                {new Date(2024, 0, 7 + day).toLocaleDateString(localeFor(i18n.language), { weekday: 'long' })}:
+                                                                {' '}{isActive ? t('dentistDashboard.available') : t('dentistDashboard.unavailable')}
+                                                            </span>
+                                                        </li>
+                                                    );
+                                                })}
+                                            </ul>
                                         </div>
-                                    </div>
-                                    <div className="flex justify-between items-center text-xs pt-2 border-t border-slate-100">
-                                        <span className="text-slate-500 font-medium">Duty Hours</span>
-                                        <div className="flex items-center gap-1.5 font-bold text-slate-700 bg-slate-50 px-2 py-1 rounded">
-                                            <Clock size={10} className="text-slate-400" />
-                                            {dentistProfile?.workingHours ? `${dentistProfile.workingHours.start} - ${dentistProfile.workingHours.end}` : '09:00 - 17:00'}
+                                        <div className="flex items-center justify-between border-t border-brand-light pt-2 text-xs">
+                                            <span className="font-medium text-body">{t('dentistDashboard.dutyHours')}</span>
+                                            <span className="flex items-center gap-1.5 font-semibold text-brand-dark">
+                                                <Clock size={10} className="text-brand" aria-hidden="true" />
+                                                {workingHours || t('dentistDashboard.noSchedule')}
+                                            </span>
                                         </div>
                                     </div>
                                 </div>
-                            </div>
 
-                            {/* Consultation Fee */}
-                            {dentistProfile?.consultationFee && (
-                                <div className="pt-2">
-                                    <div className="flex items-center justify-between bg-blue-50/50 p-3 rounded-xl border border-blue-100/50">
-                                        <div className="flex items-center gap-2">
-                                            <div className="bg-blue-100 p-1.5 rounded-lg text-brand-dark">
-                                                <Wallet size={14} />
-                                            </div>
-                                            <span className="text-xs font-medium text-brand-dark">{t('dentistProfile.form.consultationFee')}</span>
-                                        </div>
-                                        <span className="font-bold text-brand">฿{Number(dentistProfile.consultationFee).toLocaleString()}</span>
+                                {profile?.consultationFee != null && (
+                                    <div className="flex items-center justify-between rounded-xl border border-brand-light p-3">
+                                        <span className="flex items-center gap-2 text-xs font-medium text-brand-dark">
+                                            <span className="rounded-lg bg-brand-light p-1.5 text-brand" aria-hidden="true"><Wallet size={14} /></span>
+                                            {t('dentistProfile.form.consultationFee')}
+                                        </span>
+                                        <span className="font-semibold text-brand">{formatCurrency(profile.consultationFee, i18n.language)}</span>
                                     </div>
-                                </div>
-                            )}
-                        </div>
+                                )}
+                            </>
+                        )}
                     </div>
                 </div>
-            </div>
+            </aside>
 
             <DentistProfileModal
                 isOpen={isProfileModalOpen}
-                onClose={() => {
-                    setIsProfileModalOpen(false);
-                    loadDentistProfile(user.id); // Reload profile after edit
-                }}
+                onClose={() => setIsProfileModalOpen(false)}
+                onSaved={loadProfile}
                 userId={user.id}
                 userName={user.username}
             />
         </div>
     );
+};
 
-    const renderDefaultDashboard = () => (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* Left Column - Work Dashboard */}
-            <div className="lg:col-span-2 space-y-8">
-                {/* Welcome Section - Desktop */}
-                <div className="hidden md:block">
-                    <h1 className="text-3xl font-bold text-gradient-brand">
+const FrontDeskDashboard = ({ user }) => {
+    const { t } = useTranslation();
+    const navigate = useNavigate();
+    const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+    const [stats, setStats] = useState(null);
+    const [statsLoading, setStatsLoading] = useState(true);
+    const [statsError, setStatsError] = useState(null);
+
+    const loadStats = useCallback(async () => {
+        setStatsLoading(true);
+        setStatsError(null);
+        try {
+            const today = todayLocal();
+            const response = await getCalendarAppointments({ start: today, end: today });
+            const appointments = (response?.data || []).filter((appointment) => appointment.status !== 'cancelled');
+            setStats({
+                todayAppointments: appointments.length,
+                waiting: appointments.filter((appointment) => WAITING_STATUSES.includes(appointment.status)).length,
+                inProgress: appointments.filter((appointment) => appointment.status === 'in-progress').length,
+                completed: appointments.filter((appointment) => appointment.status === 'completed').length,
+                patientsToday: new Set(appointments.map((appointment) => appointment.patientHN || appointment.patient?.hn)).size,
+            });
+        } catch (error) {
+            setStatsError(error);
+        } finally {
+            setStatsLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadStats();
+    }, [loadStats]);
+
+    const statValue = (key) => (statsLoading ? '…' : statsError ? '-' : stats?.[key] ?? 0);
+    const roleLabel = t(`staffDashboard.role.${user.role}`, user.role);
+
+    return (
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+            <div className="space-y-8 lg:col-span-2">
+                <div>
+                    <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold text-brand-dark sm:text-3xl">
                         {t('staffDashboard.welcome', { name: user.username })}
-                        <span className={`ml-3 text-sm px-3 py-1 rounded-full text-white align-middle ${user.role === 'admin' ? 'bg-red-500' :
-                            user.role === 'manager' ? 'bg-orange-500' :
-                                user.role === 'dentist' ? 'bg-purple-500' :
-                                    'bg-primary-500'
-                            }`}>
-                            {t(`staffDashboard.role.${user.role}`, user.role.charAt(0).toUpperCase() + user.role.slice(1))}
-                        </span>
+                        <span className="rounded-full bg-brand-dark px-3 py-1 text-sm font-medium text-white">{roleLabel}</span>
                     </h1>
-                    <p className="text-text-secondary mt-2">
-                        {t('staffDashboard.accessTools')}
-                    </p>
+                    <p className="mt-2 text-body">{t('staffDashboard.accessTools')}</p>
                 </div>
 
-                {/* Mobile Welcome Section (Condensed) */}
-                <div className="md:hidden mb-6">
-                    <div className="flex items-center gap-2 mb-2">
-                        <span className="text-lg font-bold text-gradient-brand">{user.username}</span>
-                        <span className={`text-xs px-2 py-0.5 rounded-full text-white ${user.role === 'admin' ? 'bg-red-500' :
-                            user.role === 'manager' ? 'bg-orange-500' :
-                                user.role === 'dentist' ? 'bg-purple-500' :
-                                    'bg-primary-500'
-                            }`}>
-                            {t(`staffDashboard.role.${user.role}`, user.role.charAt(0).toUpperCase() + user.role.slice(1))}
-                        </span>
-                    </div>
-                    <p className="text-sm text-text-secondary">
-                        {t('staffDashboard.accessTools')}
-                    </p>
+                <ErrorNotice error={statsError} title={t('staffDashboard.widgets.loadFailed')} onRetry={loadStats} />
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    <StatTile
+                        label={t('staffDashboard.widgets.todayAppointments')}
+                        value={statValue('todayAppointments')}
+                        icon={<Calendar className="h-6 w-6" />}
+                        action={<TileLink onClick={() => navigate('/dashboard/appointments')}>{t('staffDashboard.widgets.viewAll')}</TileLink>}
+                    />
+                    <StatTile
+                        label={t('staffDashboard.widgets.queueStatus')}
+                        value={statValue('waiting')}
+                        icon={<ClipboardList className="h-6 w-6" />}
+                        action={<TileLink onClick={() => navigate('/dashboard/queue')}>{t('staffDashboard.widgets.manageQueue')}</TileLink>}
+                    />
+                    <StatTile
+                        label={t('staffDashboard.widgets.patientsToday')}
+                        value={statValue('patientsToday')}
+                        icon={<Users className="h-6 w-6" />}
+                        action={<TileLink onClick={() => navigate('/dashboard/patients')}>{t('staffDashboard.widgets.viewPatients')}</TileLink>}
+                    />
                 </div>
 
-                {/* Dashboard Stats Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {/* Today's Appointments */}
-                    <div className="bg-gradient-to-br from-teal-500 to-teal-600 rounded-xl p-5 text-white shadow-lg">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-teal-100 text-sm font-medium">{t('staffDashboard.widgets.todayAppointments')}</p>
-                                <p className="text-3xl font-bold mt-1">{staffStats.todayAppointments}</p>
-                            </div>
-                            <div className="bg-white/20 p-3 rounded-full">
-                                <Calendar className="h-6 w-6" />
-                            </div>
-                        </div>
-                        <div className="mt-3 pt-3 border-t border-white/20">
-                            <button
-                                onClick={() => navigate('/dashboard/appointments')}
-                                className="text-sm flex items-center gap-1 hover:gap-2 transition-all text-teal-100 hover:text-white"
-                            >
-                                {t('staffDashboard.widgets.viewAll')} <ChevronRight size={16} />
-                            </button>
-                        </div>
-                    </div>
-
-                    {/* Queue Status */}
-                    <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl p-5 text-white shadow-lg">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-blue-100 text-sm font-medium">{t('staffDashboard.widgets.queueStatus')}</p>
-                                <p className="text-3xl font-bold mt-1">{staffStats.waitingQueue}</p>
-                            </div>
-                            <div className="bg-white/20 p-3 rounded-full">
-                                <ClipboardList className="h-6 w-6" />
-                            </div>
-                        </div>
-                        <div className="mt-3 pt-3 border-t border-white/20">
-                            <button
-                                onClick={() => navigate('/dashboard/queue')}
-                                className="text-sm flex items-center gap-1 hover:gap-2 transition-all text-blue-100 hover:text-white"
-                            >
-                                {t('staffDashboard.widgets.manageQueue')} <ChevronRight size={16} />
-                            </button>
-                        </div>
-                    </div>
-
-                    {/* Patients Today */}
-                    <div className="bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl p-5 text-white shadow-lg">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-purple-100 text-sm font-medium">{t('staffDashboard.widgets.patientsToday')}</p>
-                                <p className="text-3xl font-bold mt-1">{staffStats.patientsToday}</p>
-                            </div>
-                            <div className="bg-white/20 p-3 rounded-full">
-                                <Users className="h-6 w-6" />
-                            </div>
-                        </div>
-                        <div className="mt-3 pt-3 border-t border-white/20">
-                            <button
-                                onClick={() => navigate('/dashboard/patients')}
-                                className="text-sm flex items-center gap-1 hover:gap-2 transition-all text-purple-100 hover:text-white"
-                            >
-                                {t('staffDashboard.widgets.viewPatients')} <ChevronRight size={16} />
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Quick Actions */}
-                <div className="bg-white border border-primary-100 rounded-xl shadow-soft p-6 mb-6">
-                    <h3 className="text-lg font-bold text-gradient-brand mb-4 flex items-center gap-2">
-                        <Activity className="h-5 w-5 text-primary-500" />
+                <section className={`${CARD} p-6`} aria-labelledby="quick-actions-heading">
+                    <h2 id="quick-actions-heading" className="mb-4 flex items-center gap-2 text-lg font-semibold text-brand-dark">
+                        <Activity className="h-5 w-5 text-brand" aria-hidden="true" />
                         {t('staffDashboard.widgets.quickActions')}
-                    </h3>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                        <button
-                            onClick={() => navigate('/dashboard/appointments')}
-                            className="flex flex-col items-center p-4 bg-brand-light/30 hover:bg-teal-50 rounded-xl transition-colors group"
-                        >
-                            <div className="bg-teal-100 p-3 rounded-full mb-2 group-hover:bg-teal-200 transition-colors">
-                                <Calendar className="h-5 w-5 text-teal-600" />
-                            </div>
-                            <span className="text-sm font-medium text-text-main">{t('staffDashboard.widgets.newAppointment')}</span>
-                        </button>
-
-                        <button
-                            onClick={() => navigate('/dashboard/patients')}
-                            className="flex flex-col items-center p-4 bg-brand-light/30 hover:bg-blue-50 rounded-xl transition-colors group"
-                        >
-                            <div className="bg-blue-100 p-3 rounded-full mb-2 group-hover:bg-blue-200 transition-colors">
-                                <Users className="h-5 w-5 text-blue-600" />
-                            </div>
-                            <span className="text-sm font-medium text-text-main">{t('staffDashboard.widgets.registerPatient')}</span>
-                        </button>
-
-                        <button
-                            onClick={() => navigate('/dashboard/queue')}
-                            className="flex flex-col items-center p-4 bg-brand-light/30 hover:bg-purple-50 rounded-xl transition-colors group"
-                        >
-                            <div className="bg-purple-100 p-3 rounded-full mb-2 group-hover:bg-purple-200 transition-colors">
-                                <ClipboardList className="h-5 w-5 text-purple-600" />
-                            </div>
-                            <span className="text-sm font-medium text-text-main">{t('staffDashboard.widgets.manageQueue')}</span>
-                        </button>
-
-                        <button
-                            onClick={() => navigate('/dashboard/billing')}
-                            className="flex flex-col items-center p-4 bg-brand-light/30 hover:bg-green-50 rounded-xl transition-colors group"
-                        >
-                            <div className="bg-green-100 p-3 rounded-full mb-2 group-hover:bg-green-200 transition-colors">
-                                <Wallet className="h-5 w-5 text-green-600" />
-                            </div>
-                            <span className="text-sm font-medium text-text-main">{t('staffDashboard.widgets.billing')}</span>
-                        </button>
+                    </h2>
+                    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                        <QuickAction onClick={() => navigate('/dashboard/appointments')} icon={<Calendar className="h-5 w-5" />} label={t('staffDashboard.widgets.newAppointment')} />
+                        <QuickAction onClick={() => navigate('/dashboard/patients', { state: { openCreate: true } })} icon={<Users className="h-5 w-5" />} label={t('staffDashboard.widgets.registerPatient')} />
+                        <QuickAction onClick={() => navigate('/dashboard/queue')} icon={<ClipboardList className="h-5 w-5" />} label={t('staffDashboard.widgets.manageQueue')} />
+                        <QuickAction onClick={() => navigate('/dashboard/billing')} icon={<Wallet className="h-5 w-5" />} label={t('staffDashboard.widgets.billing')} />
                     </div>
-                </div>
+                </section>
 
-                {/* Today's Summary */}
-                <div className="bg-white border border-primary-100 rounded-xl shadow-soft p-6">
-                    <h3 className="text-lg font-bold text-gradient-brand mb-4 flex items-center gap-2">
-                        <Clock className="h-5 w-5 text-primary-500" />
+                <section className={`${CARD} p-6`} aria-labelledby="today-summary-heading">
+                    <h2 id="today-summary-heading" className="mb-4 flex items-center gap-2 text-lg font-semibold text-brand-dark">
+                        <Clock className="h-5 w-5 text-brand" aria-hidden="true" />
                         {t('staffDashboard.widgets.todaySummary')}
-                    </h3>
-                    <div className="space-y-3">
-                        <div className="flex items-center justify-between p-3 bg-brand-light/30 rounded-lg">
-                            <span className="text-text-secondary">{t('staffDashboard.widgets.completedAppointments')}</span>
-                            <span className="font-bold text-green-600">{staffStats.completedAppointments}</span>
-                        </div>
-                        <div className="flex items-center justify-between p-3 bg-brand-light/30 rounded-lg">
-                            <span className="text-text-secondary">{t('staffDashboard.widgets.pendingAppointments')}</span>
-                            <span className="font-bold text-orange-600">{staffStats.pendingAppointments}</span>
-                        </div>
-                        <div className="flex items-center justify-between p-3 bg-brand-light/30 rounded-lg">
-                            <span className="text-text-secondary">{t('staffDashboard.widgets.newPatients')}</span>
-                            <span className="font-bold text-blue-600">{staffStats.newPatientsToday}</span>
-                        </div>
-                    </div>
-                </div>
+                    </h2>
+                    <dl className="space-y-3">
+                        {[
+                            ['completed', 'staffDashboard.widgets.completedAppointments'],
+                            ['inProgress', 'staffDashboard.widgets.inProgressAppointments'],
+                            ['waiting', 'staffDashboard.widgets.pendingAppointments'],
+                        ].map(([key, labelKey]) => (
+                            <div key={key} className="flex items-center justify-between rounded-lg border border-brand-light p-3">
+                                <dt className="text-body">{t(labelKey)}</dt>
+                                <dd className="font-semibold text-brand-dark">{statValue(key)}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                </section>
             </div>
 
-            {/* Right Column - Profile Card */}
-            <div className="lg:col-span-1">
-                <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden sticky top-8 flex flex-col group/card hover:shadow-md transition-shadow">
-                    {/* Header Image & Avatar */}
-                    <div className="relative">
-                        <div className={`h-32 relative overflow-hidden ${user.role === 'admin' ? 'bg-gradient-to-r from-red-500 to-red-600' :
-                            user.role === 'manager' ? 'bg-gradient-to-r from-orange-500 to-orange-600' :
-                                'bg-gradient-to-r from-brand to-brand-dark'
-                            }`}>
-                            <div className="absolute inset-0 bg-white/10 pattern-dots-sm opacity-30"></div>
-                            {/* Decorative Circles */}
-                            <div className="absolute -top-10 -right-10 w-40 h-40 bg-white/10 rounded-full blur-2xl"></div>
-                            <div className="absolute bottom-0 left-0 w-32 h-32 bg-black/5 rounded-full blur-xl"></div>
-                        </div>
-
-                        <div className="px-6 relative flex justify-between items-end -mt-12 mb-4">
-                            <div className="w-24 h-24 bg-white rounded-2xl p-1.5 shadow-lg relative overflow-hidden group mb-0">
-                                {user.imagePath ? (
-                                    <img
-                                        src={`${import.meta.env.VITE_API_BASE_URL?.replace('/api', '') || 'http://localhost:3001'}${user.imagePath}`}
-                                        alt={user.username}
-                                        className="w-full h-full object-cover rounded-xl bg-slate-100"
-                                    />
-                                ) : (
-                                    <div className="w-full h-full bg-slate-50 rounded-xl flex items-center justify-center text-slate-400">
-                                        <User size={40} />
-                                    </div>
-                                )}
-                                <button
-                                    className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white cursor-pointer backdrop-blur-sm"
-                                    onClick={() => setIsStaffProfileModalOpen(true)}
-                                >
-                                    <UserCog size={24} />
-                                </button>
-                            </div>
-
-                            <button
-                                onClick={() => setIsStaffProfileModalOpen(true)}
-                                className="mb-1 text-xs font-bold text-brand hover:text-brand-dark bg-blue-50 hover:bg-blue-100 border border-blue-200 px-4 py-2 rounded-lg transition-all flex items-center gap-2 shadow-sm"
-                            >
-                                <Edit3 size={14} />
-                                {t('staffDashboard.editProfile')}
-                            </button>
-                        </div>
-                    </div>
-
-                    {/* Profile Content */}
-                    <div className="px-6 pb-6 space-y-6">
-                        {/* Name & Title */}
+            <aside className="lg:col-span-1">
+                <div className={`${CARD} sticky top-8 overflow-hidden`}>
+                    <ProfileHeader
+                        imagePath={user.imagePath}
+                        name={user.username}
+                        onEdit={() => setIsProfileModalOpen(true)}
+                        editLabel={t('staffDashboard.editProfile')}
+                        editIcon={<Edit3 size={16} aria-hidden="true" />}
+                    />
+                    <div className="space-y-6 px-6 pb-6">
                         <div>
-                            <h2 className="text-2xl font-bold text-gradient-brand">{user.username}</h2>
-                            <div className="flex flex-wrap items-center gap-2 mt-2">
-                                <span className={`text-xs font-bold px-2.5 py-1 rounded-md uppercase tracking-wider ${user.role === 'admin' ? 'text-red-700 bg-red-50 border border-red-100' :
-                                    user.role === 'manager' ? 'text-orange-700 bg-orange-50 border border-orange-100' :
-                                        'text-brand-dark bg-blue-50 border border-blue-100'
-                                    }`}>
-                                    {t(`staffDashboard.role.${user.role}`, user.role.charAt(0).toUpperCase() + user.role.slice(1))}
-                                </span>
-                            </div>
+                            <h2 className="text-2xl font-semibold text-brand-dark">{user.username}</h2>
+                            <span className="mt-2 inline-block rounded-md bg-brand-dark px-2.5 py-1 text-xs font-semibold uppercase tracking-wider text-white">{roleLabel}</span>
                         </div>
-
-                        <div className="w-full h-px bg-slate-100"></div>
-
-                        {/* Staff Information */}
-                        <div className="space-y-4">
-                            {/* Staff ID */}
-                            <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
-                                <div className="bg-slate-100 p-2 rounded-lg">
-                                    <Hash size={16} className="text-slate-500" />
+                        <dl className="space-y-4">
+                            {[
+                                [<Hash key="icon" size={16} />, t('staffDashboard.staffId'), `${String(user.id).slice(0, 8)}…`],
+                                [<User key="icon" size={16} />, t('staffDashboard.username'), user.username],
+                                [<Mail key="icon" size={16} />, t('staffDashboard.email'), user.email || t('staffDashboard.noEmail')],
+                            ].map(([icon, label, value]) => (
+                                <div key={label} className="flex items-center gap-3 rounded-xl border border-brand-light p-3">
+                                    <span className="rounded-lg bg-brand-light p-2 text-brand" aria-hidden="true">{icon}</span>
+                                    <div>
+                                        <dt className="text-xs font-medium text-body">{label}</dt>
+                                        <dd className="text-sm font-semibold text-brand-dark">{value}</dd>
+                                    </div>
                                 </div>
-                                <div>
-                                    <p className="text-xs text-slate-400 font-medium">{t('staffDashboard.staffId')}</p>
-                                    <p className="text-sm font-bold text-slate-700">{user.id.substring(0, 8)}...</p>
-                                </div>
-                            </div>
-
-                            {/* Username */}
-                            <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
-                                <div className="bg-blue-100 p-2 rounded-lg">
-                                    <User size={16} className="text-blue-600" />
-                                </div>
-                                <div>
-                                    <p className="text-xs text-slate-400 font-medium">{t('staffDashboard.username')}</p>
-                                    <p className="text-sm font-bold text-slate-700">{user.username}</p>
-                                </div>
-                            </div>
-
-                            {/* Email */}
-                            <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
-                                <div className="bg-teal-100 p-2 rounded-lg">
-                                    <MapPin size={16} className="text-teal-600" />
-                                </div>
-                                <div>
-                                    <p className="text-xs text-slate-400 font-medium">{t('staffDashboard.email')}</p>
-                                    <p className="text-sm font-bold text-slate-700">{user.email || t('staffDashboard.noEmail')}</p>
-                                </div>
-                            </div>
-                        </div>
+                            ))}
+                        </dl>
                     </div>
                 </div>
-            </div>
+            </aside>
 
-            <StaffProfileModal
-                isOpen={isStaffProfileModalOpen}
-                onClose={() => setIsStaffProfileModalOpen(false)}
-                user={user}
-                onProfileUpdate={(updatedUser) => setUser(updatedUser)}
-            />
+            <StaffProfileModal isOpen={isProfileModalOpen} onClose={() => setIsProfileModalOpen(false)} user={user} />
         </div>
     );
+};
+
+const StaffDashboard = () => {
+    const { t } = useTranslation();
+    const user = useSession();
+    if (!user) return null;
 
     return (
         <DashboardLayout title={t('staffDashboard.nav.dashboard')}>
-            {isDentist ? renderDentistDashboard() : renderDefaultDashboard()}
+            {user.role === 'dentist' ? <DentistDashboard user={user} /> : <FrontDeskDashboard user={user} />}
         </DashboardLayout>
     );
 };
 
 export default StaffDashboard;
-
-

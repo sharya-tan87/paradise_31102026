@@ -1,40 +1,16 @@
 const express = require('express');
-const router = express.Router();
-const multer = require('multer');
-const { listUsers, updateUserProfile } = require('../controllers/userController');
+const { listUsers, requireOwnProfile, updateUserProfile } = require('../controllers/userController');
 const authenticate = require('../middleware/authenticate');
 const authorizeRole = require('../middleware/authorizeRole');
+const { singleImage } = require('../middleware/upload');
 
-// Configure multer for memory storage
-const upload = multer({
-    storage: multer.memoryStorage(),
-    limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
-    fileFilter: (req, file, cb) => {
-        if (file.mimetype.startsWith('image/')) {
-            cb(null, true);
-        } else {
-            cb(new Error('Only image files are allowed'));
-        }
-    }
-});
+const router = express.Router();
 
-// Protected Routes
 router.use(authenticate);
 
-// GET /api/users
-// Filter by role query param ?role=dentist
-router.get(
-    '/',
-    authorizeRole(['admin', 'manager', 'staff', 'dentist']),
-    listUsers
-);
+router.get('/', authorizeRole(['staff', 'dentist', 'manager', 'admin']), listUsers);
 
-// PATCH /api/users/:id/profile
-// Update user's own profile
-router.patch(
-    '/:id/profile',
-    upload.single('image'),
-    updateUserProfile
-);
+// Ownership is checked before the (in-memory) upload is parsed.
+router.patch('/:id/profile', requireOwnProfile, singleImage('image'), updateUserProfile);
 
 module.exports = router;

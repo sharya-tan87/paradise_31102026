@@ -257,19 +257,19 @@ curl -X POST http://localhost:3001/api/auth/login \
 
 ### View Users
 ```bash
-mysql -u antimize -p'@Nt!mize09122025' -h 127.0.0.1 paradisedental \
+mysql -u antimize -p'<DB_PASSWORD>' -h 127.0.0.1 paradisedental \
   -e "SELECT id, username, role, email, active FROM Users;"
 ```
 
 ### Check Table Structure
 ```bash
-mysql -u antimize -p'@Nt!mize09122025' -h 127.0.0.1 paradisedental \
+mysql -u antimize -p'<DB_PASSWORD>' -h 127.0.0.1 paradisedental \
   -e "DESCRIBE Users;"
 ```
 
 ### View Indexes
 ```bash
-mysql -u antimize -p'@Nt!mize09122025' -h 127.0.0.1 paradisedental \
+mysql -u antimize -p'<DB_PASSWORD>' -h 127.0.0.1 paradisedental \
   -e "SHOW INDEX FROM Users;"
 ```
 

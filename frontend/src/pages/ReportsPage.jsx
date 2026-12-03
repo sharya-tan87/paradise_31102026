@@ -1,62 +1,71 @@
 import React, { useState } from 'react';
 import {
-    FileText, Download, Calendar, FileSpreadsheet, File,
-    Loader2, BarChart3, DollarSign, TrendingUp
+    FileText, Download, Calendar, FileSpreadsheet, File, Loader2, DollarSign, TrendingUp, AlertCircle
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import DashboardLayout from '../components/DashboardLayout';
-
-const API_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001/api';
+import { BUTTON_PRIMARY, CARD, FIELD_ERROR, INPUT, INPUT_INVALID, LABEL } from '../components/ui/styles';
+import api from '../services/api';
+import { toLocalDateString, todayLocal } from '../utils/date';
 
 const REPORT_DEFINITIONS = [
-    { id: 'p-and-l', icon: DollarSign },
-    { id: 'daily-collections', icon: Calendar },
-    { id: 'monthly-summary', icon: TrendingUp }
+    { id: 'p-and-l', icon: <DollarSign className="h-5 w-5 text-brand" aria-hidden="true" /> },
+    { id: 'daily-collections', icon: <Calendar className="h-5 w-5 text-brand" aria-hidden="true" /> },
+    { id: 'monthly-summary', icon: <TrendingUp className="h-5 w-5 text-brand" aria-hidden="true" /> }
 ];
+
+const FORMATS = [
+    { id: 'pdf', label: 'PDF', icon: <File className="h-5 w-5 text-brand" aria-hidden="true" /> },
+    { id: 'csv', label: 'CSV', icon: <FileSpreadsheet className="h-5 w-5 text-brand" aria-hidden="true" /> }
+];
+
+const oneMonthAgo = () => {
+    const date = new Date();
+    date.setMonth(date.getMonth() - 1);
+    return toLocalDateString(date);
+};
+
+const saveBlob = (blob, filename) => {
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+};
+
+const optionClass = (selected) => `flex items-center gap-3 p-4 rounded-xl border-2 cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-brand ${selected
+    ? 'border-brand bg-brand-light/40'
+    : 'border-brand-light bg-white hover:border-brand'
+    }`;
 
 const ReportsPage = () => {
     const { t } = useTranslation();
     const [selectedReport, setSelectedReport] = useState('p-and-l');
-    const [startDate, setStartDate] = useState(() => {
-        const d = new Date();
-        d.setMonth(d.getMonth() - 1);
-        return d.toISOString().split('T')[0];
-    });
-    const [endDate, setEndDate] = useState(() => new Date().toISOString().split('T')[0]);
+    const [startDate, setStartDate] = useState(oneMonthAgo);
+    const [endDate, setEndDate] = useState(todayLocal);
     const [format, setFormat] = useState('pdf');
     const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
 
-    const handleGenerateReport = async () => {
+    const rangeError = startDate && endDate && startDate > endDate ? t('reportsPage.errors.dateRange') : '';
+    const missingDates = !startDate || !endDate;
+
+    const handleGenerateReport = async (e) => {
+        e.preventDefault();
+        if (rangeError || missingDates) return;
         setLoading(true);
+        setError('');
         try {
-            const user = JSON.parse(localStorage.getItem('user'));
-            const token = user?.accessToken;
-
-            const response = await fetch(
-                `${API_URL}/reports/${selectedReport}?startDate=${startDate}&endDate=${endDate}&format=${format}`,
-                {
-                    headers: {
-                        'Authorization': `Bearer ${token}`
-                    }
-                }
-            );
-
-            if (!response.ok) {
-                throw new Error('Failed to generate report');
-            }
-
-            const blob = await response.blob();
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `${selectedReport}_${startDate}_${endDate}.${format}`;
-            document.body.appendChild(a);
-            a.click();
-            window.URL.revokeObjectURL(url);
-            document.body.removeChild(a);
-        } catch (error) {
-            console.error('Error generating report:', error);
-            alert('Failed to generate report. Please try again.');
+            const response = await api.get(`/reports/${selectedReport}`, {
+                params: { startDate, endDate, format },
+                responseType: 'blob'
+            });
+            saveBlob(response.data, `${selectedReport}_${startDate}_${endDate}.${format}`);
+        } catch (err) {
+            setError(err.message || t('reportsPage.errors.generateFailed'));
         } finally {
             setLoading(false);
         }
@@ -67,130 +76,116 @@ const ReportsPage = () => {
     return (
         <DashboardLayout title={t('reportsPage.title')}>
             <div className="flex flex-col h-full">
-                {/* Page Header */}
                 <div className="mb-8">
-                    <h1 className="text-3xl font-bold text-gradient-brand flex items-center gap-3">
-                        <FileText className="text-teal-600" />
+                    <h1 className="text-3xl font-bold text-brand-dark flex items-center gap-3">
+                        <FileText className="text-brand" aria-hidden="true" />
                         {t('reportsPage.title')}
                     </h1>
-                    <p className="text-text-secondary mt-1">{t('reportsPage.subtitle')}</p>
+                    <p className="text-body mt-1">{t('reportsPage.subtitle')}</p>
                 </div>
 
-                <div className="bg-white rounded-xl border border-primary-100 shadow-sm p-6 space-y-6">
-                    {/* Report Type Selection */}
-                    <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-3">{t('reportsPage.selectType')}</label>
+                <form onSubmit={handleGenerateReport} className={`${CARD} p-6 space-y-6`} noValidate>
+                    <fieldset>
+                        <legend className="block text-sm font-semibold text-brand-dark mb-3">{t('reportsPage.selectType')}</legend>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            {REPORT_DEFINITIONS.map((report) => (
-                                <button
-                                    key={report.id}
-                                    onClick={() => setSelectedReport(report.id)}
-                                    className={`p-4 rounded-xl border-2 text-left transition-all ${selectedReport === report.id
-                                        ? 'border-teal-500 bg-teal-50'
-                                        : 'border-gray-200 hover:border-gray-300 bg-white'
-                                        }`}
-                                >
-                                    <div className="flex items-center gap-3 mb-2">
-                                        <div className={`p-2 rounded-lg ${selectedReport === report.id ? 'bg-teal-100' : 'bg-gray-100'
-                                            }`}>
-                                            <report.icon className={`h-5 w-5 ${selectedReport === report.id ? 'text-teal-600' : 'text-gray-500'
-                                                }`} />
-                                        </div>
-                                        <span className={`font-semibold ${selectedReport === report.id ? 'text-teal-700' : 'text-text-secondary'
-                                            }`}>
-                                            {t(`reportsPage.types.${report.id}.name`)}
+                            {REPORT_DEFINITIONS.map(({ id, icon }) => {
+                                const selected = selectedReport === id;
+                                return (
+                                    <label key={id} className={`${optionClass(selected)} flex-col items-start`}>
+                                        <input
+                                            type="radio"
+                                            name="report"
+                                            value={id}
+                                            checked={selected}
+                                            onChange={() => setSelectedReport(id)}
+                                            className="sr-only"
+                                        />
+                                        <span className="flex items-center gap-3">
+                                            <span className="p-2 rounded-lg bg-brand-light">{icon}</span>
+                                            <span className="font-semibold text-brand-dark">{t(`reportsPage.types.${id}.name`)}</span>
                                         </span>
-                                    </div>
-                                    <p className="text-xs text-text-secondary">{t(`reportsPage.types.${report.id}.desc`)}</p>
-                                </button>
-                            ))}
+                                        <span className="text-sm text-body">{t(`reportsPage.types.${id}.desc`)}</span>
+                                    </label>
+                                );
+                            })}
                         </div>
-                    </div>
+                    </fieldset>
 
-                    {/* Date Range */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
-                            <label className="block text-sm font-semibold text-gray-700 mb-2">{t('reportsPage.startDate')}</label>
+                            <label htmlFor="report-start" className={LABEL}>{t('reportsPage.startDate')}</label>
                             <input
+                                id="report-start"
                                 type="date"
+                                required
                                 value={startDate}
+                                max={endDate || undefined}
                                 onChange={(e) => setStartDate(e.target.value)}
-                                className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
+                                aria-invalid={Boolean(rangeError)}
+                                aria-describedby={rangeError ? 'report-range-error' : undefined}
+                                className={`${INPUT} ${rangeError ? INPUT_INVALID : ''}`}
                             />
                         </div>
                         <div>
-                            <label className="block text-sm font-semibold text-gray-700 mb-2">{t('reportsPage.endDate')}</label>
+                            <label htmlFor="report-end" className={LABEL}>{t('reportsPage.endDate')}</label>
                             <input
+                                id="report-end"
                                 type="date"
+                                required
                                 value={endDate}
+                                min={startDate || undefined}
                                 onChange={(e) => setEndDate(e.target.value)}
-                                className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
+                                aria-invalid={Boolean(rangeError)}
+                                aria-describedby={rangeError ? 'report-range-error' : undefined}
+                                className={`${INPUT} ${rangeError ? INPUT_INVALID : ''}`}
                             />
                         </div>
+                        {(rangeError || missingDates) && (
+                            <p id="report-range-error" role="alert" className={`${FIELD_ERROR} md:col-span-2`}>
+                                {rangeError || t('reportsPage.errors.datesRequired')}
+                            </p>
+                        )}
                     </div>
 
-                    {/* Format Selection */}
-                    <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-3">{t('reportsPage.exportFormat')}</label>
-                        <div className="flex gap-4">
-                            <label className={`flex items-center gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${format === 'pdf' ? 'border-teal-500 bg-teal-50' : 'border-gray-200 hover:border-gray-300'
-                                }`}>
-                                <input
-                                    type="radio"
-                                    name="format"
-                                    value="pdf"
-                                    checked={format === 'pdf'}
-                                    onChange={(e) => setFormat(e.target.value)}
-                                    className="w-4 h-4 text-teal-600"
-                                />
-                                <File className={`h-5 w-5 ${format === 'pdf' ? 'text-teal-600' : 'text-gray-500'}`} />
-                                <span className={`font-medium ${format === 'pdf' ? 'text-teal-700' : 'text-gray-700'}`}>PDF</span>
-                            </label>
-                            <label className={`flex items-center gap-3 p-4 rounded-xl border-2 cursor-pointer transition-all ${format === 'csv' ? 'border-teal-500 bg-teal-50' : 'border-gray-200 hover:border-gray-300'
-                                }`}>
-                                <input
-                                    type="radio"
-                                    name="format"
-                                    value="csv"
-                                    checked={format === 'csv'}
-                                    onChange={(e) => setFormat(e.target.value)}
-                                    className="w-4 h-4 text-teal-600"
-                                />
-                                <FileSpreadsheet className={`h-5 w-5 ${format === 'csv' ? 'text-teal-600' : 'text-gray-500'}`} />
-                                <span className={`font-medium ${format === 'csv' ? 'text-teal-700' : 'text-gray-700'}`}>CSV</span>
-                            </label>
+                    <fieldset>
+                        <legend className="block text-sm font-semibold text-brand-dark mb-3">{t('reportsPage.exportFormat')}</legend>
+                        <div className="flex flex-wrap gap-4">
+                            {FORMATS.map(({ id, label, icon }) => (
+                                <label key={id} className={optionClass(format === id)}>
+                                    <input
+                                        type="radio"
+                                        name="format"
+                                        value={id}
+                                        checked={format === id}
+                                        onChange={() => setFormat(id)}
+                                        className="h-4 w-4 text-brand focus:ring-brand"
+                                    />
+                                    {icon}
+                                    <span className="font-semibold text-brand-dark">{label}</span>
+                                </label>
+                            ))}
                         </div>
-                    </div>
+                    </fieldset>
 
-                    {/* Generate Button */}
-                    <div className="pt-4 border-t border-gray-100">
-                        <button
-                            onClick={handleGenerateReport}
-                            disabled={loading}
-                            className="w-full md:w-auto px-8 py-3 bg-teal-600 text-white rounded-lg font-semibold hover:bg-teal-700 transition-colors shadow-md flex items-center justify-center gap-3 disabled:opacity-70 disabled:cursor-not-allowed"
-                        >
-                            {loading ? (
-                                <>
-                                    <Loader2 className="animate-spin" size={20} />
-                                    {t('reportsPage.generating')}
-                                </>
-                            ) : (
-                                <>
-                                    <Download size={20} />
-                                    {t('reportsPage.generate')}
-                                </>
-                            )}
+                    {error && (
+                        <div role="alert" className="p-4 rounded-lg border border-status-danger bg-white text-status-danger flex items-center gap-3">
+                            <AlertCircle size={20} aria-hidden="true" />
+                            {error}
+                        </div>
+                    )}
+
+                    <div className="pt-4 border-t border-brand-light">
+                        <button type="submit" disabled={loading || Boolean(rangeError) || missingDates} className={`${BUTTON_PRIMARY} w-full md:w-auto`}>
+                            {loading ? <Loader2 className="animate-spin" size={20} aria-hidden="true" /> : <Download size={20} aria-hidden="true" />}
+                            {loading ? t('reportsPage.generating') : t('reportsPage.generate')}
                         </button>
                     </div>
-                </div>
+                </form>
 
-                {/* Report Preview Info */}
-                <div className="mt-8 bg-primary-50 rounded-xl p-6 border border-primary-100">
-                    <h3 className="font-semibold text-gradient-brand mb-2">{t('reportsPage.about')} {selectedReportName}</h3>
-                    <p className="text-text-secondary text-sm">
-                        {t(`reportsPage.descriptions.${selectedReport}`)}
-                    </p>
-                </div>
+                <section className="mt-8 bg-brand-light/40 rounded-xl p-6 border border-brand-light">
+                    <h2 className="font-semibold text-brand-dark mb-2">{t('reportsPage.about', { name: selectedReportName })}</h2>
+                    <p className="text-body text-sm">{t(`reportsPage.descriptions.${selectedReport}`)}</p>
+                </section>
             </div>
         </DashboardLayout>
     );

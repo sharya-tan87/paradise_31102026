@@ -1,9 +1,10 @@
 import React from 'react';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
-import { Phone, Mail, MapPin, Clock, Calendar, Car } from 'lucide-react';
+import { Phone, MapPin, Clock, Calendar } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import businessConfig from '../config/business';
 
 const ContactPage = () => {
     const { t } = useTranslation();
@@ -16,8 +17,8 @@ const ContactPage = () => {
                 {/* Hero Section - Premium Modern (Matching Homepage) */}
                 <section className="relative min-h-screen flex items-center overflow-hidden pt-24 pb-0" style={{ background: 'linear-gradient(120deg, #ffffff 0%, #ffffff 60%, rgba(206, 224, 243, 0.6) 100%)' }}>
                     {/* Background Blobs - Enhanced */}
-                    <div className="absolute top-[-10%] right-[-5%] w-[600px] h-[600px] bg-gradient-to-br from-brand-light/30 to-blue-200/20 rounded-full blur-3xl opacity-60 animate-pulse-slow"></div>
-                    <div className="absolute bottom-[-10%] left-[-10%] w-[700px] h-[700px] bg-gradient-to-tr from-brand-light/20 to-purple-100/30 rounded-full blur-3xl opacity-50"></div>
+                    <div className="absolute top-[-10%] right-[-5%] w-[600px] h-[600px] bg-gradient-to-br from-brand-light/30 to-brand-light/20 rounded-full blur-3xl opacity-60 animate-pulse-slow"></div>
+                    <div className="absolute bottom-[-10%] left-[-10%] w-[700px] h-[700px] bg-gradient-to-tr from-brand-light/20 to-brand-light/30 rounded-full blur-3xl opacity-50"></div>
 
                     <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-16 xl:px-20 w-full relative z-10">
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20 items-center">
@@ -27,7 +28,7 @@ const ContactPage = () => {
                             <div className="relative flex justify-center lg:justify-start lg:h-[700px] items-center order-2 lg:order-1">
                                 <img
                                     src={`${import.meta.env.BASE_URL}img/paradise_contact.svg`}
-                                    alt="Contact Us"
+                                    alt=""
                                     className="w-full max-w-[435px] lg:max-w-[490px] h-auto drop-shadow-2xl animate-float relative z-10 hover:scale-105 transition-transform duration-500 ease-out"
                                 />
                             </div>
@@ -52,7 +53,7 @@ const ContactPage = () => {
                                         <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300"></div>
                                     </Link>
                                     <a
-                                        href="tel:0886651546"
+                                        href={businessConfig.clinic.phoneHref}
                                         className="group bg-white text-brand border-2 border-brand px-10 py-4 rounded-full font-semibold text-lg hover:bg-brand-light/10 hover:-translate-y-1 transition-all duration-300 whitespace-nowrap"
                                     >
                                         {t('contact.call_now')}
@@ -77,7 +78,7 @@ const ContactPage = () => {
                                 <div className="bg-brand-light/50 rounded-3xl p-8 flex flex-col md:flex-row gap-6 md:items-start">
                                     <div className="flex-shrink-0">
                                         <div className="w-16 h-16 rounded-full border-2 border-brand text-brand flex items-center justify-center bg-white">
-                                            <MapPin className="w-8 h-8" />
+                                            <MapPin className="w-8 h-8" aria-hidden="true" />
                                         </div>
                                     </div>
                                     <div className="space-y-4">
@@ -95,10 +96,10 @@ const ContactPage = () => {
                                 {/* Phone Card - Horizontal Strip style */}
                                 <div className="bg-brand-light/50 rounded-full py-4 px-8 flex items-center gap-6 shadow-sm hover:shadow-md transition-shadow">
                                     <div className="w-12 h-12 rounded-full border-2 border-brand text-brand flex items-center justify-center bg-white flex-shrink-0">
-                                        <Phone className="w-6 h-6" />
+                                        <Phone className="w-6 h-6" aria-hidden="true" />
                                     </div>
-                                    <a href="tel:0886651546" className="text-3xl font-bold text-brand hover:text-brand-dark transition-colors">
-                                        088 – 6651546
+                                    <a href={businessConfig.clinic.phoneHref} className="text-3xl font-bold text-brand hover:text-brand-dark transition-colors">
+                                        {businessConfig.clinic.phone}
                                     </a>
                                 </div>
 
@@ -106,7 +107,7 @@ const ContactPage = () => {
                                 <div className="bg-brand-light/50 rounded-3xl p-8">
                                     <div className="flex items-center gap-4 mb-6">
                                         <div className="w-16 h-16 rounded-full border-2 border-brand text-brand flex items-center justify-center bg-white">
-                                            <Clock className="w-8 h-8" />
+                                            <Clock className="w-8 h-8" aria-hidden="true" />
                                         </div>
                                         <h3 className="text-2xl font-bold text-gradient-brand">{t('contact.hours')}</h3>
                                     </div>
@@ -114,7 +115,7 @@ const ContactPage = () => {
                                     <div className="space-y-4 text-lg text-text-secondary pl-4 md:pl-20">
                                         <div className="flex flex-col md:flex-row md:items-center gap-2">
                                             <span className="font-semibold text-text-secondary w-48">{t('contact.open_tue_sun')}:</span>
-                                            <span>10:00 – 20:00</span>
+                                            <span>{businessConfig.businessHours.open} – {businessConfig.businessHours.close}</span>
                                         </div>
                                         <div className="flex flex-col md:flex-row md:items-center gap-2">
                                             <span className="font-semibold text-text-secondary w-48">{t('contact.monday')}:</span>
@@ -132,10 +133,11 @@ const ContactPage = () => {
                             {/* Right Column: Map */}
                             <div className="h-full min-h-[500px] w-full bg-brand-light/50 rounded-3xl overflow-hidden shadow-lg border border-brand-light">
                                 <iframe
+                                    title={t('contact.map_title')}
                                     src="https://www.google.com/maps/embed?pb=!1m14!1m8!1m3!1d8359.665061110696!2d101.64978!3d12.775648!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x310313b299d0be77%3A0x3eb94c87141aea34!2sParadise%20dental!5e1!3m2!1sen!2sth!4v1766663006679!5m2!1sen!2sth"
                                     className="w-full h-full min-h-[500px]"
                                     style={{ border: 0 }}
-                                    allowFullScreen=""
+                                    allowFullScreen
                                     loading="lazy"
                                     referrerPolicy="no-referrer-when-downgrade"
                                 ></iframe>
@@ -164,7 +166,7 @@ const ContactPage = () => {
                             className="group relative inline-flex items-center gap-3 bg-brand text-white px-10 py-4 rounded-full font-semibold text-lg shadow-lg shadow-brand/30 hover:shadow-brand/50 hover:-translate-y-1 transition-all duration-300 overflow-hidden"
                         >
                             <span className="relative z-10">{t('contact.cta_button')}</span>
-                            <Calendar className="h-5 w-5 relative z-10" />
+                            <Calendar className="h-5 w-5 relative z-10" aria-hidden="true" />
                             <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300"></div>
                         </Link>
                     </div>

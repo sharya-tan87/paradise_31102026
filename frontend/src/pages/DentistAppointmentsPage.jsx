@@ -1,609 +1,357 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-    Calendar, Clock, User, Phone, Stethoscope,
-    ChevronLeft, ChevronRight, Eye, Activity,
-    CalendarDays, Filter, Loader2, CheckCircle2,
-    AlertCircle, XCircle, Clock3, CalendarCheck
+    Calendar, Clock, User, Phone, Stethoscope, ChevronLeft, ChevronRight,
+    Activity, CalendarDays, Loader2, CalendarCheck
 } from 'lucide-react';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import interactionPlugin from '@fullcalendar/interaction';
 import DashboardLayout from '../components/DashboardLayout';
+import StatusBadge from '../components/StatusBadge';
+import ErrorNotice from '../components/ui/ErrorNotice';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, ICON_BUTTON } from '../components/ui/styles';
 import { getCalendarAppointments } from '../services/api';
+import useSession from '../utils/useSession';
+import { toLocalDateString } from '../utils/date';
+import { formatDate, personName, toTime24h } from '../components/clinical/format';
+import { CALENDAR_THEME_CLASSES, serviceLabelKey } from '../components/clinical/appointments';
+import { appointmentEventClasses } from '../components/clinical/status';
+
+const TREATABLE_STATUSES = ['confirmed', 'in-progress'];
+
+const startOfWeek = (date) => {
+    const start = new Date(date);
+    start.setDate(start.getDate() - start.getDay());
+    return start;
+};
+
+const addDays = (date, days) => {
+    const next = new Date(date);
+    next.setDate(next.getDate() + days);
+    return next;
+};
+
+const listRange = (viewMode, selectedDate) => {
+    if (viewMode === 'day') {
+        const day = toLocalDateString(selectedDate);
+        return { start: day, end: day };
+    }
+    const start = startOfWeek(selectedDate);
+    return { start: toLocalDateString(start), end: toLocalDateString(addDays(start, 6)) };
+};
+
+const byDateAndTime = (a, b) =>
+    a.appointmentDate.localeCompare(b.appointmentDate) || a.startTime.localeCompare(b.startTime);
 
 const DentistAppointmentsPage = () => {
     const { t, i18n } = useTranslation();
     const navigate = useNavigate();
-    const [user, setUser] = useState(null);
+    const user = useSession();
+    const dentistId = user?.id;
+
     const [appointments, setAppointments] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [selectedDate, setSelectedDate] = useState(new Date());
-    const [viewMode, setViewMode] = useState('day'); // 'day', 'week', 'calendar'
-    const calendarRef = React.useRef(null);
+    const [loadError, setLoadError] = useState(null);
+    const [selectedDate, setSelectedDate] = useState(() => new Date());
+    const [viewMode, setViewMode] = useState('day');
+    const [calendarRange, setCalendarRange] = useState(null);
 
-    // Get user on mount
-    useEffect(() => {
-        const userStr = localStorage.getItem('user');
-        if (!userStr) {
-            navigate('/login');
-        } else {
-            try {
-                const userData = JSON.parse(userStr);
-                setUser(userData);
-            } catch (e) {
-                console.error('Failed to parse user', e);
-                navigate('/login');
-            }
-        }
-    }, [navigate]);
+    const range = useMemo(
+        () => (viewMode === 'calendar' ? calendarRange : listRange(viewMode, selectedDate)),
+        [viewMode, calendarRange, selectedDate]
+    );
+    const rangeStart = range?.start;
+    const rangeEnd = range?.end;
 
-    // Fetch appointments
-    useEffect(() => {
-        if (!user) return;
-        if (viewMode === 'calendar') return;
-        fetchAppointments();
-    }, [user, selectedDate, viewMode]);
-
-    const fetchAppointments = async (customRange) => {
+    const loadAppointments = useCallback(async () => {
+        if (!dentistId || !rangeStart || !rangeEnd) return;
         setLoading(true);
+        setLoadError(null);
         try {
-            let start, end;
-
-            if (customRange) {
-                start = customRange.start;
-                end = customRange.end;
-            } else if (viewMode === 'day') {
-                start = new Date(selectedDate);
-                start.setHours(0, 0, 0, 0);
-                end = new Date(selectedDate);
-                end.setHours(23, 59, 59, 999);
-            } else {
-                // Week view - get Sunday to Saturday
-                const day = selectedDate.getDay();
-                start = new Date(selectedDate);
-                start.setDate(start.getDate() - day);
-                start.setHours(0, 0, 0, 0);
-                end = new Date(start);
-                end.setDate(end.getDate() + 6);
-                end.setHours(23, 59, 59, 999);
-            }
-
-            const params = {
-                start: start.toISOString(),
-                end: end.toISOString(),
-                dentistId: user.id // Only fetch dentist's own appointments
-            };
-
-            const response = await getCalendarAppointments(params);
-            if (response?.success) {
-                // Sort by date and time
-                const sorted = (response.data || []).sort((a, b) => {
-                    const dateCompare = a.appointmentDate.localeCompare(b.appointmentDate);
-                    if (dateCompare !== 0) return dateCompare;
-                    return a.startTime.localeCompare(b.startTime);
-                });
-                setAppointments(sorted);
-            }
+            const response = await getCalendarAppointments({ start: rangeStart, end: rangeEnd, dentistId });
+            setAppointments([...(response?.data || [])].sort(byDateAndTime));
         } catch (error) {
-            console.error('Failed to fetch appointments', error);
+            setLoadError(error);
         } finally {
             setLoading(false);
         }
-    };
+    }, [dentistId, rangeStart, rangeEnd]);
 
-    // Date navigation
+    useEffect(() => {
+        loadAppointments();
+    }, [loadAppointments]);
+
+    const step = viewMode === 'day' ? 1 : 7;
     const goToday = () => setSelectedDate(new Date());
+    const goPrevious = () => setSelectedDate((date) => addDays(date, -step));
+    const goNext = () => setSelectedDate((date) => addDays(date, step));
 
-    const goPrevious = () => {
-        const newDate = new Date(selectedDate);
-        if (viewMode === 'day') {
-            newDate.setDate(newDate.getDate() - 1);
-        } else {
-            newDate.setDate(newDate.getDate() - 7);
-        }
-        setSelectedDate(newDate);
-    };
+    const rangeLabel = viewMode === 'day'
+        ? formatDate(rangeStart, i18n.language, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
+        : `${formatDate(rangeStart, i18n.language, { month: 'short', day: 'numeric' })} – ${formatDate(rangeEnd, i18n.language)}`;
 
-    const goNext = () => {
-        const newDate = new Date(selectedDate);
-        if (viewMode === 'day') {
-            newDate.setDate(newDate.getDate() + 1);
-        } else {
-            newDate.setDate(newDate.getDate() + 7);
-        }
-        setSelectedDate(newDate);
-    };
-
-    // Format date
-    const formatDate = (date) => {
-        const locale = i18n.language === 'th' ? 'th-TH' : 'en-US';
-        return date.toLocaleDateString(locale, {
-            weekday: 'long',
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric'
-        });
-    };
-
-    const formatWeekRange = () => {
-        const day = selectedDate.getDay();
-        const start = new Date(selectedDate);
-        start.setDate(start.getDate() - day);
-        const end = new Date(start);
-        end.setDate(end.getDate() + 6);
-
-        const locale = i18n.language === 'th' ? 'th-TH' : 'en-US';
-        const options = { month: 'short', day: 'numeric' };
-        return `${start.toLocaleDateString(locale, options)} - ${end.toLocaleDateString(locale, options)}, ${end.getFullYear()}`;
-    };
-
-    // Status styling
-    const getStatusInfo = (status) => {
-        const statusMap = {
-            'scheduled': {
-                color: 'bg-blue-50 text-blue-700 border-blue-200',
-                icon: Clock3,
-                label: t('dentistAppointments.status.scheduled') || 'Scheduled'
-            },
-            'confirmed': {
-                color: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                icon: CheckCircle2,
-                label: t('dentistAppointments.status.confirmed') || 'Confirmed'
-            },
-            'in-progress': {
-                color: 'bg-amber-50 text-amber-700 border-amber-200',
-                icon: Activity,
-                label: t('dentistAppointments.status.inProgress') || 'In Progress'
-            },
-            'completed': {
-                color: 'bg-slate-50 text-slate-600 border-slate-200',
-                icon: CheckCircle2,
-                label: t('dentistAppointments.status.completed') || 'Completed'
-            },
-            'cancelled': {
-                color: 'bg-red-50 text-red-600 border-red-200',
-                icon: XCircle,
-                label: t('dentistAppointments.status.cancelled') || 'Cancelled'
-            },
-            'no-show': {
-                color: 'bg-gray-50 text-gray-600 border-gray-200',
-                icon: AlertCircle,
-                label: t('dentistAppointments.status.noShow') || 'No Show'
-            }
-        };
-        return statusMap[status] || statusMap['scheduled'];
-    };
-
-    // Group appointments by date (for week view)
-    const groupByDate = (appointments) => {
-        const grouped = {};
-        appointments.forEach(app => {
-            if (!grouped[app.appointmentDate]) {
-                grouped[app.appointmentDate] = [];
-            }
-            grouped[app.appointmentDate].push(app);
-        });
-        return grouped;
-    };
-
-    // Format time for display
-    const formatTime = (time) => {
-        if (!time) return '';
-        return time.substring(0, 5);
-    };
-
-    // Handle start treatment
     const handleStartTreatment = (appointment) => {
-        const patientName = appointment.patient
-            ? `${appointment.patient.firstName} ${appointment.patient.lastName}`
-            : '';
-        navigate('/dashboard/treatments', { state: { searchTerm: patientName } });
+        navigate('/dashboard/treatments', { state: { patientHN: appointment.patient?.hn || appointment.patientHN } });
     };
 
-    if (!user) {
-        return (
-            <div className="min-h-screen flex items-center justify-center bg-gray-50">
-                <Loader2 className="w-8 h-8 text-teal-600 animate-spin" />
+    const serviceLabel = (appointment) => {
+        const key = serviceLabelKey(appointment.serviceType);
+        return key ? t(key) : appointment.serviceType || '-';
+    };
+
+    const handleCalendarDates = useCallback((dateInfo) => {
+        const lastDay = addDays(dateInfo.end, -1);
+        const next = { start: toLocalDateString(dateInfo.start), end: toLocalDateString(lastDay) };
+        setCalendarRange((current) => (current && current.start === next.start && current.end === next.end ? current : next));
+    }, []);
+
+    const calendarEvents = useMemo(() => appointments.map((appointment) => ({
+        id: appointment.id,
+        title: personName(appointment.patient) || t('dentistAppointments.unknownPatient'),
+        start: `${appointment.appointmentDate}T${toTime24h(appointment.startTime)}`,
+        end: `${appointment.appointmentDate}T${toTime24h(appointment.endTime)}`,
+        classNames: appointmentEventClasses(appointment.status),
+        extendedProps: { appointment },
+    })), [appointments, t]);
+
+    const groupedAppointments = useMemo(() => appointments.reduce((groups, appointment) => {
+        (groups[appointment.appointmentDate] ||= []).push(appointment);
+        return groups;
+    }, {}), [appointments]);
+
+    const viewButton = (mode, label, icon = null) => (
+        <button
+            type="button"
+            onClick={() => setViewMode(mode)}
+            aria-pressed={viewMode === mode}
+            className={`flex min-h-[44px] items-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors ${viewMode === mode ? 'bg-brand text-white' : 'text-brand-dark hover:bg-brand-light'}`}
+        >
+            {icon}
+            {label}
+        </button>
+    );
+
+    const treatButton = (appointment, className = BUTTON_PRIMARY) => TREATABLE_STATUSES.includes(appointment.status) && (
+        <button type="button" onClick={() => handleStartTreatment(appointment)} className={className}>
+            <Activity className="h-4 w-4" aria-hidden="true" />
+            {t('dentistAppointments.startTreatment')}
+        </button>
+    );
+
+    const renderDayView = () => (
+        <ul className="space-y-4">
+            {appointments.map((appointment) => {
+                const phone = appointment.patient?.phone;
+                return (
+                    <li key={appointment.id} className={`${CARD} overflow-hidden`}>
+                        <div className="flex flex-col lg:flex-row">
+                            <div className="flex items-center justify-center gap-3 bg-brand-light p-4 text-brand-dark lg:w-40 lg:flex-col lg:gap-1">
+                                <Clock className="h-6 w-6 text-brand" aria-hidden="true" />
+                                <span className="text-2xl font-semibold">{toTime24h(appointment.startTime)}</span>
+                                <span className="text-sm">– {toTime24h(appointment.endTime)}</span>
+                            </div>
+                            <div className="flex flex-1 flex-col gap-4 p-5 lg:flex-row lg:items-start lg:justify-between">
+                                <div className="flex-1">
+                                    <div className="mb-3 flex items-center gap-3">
+                                        <span className="rounded-lg bg-brand-light p-2 text-brand" aria-hidden="true">
+                                            <User className="h-5 w-5" />
+                                        </span>
+                                        <div>
+                                            <h3 className="text-lg font-semibold text-brand-dark">
+                                                {personName(appointment.patient) || t('dentistAppointments.unknownPatient')}
+                                            </h3>
+                                            <span className="font-mono text-sm text-body">HN: {appointment.patient?.hn || '-'}</span>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-1 gap-3 text-sm text-body sm:grid-cols-2">
+                                        <span className="flex items-center gap-2">
+                                            <Phone className="h-4 w-4 text-brand" aria-hidden="true" />
+                                            {phone || '-'}
+                                        </span>
+                                        <span className="flex items-center gap-2">
+                                            <Stethoscope className="h-4 w-4 text-brand" aria-hidden="true" />
+                                            {serviceLabel(appointment)}
+                                        </span>
+                                    </div>
+                                    {appointment.notes && (
+                                        <p className="mt-3 rounded-lg border border-brand-light bg-brand-light/30 p-3 text-sm text-body">
+                                            <strong className="text-brand-dark">{t('dentistAppointments.notes')}:</strong> {appointment.notes}
+                                        </p>
+                                    )}
+                                </div>
+                                <div className="flex flex-col items-start gap-3 lg:items-end">
+                                    <StatusBadge status={appointment.status} type="appointment" />
+                                    <div className="flex flex-wrap gap-2">
+                                        {treatButton(appointment)}
+                                        {phone && (
+                                            <a href={`tel:${phone}`} className={BUTTON_SECONDARY}>
+                                                <Phone className="h-4 w-4" aria-hidden="true" />
+                                                {t('dentistAppointments.call')}
+                                            </a>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </li>
+                );
+            })}
+        </ul>
+    );
+
+    const renderWeekView = () => (
+        <div className="space-y-6">
+            {Object.entries(groupedAppointments).map(([date, dayAppointments]) => {
+                const isToday = date === toLocalDateString(new Date());
+                return (
+                    <section key={date} aria-label={formatDate(date, i18n.language, { weekday: 'long', month: 'long', day: 'numeric' })}>
+                        <div className={`mb-3 flex items-center gap-3 rounded-xl border px-4 py-3 ${isToday ? 'border-brand bg-brand-light' : 'border-brand-light bg-white'}`}>
+                            <CalendarDays className="h-5 w-5 text-brand" aria-hidden="true" />
+                            <span className="font-semibold text-brand-dark">
+                                {formatDate(date, i18n.language, { weekday: 'long', month: 'long', day: 'numeric' })}
+                            </span>
+                            {isToday && (
+                                <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-medium text-white">
+                                    {t('dentistAppointments.today')}
+                                </span>
+                            )}
+                            <span className="ml-auto text-sm text-body">
+                                {t('dentistAppointments.appointmentCount', { count: dayAppointments.length })}
+                            </span>
+                        </div>
+                        <ul className="space-y-3 sm:pl-4">
+                            {dayAppointments.map((appointment) => (
+                                <li key={appointment.id} className={`${CARD} flex flex-col gap-4 p-4 sm:flex-row sm:items-center`}>
+                                    <span className="flex items-center gap-2 font-semibold text-brand-dark sm:w-28">
+                                        <Clock className="h-4 w-4 text-brand" aria-hidden="true" />
+                                        {toTime24h(appointment.startTime)}
+                                    </span>
+                                    <div className="flex-1">
+                                        <p className="font-medium text-brand-dark">
+                                            {personName(appointment.patient) || t('dentistAppointments.unknownPatient')}
+                                        </p>
+                                        <p className="text-sm text-body">{serviceLabel(appointment)}</p>
+                                    </div>
+                                    <StatusBadge status={appointment.status} type="appointment" />
+                                    {treatButton(appointment, BUTTON_SECONDARY)}
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                );
+            })}
+        </div>
+    );
+
+    const renderCalendarView = () => (
+        <div className={`${CARD} p-3 sm:p-6 ${CALENDAR_THEME_CLASSES}`}>
+            <FullCalendar
+                plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
+                initialView="dayGridMonth"
+                headerToolbar={{ left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay' }}
+                buttonText={{
+                    today: t('dentistAppointments.today'),
+                    month: t('dentistAppointments.viewMonth'),
+                    week: t('dentistAppointments.viewWeek'),
+                    day: t('dentistAppointments.viewDay'),
+                }}
+                slotMinTime="08:00:00"
+                slotMaxTime="21:00:00"
+                allDaySlot={false}
+                height="auto"
+                datesSet={handleCalendarDates}
+                events={calendarEvents}
+                eventClick={(info) => {
+                    const { appointment } = info.event.extendedProps;
+                    if (TREATABLE_STATUSES.includes(appointment.status)) handleStartTreatment(appointment);
+                }}
+                locale={i18n.language}
+                nowIndicator
+            />
+        </div>
+    );
+
+    const isListView = viewMode !== 'calendar';
+
+    let content;
+    if (!isListView) {
+        content = renderCalendarView();
+    } else if (loading) {
+        content = (
+            <div className="flex items-center justify-center py-20" role="status">
+                <Loader2 className="h-10 w-10 animate-spin text-brand" aria-hidden="true" />
+                <span className="sr-only">{t('dentistAppointments.loading')}</span>
             </div>
         );
+    } else if (loadError) {
+        content = null;
+    } else if (appointments.length === 0) {
+        content = (
+            <div className={`${CARD} p-12 text-center`}>
+                <span className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-brand-light" aria-hidden="true">
+                    <Calendar className="h-10 w-10 text-brand" />
+                </span>
+                <h2 className="mb-2 text-lg font-semibold text-brand-dark">{t('dentistAppointments.noAppointments')}</h2>
+                <p className="text-body">
+                    {viewMode === 'day' ? t('dentistAppointments.noAppointmentsDay') : t('dentistAppointments.noAppointmentsWeek')}
+                </p>
+            </div>
+        );
+    } else {
+        content = viewMode === 'day' ? renderDayView() : renderWeekView();
     }
 
-    const groupedAppointments = viewMode === 'week' ? groupByDate(appointments) : null;
-
     return (
-        <DashboardLayout title={t('dentistAppointments.title') || 'My Appointments'}>
-            {/* Header */}
+        <DashboardLayout title={t('dentistAppointments.title')}>
             <div className="mb-6">
-                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div>
-                        <h1 className="text-2xl font-bold text-gradient-brand flex items-center gap-3">
-                            <div className="bg-teal-100 p-2.5 rounded-xl">
-                                <CalendarDays className="w-6 h-6 text-teal-600" />
-                            </div>
-                            {t('dentistAppointments.header') || 'My Appointments'}
+                        <h1 className="flex items-center gap-3 text-2xl font-semibold text-brand-dark sm:text-3xl">
+                            <span className="rounded-xl bg-brand-light p-2.5 text-brand" aria-hidden="true">
+                                <CalendarDays className="h-6 w-6" />
+                            </span>
+                            {t('dentistAppointments.header')}
                         </h1>
-                        <p className="text-text-secondary mt-1 ml-12">
-                            {t('dentistAppointments.subtitle') || 'View and manage your scheduled appointments'}
-                        </p>
+                        <p className="mt-1 text-body">{t('dentistAppointments.subtitle')}</p>
                     </div>
-
-                    {/* View Mode Toggle */}
-                    <div className="flex items-center gap-3">
-                        <div className="bg-white rounded-xl p-1 border border-slate-200 shadow-sm flex">
-                            <button
-                                onClick={() => setViewMode('day')}
-                                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${viewMode === 'day'
-                                    ? 'bg-teal-600 text-white shadow-sm'
-                                    : 'text-slate-600 hover:bg-slate-50'
-                                    }`}
-                            >
-                                {t('dentistAppointments.viewDay') || 'Day'}
-                            </button>
-                            <button
-                                onClick={() => setViewMode('week')}
-                                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${viewMode === 'week'
-                                    ? 'bg-teal-600 text-white shadow-sm'
-                                    : 'text-slate-600 hover:bg-slate-50'
-                                    }`}
-                            >
-                                {t('dentistAppointments.viewWeek') || 'Week'}
-                            </button>
-                            <button
-                                onClick={() => setViewMode('calendar')}
-                                className={`px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-all ${viewMode === 'calendar'
-                                    ? 'bg-teal-600 text-white shadow-sm'
-                                    : 'text-slate-600 hover:bg-slate-50'
-                                    }`}
-                            >
-                                <CalendarCheck size={16} />
-                                {t('dentistAppointments.viewCalendar') || 'Calendar'}
-                            </button>
-                        </div>
+                    <div className="flex w-fit rounded-xl border border-brand-light bg-white p-1" role="group" aria-label={t('dentistAppointments.viewModes')}>
+                        {viewButton('day', t('dentistAppointments.viewDay'))}
+                        {viewButton('week', t('dentistAppointments.viewWeek'))}
+                        {viewButton('calendar', t('dentistAppointments.viewCalendar'), <CalendarCheck size={16} aria-hidden="true" />)}
                     </div>
                 </div>
 
-                {/* Date Navigation - Only show if NOT in calendar mode */}
-                {viewMode !== 'calendar' && (
-                    <div className="mt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
-                        <div className="flex items-center gap-3">
-                            <button
-                                onClick={goPrevious}
-                                className="p-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors"
-                            >
-                                <ChevronLeft size={20} />
-                            </button>
-                            <button
-                                onClick={goToday}
-                                className="px-4 py-2 bg-teal-50 hover:bg-teal-100 text-teal-700 font-medium rounded-lg transition-colors text-sm"
-                            >
-                                {t('dentistAppointments.today') || 'Today'}
-                            </button>
-                            <button
-                                onClick={goNext}
-                                className="p-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors"
-                            >
-                                <ChevronRight size={20} />
-                            </button>
-                        </div>
-
+                {isListView && (
+                    <div className={`${CARD} mt-6 flex flex-col items-start justify-between gap-4 p-4 sm:flex-row sm:items-center`}>
                         <div className="flex items-center gap-2">
-                            <Calendar className="w-5 h-5 text-teal-600" />
-                            <span className="text-lg font-semibold text-slate-800">
-                                {viewMode === 'day' ? formatDate(selectedDate) : formatWeekRange()}
-                            </span>
+                            <button type="button" onClick={goPrevious} className={ICON_BUTTON} aria-label={t(viewMode === 'day' ? 'dentistAppointments.previousDay' : 'dentistAppointments.previousWeek')}>
+                                <ChevronLeft size={20} aria-hidden="true" />
+                            </button>
+                            <button type="button" onClick={goToday} className={BUTTON_SECONDARY}>
+                                {t('dentistAppointments.today')}
+                            </button>
+                            <button type="button" onClick={goNext} className={ICON_BUTTON} aria-label={t(viewMode === 'day' ? 'dentistAppointments.nextDay' : 'dentistAppointments.nextWeek')}>
+                                <ChevronRight size={20} aria-hidden="true" />
+                            </button>
                         </div>
-
-                        <div className="px-4 py-2 bg-slate-50 rounded-lg border border-slate-200">
-                            <span className="text-slate-600 text-sm font-medium">
-                                {t('dentistAppointments.totalAppointments') || 'Total'}:
-                                <span className="text-teal-600 font-bold ml-1">{appointments.length}</span>
-                            </span>
-                        </div>
+                        <p className="flex items-center gap-2 text-lg font-semibold text-brand-dark" aria-live="polite">
+                            <Calendar className="h-5 w-5 text-brand" aria-hidden="true" />
+                            {rangeLabel}
+                        </p>
+                        <p className="rounded-lg border border-brand-light px-4 py-2 text-sm font-medium text-body">
+                            {t('dentistAppointments.totalAppointments')}:
+                            <span className="ml-1 font-semibold text-brand">{appointments.length}</span>
+                        </p>
                     </div>
                 )}
             </div>
 
-            {/* Content */}
-            {loading && viewMode !== 'calendar' ? (
-                <div className="flex items-center justify-center py-20">
-                    <Loader2 className="w-10 h-10 text-teal-600 animate-spin" />
-                </div>
-            ) : (appointments.length === 0 && viewMode !== 'calendar') ? (
-                <div className="bg-white rounded-2xl border border-slate-100 p-12 text-center">
-                    <div className="bg-slate-50 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <Calendar className="w-10 h-10 text-slate-300" />
-                    </div>
-                    <h3 className="text-lg font-semibold text-gradient-brand mb-2">
-                        {t('dentistAppointments.noAppointments') || 'No appointments'}
-                    </h3>
-                    <p className="text-slate-500">
-                        {viewMode === 'day'
-                            ? (t('dentistAppointments.noAppointmentsDay') || 'You have no appointments for this day.')
-                            : (t('dentistAppointments.noAppointmentsWeek') || 'You have no appointments for this week.')
-                        }
-                    </p>
-                </div>
-            ) : viewMode === 'day' ? (
-                /* Day View - Card List */
-                <div className="space-y-4">
-                    {appointments.map((appointment) => {
-                        const statusInfo = getStatusInfo(appointment.status);
-                        const StatusIcon = statusInfo.icon;
-                        const patientName = appointment.patient
-                            ? `${appointment.patient.firstName} ${appointment.patient.lastName}`
-                            : 'Unknown Patient';
-                        const patientHN = appointment.patient?.hn || '-';
-                        const patientPhone = appointment.patient?.phone || '-';
-
-                        return (
-                            <div
-                                key={appointment.id}
-                                className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden hover:shadow-md transition-shadow"
-                            >
-                                <div className="flex flex-col lg:flex-row">
-                                    {/* Time Block */}
-                                    <div className="lg:w-40 bg-gradient-to-br from-teal-500 to-teal-600 p-5 flex flex-col items-center justify-center text-white">
-                                        <Clock className="w-6 h-6 mb-2 opacity-80" />
-                                        <span className="text-2xl font-bold">
-                                            {formatTime(appointment.startTime)}
-                                        </span>
-                                        <span className="text-teal-100 text-sm">
-                                            - {formatTime(appointment.endTime)}
-                                        </span>
-                                    </div>
-
-                                    {/* Main Content */}
-                                    <div className="flex-1 p-5">
-                                        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-                                            {/* Patient Info */}
-                                            <div className="flex-1">
-                                                <div className="flex items-center gap-3 mb-3">
-                                                    <div className="bg-slate-100 p-2 rounded-lg">
-                                                        <User className="w-5 h-5 text-slate-600" />
-                                                    </div>
-                                                    <div>
-                                                        <h3 className="font-semibold text-gradient-brand text-lg">
-                                                            {patientName}
-                                                        </h3>
-                                                        <span className="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded font-mono">
-                                                            HN: {patientHN}
-                                                        </span>
-                                                    </div>
-                                                </div>
-
-                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                                                    <div className="flex items-center gap-2 text-text-secondary">
-                                                        <Phone className="w-4 h-4 text-slate-400" />
-                                                        <span>{patientPhone}</span>
-                                                    </div>
-                                                    <div className="flex items-center gap-2 text-text-secondary">
-                                                        <Stethoscope className="w-4 h-4 text-slate-400" />
-                                                        <span>{appointment.serviceType || '-'}</span>
-                                                    </div>
-                                                </div>
-
-                                                {appointment.notes && (
-                                                    <div className="mt-3 p-3 bg-amber-50 border border-amber-100 rounded-lg">
-                                                        <p className="text-sm text-amber-700">
-                                                            <strong>{t('dentistAppointments.notes') || 'Notes'}:</strong> {appointment.notes}
-                                                        </p>
-                                                    </div>
-                                                )}
-                                            </div>
-
-                                            {/* Status and Actions */}
-                                            <div className="flex flex-col items-start lg:items-end gap-3">
-                                                <div className={`px-4 py-2 rounded-lg border flex items-center gap-2 ${statusInfo.color}`}>
-                                                    <StatusIcon className="w-4 h-4" />
-                                                    <span className="font-medium text-sm">{statusInfo.label}</span>
-                                                </div>
-
-                                                <div className="flex gap-2">
-                                                    {(appointment.status === 'confirmed' || appointment.status === 'in-progress') && (
-                                                        <button
-                                                            onClick={() => handleStartTreatment(appointment)}
-                                                            className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors shadow-sm"
-                                                        >
-                                                            <Activity className="w-4 h-4" />
-                                                            {t('dentistAppointments.startTreatment') || 'Start Treatment'}
-                                                        </button>
-                                                    )}
-                                                    <a
-                                                        href={`tel:${patientPhone}`}
-                                                        className="bg-green-50 hover:bg-green-100 text-green-700 px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors border border-green-200"
-                                                    >
-                                                        <Phone className="w-4 h-4" />
-                                                        {t('dentistAppointments.call') || 'Call'}
-                                                    </a>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
-            ) : viewMode === 'calendar' ? (
-                <div className="bg-white rounded-2xl shadow-sm border border-brand-light p-6">
-                    <style>{`
-                        /* Brand-compliant FullCalendar styles */
-                        /* Colors: #CEE0F3 (light), #2D7C9C (brand), #214491 (dark) */
-                        .fc { font-family: inherit; }
-                        .fc-theme-standard td, .fc-theme-standard th { border-color: #CEE0F3; }
-                        .fc-col-header-cell { background-color: #CEE0F3; padding: 10px 0; }
-                        .fc-timegrid-slot { height: 3rem; }
-
-                        .fc-header-toolbar { margin-bottom: 1.5rem !important; }
-                        .fc-toolbar-title { font-size: 1.25rem !important; font-weight: 600 !important; color: #214491; }
-
-                        .fc-button-primary {
-                            background-color: #2D7C9C !important;
-                            border-color: #2D7C9C !important;
-                            font-weight: 500 !important;
-                            padding: 0.5rem 1rem !important;
-                            border-radius: 0.5rem !important;
-                        }
-                        .fc-button-primary:hover {
-                            background-color: #214491 !important;
-                            border-color: #214491 !important;
-                        }
-                        .fc-button-active {
-                            background-color: #214491 !important;
-                            border-color: #214491 !important;
-                        }
-
-                        .fc-event {
-                            border-radius: 4px;
-                            border: none;
-                            padding: 2px 4px;
-                            font-size: 0.85rem;
-                            cursor: pointer;
-                        }
-                        .fc-event:hover { filter: brightness(1.1); }
-
-                        .fc-day-today { background-color: rgba(206, 224, 243, 0.3) !important; }
-                    `}</style>
-
-                    <FullCalendar
-                        ref={calendarRef}
-                        plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
-                        initialView="dayGridMonth"
-                        headerToolbar={{
-                            left: 'prev,next today',
-                            center: 'title',
-                            right: 'dayGridMonth,timeGridWeek,timeGridDay'
-                        }}
-                        buttonText={{
-                            today: t('dentistAppointments.today') || 'Today',
-                            month: t('dentistAppointments.viewMonth') || 'Month',
-                            week: t('dentistAppointments.viewWeek') || 'Week',
-                            day: t('dentistAppointments.viewDay') || 'Day'
-                        }}
-                        slotMinTime="08:00:00"
-                        slotMaxTime="20:00:00"
-                        allDaySlot={false}
-                        height="auto"
-                        datesSet={(range) => fetchAppointments({ start: range.start, end: range.end })}
-                        events={appointments.map(app => {
-                            const statusInfo = getStatusInfo(app.status);
-                            const patientName = app.patient ? `${app.patient.firstName} ${app.patient.lastName}` : 'Unknown';
-
-                            return {
-                                id: app.id,
-                                title: `${formatTime(app.startTime)} ${patientName}`,
-                                start: `${app.appointmentDate}T${app.startTime}`,
-                                end: `${app.appointmentDate}T${app.endTime}`,
-                                backgroundColor: statusInfo.color.includes('bg-') ? '' : '#2D7C9C', // Fallback
-                                className: statusInfo.color.split(' ').filter(c => c.startsWith('bg-') || c.startsWith('text-')).join(' '),
-                                extendedProps: { ...app }
-                            };
-                        })}
-                        eventContent={(eventInfo) => {
-                            // Custom event rendering to use Tailwind classes properly
-                            const app = eventInfo.event.extendedProps;
-                            const statusInfo = getStatusInfo(app.status);
-                            return (
-                                <div className={`w-full h-full px-1 overflow-hidden text-xs rounded ${statusInfo.color}`}>
-                                    <div className="font-semibold">{eventInfo.event.title}</div>
-                                </div>
-                            );
-                        }}
-                        eventClick={() => {
-                            // Can show details or start treatment
-                            // For now, simpler handling or same as list view?
-                        }}
-                        locale={i18n.language}
-                        nowIndicator={true}
-                    />
-                </div>
-            ) : (
-                /* Week View - Grouped by Date */
-                <div className="space-y-6">
-                    {Object.entries(groupedAppointments).map(([date, dayAppointments]) => {
-                        const dateObj = new Date(date + 'T00:00:00');
-                        const locale = i18n.language === 'th' ? 'th-TH' : 'en-US';
-                        const isToday = new Date().toDateString() === dateObj.toDateString();
-
-                        return (
-                            <div key={date}>
-                                {/* Date Header */}
-                                <div className={`flex items-center gap-3 mb-3 px-4 py-3 rounded-xl ${isToday ? 'bg-teal-50 border border-teal-200' : 'bg-slate-50 border border-slate-100'
-                                    }`}>
-                                    <CalendarDays className={`w-5 h-5 ${isToday ? 'text-teal-600' : 'text-slate-500'}`} />
-                                    <span className={`font-semibold ${isToday ? 'text-teal-800' : 'text-slate-700'}`}>
-                                        {dateObj.toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' })}
-                                    </span>
-                                    {isToday && (
-                                        <span className="bg-teal-600 text-white text-xs px-2 py-0.5 rounded-full font-medium">
-                                            {t('dentistAppointments.today') || 'Today'}
-                                        </span>
-                                    )}
-                                    <span className="ml-auto text-sm text-slate-500">
-                                        {dayAppointments.length} {t('dentistAppointments.appointments') || 'appointments'}
-                                    </span>
-                                </div>
-
-                                {/* Appointments for this day */}
-                                <div className="space-y-3 pl-4">
-                                    {dayAppointments.map((appointment) => {
-                                        const statusInfo = getStatusInfo(appointment.status);
-                                        const StatusIcon = statusInfo.icon;
-                                        const patientName = appointment.patient
-                                            ? `${appointment.patient.firstName} ${appointment.patient.lastName}`
-                                            : 'Unknown Patient';
-
-                                        return (
-                                            <div
-                                                key={appointment.id}
-                                                className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex flex-col sm:flex-row sm:items-center gap-4 hover:shadow-md transition-shadow"
-                                            >
-                                                {/* Time */}
-                                                <div className="flex items-center gap-2 sm:w-32">
-                                                    <div className="bg-teal-50 p-2 rounded-lg">
-                                                        <Clock className="w-4 h-4 text-teal-600" />
-                                                    </div>
-                                                    <span className="font-semibold text-slate-700">
-                                                        {formatTime(appointment.startTime)}
-                                                    </span>
-                                                </div>
-
-                                                {/* Patient */}
-                                                <div className="flex-1">
-                                                    <p className="font-medium text-slate-800">{patientName}</p>
-                                                    <p className="text-sm text-slate-500">{appointment.serviceType || '-'}</p>
-                                                </div>
-
-                                                {/* Status */}
-                                                <div className={`px-3 py-1.5 rounded-lg border flex items-center gap-2 text-xs font-medium ${statusInfo.color}`}>
-                                                    <StatusIcon className="w-3.5 h-3.5" />
-                                                    {statusInfo.label}
-                                                </div>
-
-                                                {/* Actions */}
-                                                {(appointment.status === 'confirmed' || appointment.status === 'in-progress') && (
-                                                    <button
-                                                        onClick={() => handleStartTreatment(appointment)}
-                                                        className="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors border border-indigo-200"
-                                                    >
-                                                        <Activity className="w-4 h-4" />
-                                                        {t('dentistAppointments.treat') || 'Treat'}
-                                                    </button>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
-            )
-            }
-        </DashboardLayout >
+            <ErrorNotice error={loadError} title={t('dentistAppointments.loadFailed')} onRetry={loadAppointments} />
+            {content}
+        </DashboardLayout>
     );
 };
 

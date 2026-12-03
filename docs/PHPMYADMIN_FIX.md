@@ -10,7 +10,7 @@ The database tables are accessible via TCP connection (`127.0.0.1`) with `antimi
 
 **Tables exist when accessed correctly:**
 ```bash
-mysql -h 127.0.0.1 -u antimize -p'@Nt!mize09122025' paradisedental -e "SHOW TABLES;"
+mysql -h 127.0.0.1 -u antimize -p'<DB_PASSWORD>' paradisedental -e "SHOW TABLES;"
 ```
 
 **Output:**
@@ -43,7 +43,7 @@ mysql -u root paradisedental -e "SHOW TABLES;"
 1. **Logout from phpMyAdmin** (if logged in)
 2. **Login with these credentials:**
    - **Username:** `antimize`
-   - **Password:** `@Nt!mize09122025`
+   - **Password:** `<DB_PASSWORD>`
    - **Server:** `127.0.0.1`
 
 3. **Navigate to** `paradisedental` database
@@ -94,7 +94,7 @@ phpMyAdmin defaults to Unix socket connection with `root` user, which operates i
 The Node.js/Sequelize backend connects correctly because it uses:
 - Host: `127.0.0.1` (TCP connection)
 - User: `antimize`
-- Password: `@Nt!mize09122025`
+- Password: `<DB_PASSWORD>`
 
 All authentication endpoints work:
 - ✅ Login endpoint functional
@@ -118,7 +118,7 @@ This is the simplest solution and matches the application's database access patt
 2. **Logout** if currently logged in (click logout icon)
 3. **On login screen, enter:**
    - Username: `antimize`
-   - Password: `@Nt!mize09122025`
+   - Password: `<DB_PASSWORD>`
    - Server Choice: (leave as default or select "127.0.0.1")
 4. **Click "Go"**
 5. **Click on "paradisedental"** in left sidebar

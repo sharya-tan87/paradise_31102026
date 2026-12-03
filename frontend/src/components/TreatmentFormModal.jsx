@@ -1,252 +1,315 @@
-import React, { useEffect, useState } from 'react';
-import { useForm, Controller } from 'react-hook-form';
-import { X, Save, FileText, Check, AlertCircle } from 'lucide-react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { yupResolver } from '@hookform/resolvers/yup';
+import * as yup from 'yup';
+import { Loader2, Save } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import Modal from './ui/Modal';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, INPUT, INPUT_INVALID, LABEL } from './ui/styles';
 import { PROCEDURE_CODES } from '../config/procedureCodes';
+import { getDentists } from '../services/api';
+import { todayLocal } from '../utils/date';
+import { formatCurrency, personName, toDateOnly } from './clinical/format';
+import { TREATMENT_STATUSES, getStatusDefinition } from './clinical/status';
 
-const TOOTH_NUMBERS = Array.from({ length: 32 }, (_, i) => i + 1);
+const FORM_ID = 'treatment-form';
+const TOOTH_NUMBERS = Array.from({ length: 32 }, (_, index) => index + 1);
 
-const TreatmentFormModal = ({ isOpen, onClose, onSubmit, initialData, patient, isLoading, isViewMode = false }) => {
-    const { register, handleSubmit, control, watch, setValue, formState: { errors }, reset } = useForm({
-        defaultValues: {
-            treatmentDate: new Date().toISOString().split('T')[0],
-            procedureCodes: [],
-            toothNumbers: [],
-            description: '',
-            clinicalNotes: '',
-            estimatedCost: 0,
-            status: 'planned'
-        }
+const roundMoney = (value) => Math.round(Number(value) * 100) / 100;
+
+const proceduresTotal = (codes) => roundMoney(codes.reduce((sum, code) => {
+    const procedure = PROCEDURE_CODES.find((item) => item.code === code);
+    return sum + (procedure ? procedure.price : 0);
+}, 0));
+
+const toFormValues = (treatment) => ({
+    treatmentDate: toDateOnly(treatment?.treatmentDate) || todayLocal(),
+    status: treatment?.status || 'planned',
+    procedureCodes: treatment?.procedureCodes || [],
+    toothNumbers: treatment?.toothNumbers || [],
+    description: treatment?.description || '',
+    clinicalNotes: treatment?.clinicalNotes || '',
+    estimatedCost: treatment ? Number(treatment.estimatedCost) || 0 : 0,
+    performedBy: treatment?.performedBy || '',
+});
+
+// Mounted only while open, so every open starts from `initialData` with no leftover state
+const TreatmentFormDialog = ({ onClose, onSubmit, initialData, patient, isViewMode, requireDentist }) => {
+    const { t, i18n } = useTranslation();
+    const idPrefix = useId();
+    const fieldId = (name) => `${idPrefix}-${name}`;
+    const [submitError, setSubmitError] = useState(null);
+    const [dentists, setDentists] = useState([]);
+
+    const isEdit = Boolean(initialData) && !isViewMode;
+    const isInvoiced = Boolean(initialData?.invoiceId);
+
+    const schema = useMemo(() => yup.object({
+        treatmentDate: yup.string().required(t('treatmentForm.errors.dateRequired')),
+        status: yup.string().oneOf(TREATMENT_STATUSES).required(),
+        procedureCodes: yup.array().of(yup.string()).min(1, t('treatmentForm.errors.procedureRequired')),
+        toothNumbers: yup.array().of(yup.number()),
+        description: yup.string().max(2000, t('treatmentForm.errors.tooLong')),
+        clinicalNotes: yup.string().max(5000, t('treatmentForm.errors.tooLong')),
+        estimatedCost: yup.number()
+            .typeError(t('treatmentForm.errors.costInvalid'))
+            .min(0, t('treatmentForm.errors.costNegative'))
+            .required(t('treatmentForm.errors.costInvalid')),
+        performedBy: requireDentist
+            ? yup.string().required(t('treatmentForm.errors.dentistRequired'))
+            : yup.string(),
+    }), [t, requireDentist]);
+
+    const { register, handleSubmit, control, setValue, formState: { errors, isSubmitting, dirtyFields } } = useForm({
+        resolver: yupResolver(schema),
+        defaultValues: toFormValues(initialData),
     });
 
-    const [_selectedProcedures, _setSelectedProcedures] = useState([]);
-
     useEffect(() => {
-        if (isOpen) {
-            if (initialData) {
-                reset({
-                    treatmentDate: initialData.treatmentDate,
-                    procedureCodes: initialData.procedureCodes || [],
-                    toothNumbers: initialData.toothNumbers || [],
-                    description: initialData.description,
-                    clinicalNotes: initialData.clinicalNotes,
-                    estimatedCost: initialData.estimatedCost,
-                    status: initialData.status
-                });
-                // Calculate initial procedures for display/cost calc if needed
-            } else {
-                reset({
-                    treatmentDate: new Date().toISOString().split('T')[0],
-                    procedureCodes: [],
-                    toothNumbers: [],
-                    description: '',
-                    clinicalNotes: '',
-                    estimatedCost: 0,
-                    status: 'planned'
-                });
-            }
+        if (!requireDentist || isViewMode) return undefined;
+        let cancelled = false;
+        getDentists()
+            .then((response) => {
+                if (!cancelled) setDentists(response?.data || []);
+            })
+            .catch((error) => {
+                if (!cancelled) setSubmitError(error);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [requireDentist, isViewMode]);
+
+    // New records: the estimate follows the selected procedures until the user edits it
+    const changeProcedures = (field, codes) => {
+        field.onChange(codes);
+        if (!initialData && !dirtyFields.estimatedCost) setValue('estimatedCost', proceduresTotal(codes));
+    };
+
+    const submit = async (values) => {
+        setSubmitError(null);
+        const payload = {
+            treatmentDate: values.treatmentDate,
+            status: values.status,
+            procedureCodes: values.procedureCodes,
+            toothNumbers: values.toothNumbers,
+            description: values.description.trim(),
+            clinicalNotes: values.clinicalNotes.trim(),
+            estimatedCost: roundMoney(values.estimatedCost),
+        };
+        if (values.performedBy) payload.performedBy = values.performedBy;
+        try {
+            await onSubmit(payload);
+        } catch (error) {
+            setSubmitError(error);
         }
-    }, [isOpen, initialData, reset]);
+    };
 
-    // Auto-calculate cost based on selected procedures
-    const watchedProcedures = watch('procedureCodes');
+    const titleKey = isViewMode ? 'treatmentForm.viewTitle' : isEdit ? 'treatmentForm.editTitle' : 'treatmentForm.newTitle';
+    const inputClass = (name) => `${INPUT} ${errors[name] ? INPUT_INVALID : ''}`;
+    const fieldError = (name) => errors[name] && (
+        <p id={`${fieldId(name)}-error`} className={FIELD_ERROR}>{errors[name].message}</p>
+    );
+    const describedBy = (name) => (errors[name] ? `${fieldId(name)}-error` : undefined);
+    const showDentistSelect = requireDentist && !isViewMode;
 
-    useEffect(() => {
-        if (watchedProcedures && !initialData) { // Only auto-calc on new entires or explicitly if needed
-            const totalCost = watchedProcedures.reduce((sum, code) => {
-                const proc = PROCEDURE_CODES.find(p => p.code === code);
-                return sum + (proc ? proc.price : 0);
-            }, 0);
-            setValue('estimatedCost', totalCost);
-        }
-    }, [watchedProcedures, setValue, initialData]);
-
-    if (!isOpen) return null;
+    const footer = (
+        <>
+            <button type="button" onClick={onClose} className={BUTTON_SECONDARY} disabled={isSubmitting}>
+                {isViewMode ? t('treatmentForm.close') : t('common.cancel')}
+            </button>
+            {!isViewMode && (
+                <button type="submit" form={FORM_ID} disabled={isSubmitting} className={BUTTON_PRIMARY}>
+                    {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save size={18} aria-hidden="true" />}
+                    {t('treatmentForm.save')}
+                </button>
+            )}
+        </>
+    );
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm overflow-y-auto">
-            <div className="bg-white rounded-xl shadow-xl w-full max-w-3xl my-8 flex flex-col max-h-[90vh]">
-                {/* Header */}
-                <div className="flex justify-between items-center p-6 border-b border-gray-100 flex-shrink-0">
-                    <div>
-                        <h2 className="text-2xl font-bold text-primary-900">
-                            {isViewMode ? 'Treatment Details' : initialData ? 'Edit Treatment' : 'New Treatment Record'}
-                        </h2>
-                        <p className="text-gray-500 text-sm mt-1">
-                            Patient: <span className="font-semibold text-primary-700">{patient?.firstName} {patient?.lastName}</span> ({patient?.hn})
-                        </p>
-                    </div>
-                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
-                        <X size={24} />
-                    </button>
-                </div>
+        <Modal open onClose={onClose} title={t(titleKey)} error={submitError} footer={footer} size="xl">
+            <p className="mb-5 text-sm text-body">
+                {t('treatmentForm.patient')}: <span className="font-semibold text-brand-dark">{personName(patient)}</span> ({patient?.hn})
+                {isViewMode && initialData?.dentist && (
+                    <> · {t('treatmentForm.performedBy')}: <span className="font-semibold text-brand-dark">{personName(initialData.dentist)}</span></>
+                )}
+            </p>
 
-                {/* Form Content */}
-                <div className="p-6 overflow-y-auto flex-grow">
-                    <form id="treatment-form" onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-
-                        {/* Row 1: Date and Status */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <form id={FORM_ID} onSubmit={handleSubmit(submit)} className="space-y-6" noValidate>
+                <fieldset disabled={isViewMode} className="space-y-6">
+                    <div className={`grid grid-cols-1 gap-6 ${showDentistSelect ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
+                        <div>
+                            <label htmlFor={fieldId('treatmentDate')} className={LABEL}>{t('treatmentForm.date')}</label>
+                            <input
+                                id={fieldId('treatmentDate')}
+                                type="date"
+                                {...register('treatmentDate')}
+                                className={inputClass('treatmentDate')}
+                                aria-describedby={describedBy('treatmentDate')}
+                            />
+                            {fieldError('treatmentDate')}
+                        </div>
+                        <div>
+                            <label htmlFor={fieldId('status')} className={LABEL}>{t('treatmentForm.statusLabel')}</label>
+                            <select id={fieldId('status')} {...register('status')} className={inputClass('status')}>
+                                {TREATMENT_STATUSES.map((status) => (
+                                    <option key={status} value={status}>{t(getStatusDefinition('treatment', status).labelKey)}</option>
+                                ))}
+                            </select>
+                        </div>
+                        {showDentistSelect && (
                             <div>
-                                <label className="block text-sm font-semibold text-gray-700 mb-2">Treatment Date</label>
-                                <input
-                                    type="date"
-                                    disabled={isViewMode}
-                                    {...register('treatmentDate', { required: 'Date is required' })}
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none disabled:bg-gray-100"
-                                />
-                                {errors.treatmentDate && <span className="text-red-500 text-xs mt-1">{errors.treatmentDate.message}</span>}
-                            </div>
-                            <div>
-                                <label className="block text-sm font-semibold text-gray-700 mb-2">Status</label>
+                                <label htmlFor={fieldId('performedBy')} className={LABEL}>
+                                    {t('treatmentForm.performedBy')}<span aria-hidden="true"> *</span>
+                                </label>
                                 <select
-                                    disabled={isViewMode}
-                                    {...register('status', { required: 'Status is required' })}
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none disabled:bg-gray-100"
+                                    id={fieldId('performedBy')}
+                                    {...register('performedBy')}
+                                    className={inputClass('performedBy')}
+                                    aria-describedby={describedBy('performedBy')}
                                 >
-                                    <option value="planned">Planned</option>
-                                    <option value="in-progress">In Progress</option>
-                                    <option value="completed">Completed</option>
+                                    <option value="">{t('treatmentForm.selectDentist')}</option>
+                                    {dentists.map((dentist) => (
+                                        <option key={dentist.id} value={dentist.id}>{personName(dentist)}</option>
+                                    ))}
                                 </select>
+                                {fieldError('performedBy')}
                             </div>
-                        </div>
+                        )}
+                    </div>
 
-                        {/* Row 2: Tooth Selection */}
-                        <div>
-                            <label className="block text-sm font-semibold text-gray-700 mb-2">Tooth Numbers involved</label>
-                            <div className="p-4 border border-gray-200 rounded-lg bg-gray-50">
-                                <Controller
-                                    name="toothNumbers"
-                                    control={control}
-                                    render={({ field }) => (
-                                        <div className="flex flex-wrap gap-2">
-                                            {TOOTH_NUMBERS.map(num => (
-                                                <button
-                                                    key={num}
-                                                    type="button"
-                                                    disabled={isViewMode}
-                                                    onClick={() => {
-                                                        const current = field.value || [];
-                                                        const updated = current.includes(num)
-                                                            ? current.filter(n => n !== num)
-                                                            : [...current, num];
-                                                        field.onChange(updated);
-                                                    }}
-                                                    className={`w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center transition-colors ${(field.value || []).includes(num)
-                                                            ? 'bg-teal-600 text-white shadow-md'
-                                                            : 'bg-white text-gray-600 border border-gray-300 hover:border-teal-400'
-                                                        }`}
-                                                >
-                                                    {num}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    )}
-                                />
-                                <p className="text-xs text-gray-500 mt-2">Select all teeth that apply to this treatment.</p>
-                            </div>
-                        </div>
-
-                        {/* Row 3: Procedures */}
-                        <div>
-                            <label className="block text-sm font-semibold text-gray-700 mb-2">Procedures</label>
+                    <fieldset>
+                        <legend className={LABEL}>{t('treatmentForm.teeth')}</legend>
+                        <div className="rounded-lg border border-brand-light p-4">
                             <Controller
-                                name="procedureCodes"
+                                name="toothNumbers"
                                 control={control}
-                                rules={{ required: 'At least one procedure is required' }}
                                 render={({ field }) => (
-                                    <div className="space-y-2 max-h-48 overflow-y-auto border border-gray-200 rounded-lg p-3">
-                                        {PROCEDURE_CODES.map(proc => (
-                                            <label key={proc.code} className="flex items-center gap-3 p-2 hover:bg-gray-50 rounded cursor-pointer">
-                                                <input
-                                                    type="checkbox"
-                                                    disabled={isViewMode}
-                                                    checked={(field.value || []).includes(proc.code)}
-                                                    onChange={(e) => {
-                                                        const checked = e.target.checked;
-                                                        const current = field.value || [];
-                                                        const updated = checked
-                                                            ? [...current, proc.code]
-                                                            : current.filter(c => c !== proc.code);
-                                                        field.onChange(updated);
-                                                    }}
-                                                    className="w-4 h-4 text-teal-600 rounded border-gray-300 focus:ring-teal-500"
-                                                />
-                                                <div className="flex-grow flex justify-between">
-                                                    <span className="text-gray-900 font-medium">{proc.code} - {proc.label}</span>
-                                                    <span className="text-gray-500">฿{proc.price.toLocaleString()}</span>
-                                                </div>
-                                            </label>
-                                        ))}
+                                    <div className="flex flex-wrap gap-2">
+                                        {TOOTH_NUMBERS.map((number) => {
+                                            const selected = (field.value || []).includes(number);
+                                            return (
+                                                <button
+                                                    key={number}
+                                                    type="button"
+                                                    aria-pressed={selected}
+                                                    aria-label={t('treatmentForm.toothLabel', { number })}
+                                                    onClick={() => field.onChange(selected
+                                                        ? field.value.filter((value) => value !== number)
+                                                        : [...(field.value || []), number].sort((a, b) => a - b))}
+                                                    className={`flex h-11 w-11 items-center justify-center rounded-full text-sm font-semibold transition-colors disabled:cursor-not-allowed ${selected
+                                                        ? 'bg-brand text-white'
+                                                        : 'border border-brand-light bg-white text-body hover:border-brand'}`}
+                                                >
+                                                    {number}
+                                                </button>
+                                            );
+                                        })}
                                     </div>
                                 )}
                             />
-                            {errors.procedureCodes && <span className="text-red-500 text-xs mt-1">{errors.procedureCodes.message}</span>}
+                            <p className="mt-2 text-sm text-body">{t('treatmentForm.teethHint')}</p>
                         </div>
+                    </fieldset>
 
-                        {/* Row 4: Description & Notes */}
-                        <div className="space-y-4">
-                            <div>
-                                <label className="block text-sm font-semibold text-gray-700 mb-2">Description</label>
-                                <textarea
-                                    disabled={isViewMode}
-                                    {...register('description')}
-                                    rows={2}
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none disabled:bg-gray-100"
-                                    placeholder="Brief description of the treatment..."
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-sm font-semibold text-gray-700 mb-2">Clinical Notes</label>
-                                <textarea
-                                    disabled={isViewMode}
-                                    {...register('clinicalNotes')}
-                                    rows={4}
-                                    className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none disabled:bg-gray-100"
-                                    placeholder="Detailed clinical findings, materials used, etc..."
-                                />
-                            </div>
+                    <fieldset aria-describedby={describedBy('procedureCodes')}>
+                        <legend className={LABEL}>{t('treatmentForm.procedures')}<span aria-hidden="true"> *</span></legend>
+                        <Controller
+                            name="procedureCodes"
+                            control={control}
+                            render={({ field }) => (
+                                <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-brand-light p-2">
+                                    {PROCEDURE_CODES.map((procedure) => (
+                                        <label key={procedure.code} className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded px-2 hover:bg-brand-light/40">
+                                            <input
+                                                type="checkbox"
+                                                checked={(field.value || []).includes(procedure.code)}
+                                                onChange={(event) => changeProcedures(field, event.target.checked
+                                                    ? [...(field.value || []), procedure.code]
+                                                    : field.value.filter((code) => code !== procedure.code))}
+                                                className="h-4 w-4 accent-brand"
+                                            />
+                                            <span className="flex flex-1 justify-between gap-3 text-body">
+                                                <span className="font-medium">{procedure.code} - {procedure.label}</span>
+                                                <span>{formatCurrency(procedure.price, i18n.language)}</span>
+                                            </span>
+                                        </label>
+                                    ))}
+                                </div>
+                            )}
+                        />
+                        {fieldError('procedureCodes')}
+                    </fieldset>
+
+                    <div>
+                        <label htmlFor={fieldId('description')} className={LABEL}>{t('treatmentForm.description')}</label>
+                        <textarea
+                            id={fieldId('description')}
+                            {...register('description')}
+                            rows={2}
+                            className={inputClass('description')}
+                            placeholder={t('treatmentForm.descriptionPlaceholder')}
+                            aria-describedby={describedBy('description')}
+                        />
+                        {fieldError('description')}
+                    </div>
+                    <div>
+                        <label htmlFor={fieldId('clinicalNotes')} className={LABEL}>{t('treatmentForm.clinicalNotes')}</label>
+                        <textarea
+                            id={fieldId('clinicalNotes')}
+                            {...register('clinicalNotes')}
+                            rows={4}
+                            className={inputClass('clinicalNotes')}
+                            placeholder={t('treatmentForm.clinicalNotesPlaceholder')}
+                            aria-describedby={describedBy('clinicalNotes')}
+                        />
+                        {fieldError('clinicalNotes')}
+                    </div>
+
+                    <div>
+                        <label htmlFor={fieldId('estimatedCost')} className={LABEL}>{t('treatmentForm.estimatedCost')}</label>
+                        <div className="relative">
+                            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-body" aria-hidden="true">฿</span>
+                            <input
+                                id={fieldId('estimatedCost')}
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                inputMode="decimal"
+                                disabled={isInvoiced}
+                                {...register('estimatedCost', { valueAsNumber: true })}
+                                className={`${inputClass('estimatedCost')} pl-8`}
+                                aria-describedby={[describedBy('estimatedCost'), isInvoiced ? fieldId('invoiced') : null].filter(Boolean).join(' ') || undefined}
+                            />
                         </div>
-
-                        {/* Row 5: Cost */}
-                        <div>
-                            <label className="block text-sm font-semibold text-gray-700 mb-2">Estimated Cost (฿)</label>
-                            <div className="relative">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">฿</span>
-                                <input
-                                    type="number"
-                                    disabled={isViewMode}
-                                    {...register('estimatedCost', { min: 0, required: 'Cost is required' })}
-                                    className="w-full pl-8 pr-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none disabled:bg-gray-100 font-mono"
-                                />
-                            </div>
-                        </div>
-
-                    </form>
-                </div>
-
-                {/* Footer */}
-                <div className="p-6 border-t border-gray-100 flex justify-end gap-3 flex-shrink-0 bg-gray-50 rounded-b-xl">
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="px-6 py-2.5 border border-gray-300 rounded-lg text-gray-700 font-medium hover:bg-white transition-colors"
-                    >
-                        {isViewMode ? 'Close' : 'Cancel'}
-                    </button>
-                    {!isViewMode && (
-                        <button
-                            type="submit"
-                            form="treatment-form"
-                            disabled={isLoading}
-                            className="px-6 py-2.5 bg-teal-600 text-white rounded-lg font-medium hover:bg-teal-700 shadow-md flex items-center gap-2 transition-all disabled:opacity-70 disabled:cursor-not-allowed"
-                        >
-                            {isLoading ? 'Saving...' : <><Save size={20} /> Save Record</>}
-                        </button>
-                    )}
-                </div>
-            </div>
-        </div>
+                        {fieldError('estimatedCost')}
+                        {isInvoiced && !isViewMode && (
+                            <p id={fieldId('invoiced')} className="mt-1 text-sm text-body">{t('treatmentForm.invoicedCostLocked')}</p>
+                        )}
+                    </div>
+                </fieldset>
+            </form>
+        </Modal>
     );
 };
+
+/**
+ * Create, edit or view a treatment record.
+ * `requireDentist` (true for non-dentist users) adds a required "performed by" dentist selector.
+ * `onSubmit(payload)` must return a promise; a rejection is shown inside the modal.
+ */
+const TreatmentFormModal = ({ isOpen, onClose, onSubmit, initialData = null, patient, isViewMode = false, requireDentist = false }) => (
+    isOpen ? (
+        <TreatmentFormDialog
+            onClose={onClose}
+            onSubmit={onSubmit}
+            initialData={initialData}
+            patient={patient}
+            isViewMode={isViewMode}
+            requireDentist={requireDentist}
+        />
+    ) : null
+);
 
 export default TreatmentFormModal;

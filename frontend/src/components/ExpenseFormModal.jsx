@@ -1,163 +1,160 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
-import { X, Save, Loader2, DollarSign } from 'lucide-react';
+import { yupResolver } from '@hookform/resolvers/yup';
+import * as yup from 'yup';
+import { Save, Loader2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import Modal from './ui/Modal';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, INPUT, INPUT_INVALID, LABEL } from './ui/styles';
+import { todayLocal } from '../utils/date';
+import { roundMoney } from '../utils/money';
 
-const CATEGORIES = [
-    'Salaries',
-    'Supplies',
-    'Utilities',
-    'Rent',
-    'Equipment',
-    'Marketing',
-    'Other'
-];
+const FORM_ID = 'expense-form';
+const MAX_AMOUNT = 99999999.99; // DECIMAL(10, 2)
+const MAX_TEXT = 255;
 
-const ExpenseFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading }) => {
-    const isEditMode = !!initialData?.id;
+const emptyExpense = () => ({
+    expenseDate: todayLocal(),
+    category: 'Supplies',
+    description: '',
+    amount: '',
+    vendor: '',
+    receiptUrl: ''
+});
+
+const isHttpUrl = (value) => {
+    try {
+        return ['http:', 'https:'].includes(new URL(value).protocol);
+    } catch {
+        return false;
+    }
+};
+
+const buildSchema = (t, categories) => yup.object({
+    expenseDate: yup.string()
+        .required(t('expenseInventory.expenseForm.errors.dateRequired'))
+        .matches(/^\d{4}-\d{2}-\d{2}$/, t('expenseInventory.expenseForm.errors.dateRequired')),
+    category: yup.string()
+        .oneOf(categories, t('expenseInventory.expenseForm.errors.categoryRequired'))
+        .required(t('expenseInventory.expenseForm.errors.categoryRequired')),
+    description: yup.string()
+        .trim()
+        .required(t('expenseInventory.expenseForm.errors.descriptionRequired'))
+        .max(2000, t('expenseInventory.expenseForm.errors.tooLong', { max: 2000 })),
+    amount: yup.number()
+        .transform((value, original) => (original === '' ? undefined : value))
+        .typeError(t('expenseInventory.expenseForm.errors.amountRequired'))
+        .required(t('expenseInventory.expenseForm.errors.amountRequired'))
+        .moreThan(0, t('expenseInventory.expenseForm.errors.amountPositive'))
+        .max(MAX_AMOUNT, t('expenseInventory.expenseForm.errors.amountTooLarge'))
+        .test('cents', t('expenseInventory.expenseForm.errors.amountCents'), (value) => value === undefined || roundMoney(value) === value),
+    vendor: yup.string().trim().max(MAX_TEXT, t('expenseInventory.expenseForm.errors.tooLong', { max: MAX_TEXT })),
+    receiptUrl: yup.string()
+        .trim()
+        .max(MAX_TEXT, t('expenseInventory.expenseForm.errors.tooLong', { max: MAX_TEXT }))
+        .test('http-url', t('expenseInventory.expenseForm.errors.receiptUrl'), (value) => !value || isHttpUrl(value))
+});
+
+const ExpenseFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, error, categories }) => {
+    const { t } = useTranslation();
+    const isEditMode = Boolean(initialData?.id);
+    const schema = useMemo(() => buildSchema(t, categories), [t, categories]);
 
     const { register, handleSubmit, reset, formState: { errors } } = useForm({
-        defaultValues: {
-            expenseDate: new Date().toISOString().split('T')[0],
-            category: 'Supplies',
-            description: '',
-            amount: '',
-            vendor: '',
-            receiptUrl: ''
-        }
+        resolver: yupResolver(schema),
+        defaultValues: emptyExpense()
     });
 
     useEffect(() => {
-        if (isOpen && initialData) {
-            reset({
-                expenseDate: initialData.expenseDate || new Date().toISOString().split('T')[0],
-                category: initialData.category || 'Supplies',
-                description: initialData.description || '',
-                amount: initialData.amount || '',
-                vendor: initialData.vendor || '',
-                receiptUrl: initialData.receiptUrl || ''
-            });
-        } else if (isOpen) {
-            reset({
-                expenseDate: new Date().toISOString().split('T')[0],
-                category: 'Supplies',
-                description: '',
-                amount: '',
-                vendor: '',
-                receiptUrl: ''
-            });
-        }
+        if (!isOpen) return;
+        reset(initialData ? {
+            expenseDate: initialData.expenseDate || todayLocal(),
+            category: initialData.category || 'Supplies',
+            description: initialData.description || '',
+            amount: initialData.amount ?? '',
+            vendor: initialData.vendor || '',
+            receiptUrl: initialData.receiptUrl || ''
+        } : emptyExpense());
     }, [isOpen, initialData, reset]);
 
-    if (!isOpen) return null;
+    const submit = ({ amount, vendor, receiptUrl, ...rest }) => onSubmit({
+        ...rest,
+        amount: roundMoney(amount),
+        vendor: vendor || null,
+        receiptUrl: receiptUrl || null
+    });
+
+    const fieldProps = (name) => ({
+        id: `expense-${name}`,
+        'aria-invalid': Boolean(errors[name]),
+        'aria-describedby': errors[name] ? `expense-${name}-error` : undefined,
+        ...register(name)
+    });
+
+    const renderError = (name) => errors[name] && (
+        <p id={`expense-${name}-error`} className={FIELD_ERROR}>{errors[name].message}</p>
+    );
+
+    const inputClass = (name) => `${INPUT} ${errors[name] ? INPUT_INVALID : ''}`;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm overflow-y-auto">
-            <div className="bg-white rounded-xl shadow-xl w-full max-w-lg my-8">
-                {/* Header */}
-                <div className="flex justify-between items-center p-6 border-b border-gray-100">
-                    <div className="flex items-center gap-3">
-                        <div className="bg-teal-50 p-2 rounded-lg">
-                            <DollarSign className="text-teal-600" size={24} />
-                        </div>
-                        <h2 className="text-xl font-bold text-primary-900">
-                            {isEditMode ? 'Edit Expense' : 'Add Expense'}
-                        </h2>
-                    </div>
-                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
-                        <X size={24} />
+        <Modal
+            open={isOpen}
+            onClose={onClose}
+            title={isEditMode ? t('expenseInventory.expenseForm.editTitle') : t('expenseInventory.expenseForm.addTitle')}
+            error={error}
+            footer={(
+                <>
+                    <button type="button" onClick={onClose} className={BUTTON_SECONDARY}>{t('expenseInventory.cancel')}</button>
+                    <button type="submit" form={FORM_ID} disabled={isLoading} className={BUTTON_PRIMARY}>
+                        {isLoading ? <Loader2 className="animate-spin" size={18} aria-hidden="true" /> : <Save size={18} aria-hidden="true" />}
+                        {isEditMode ? t('expenseInventory.saveChanges') : t('expenseInventory.addExpense')}
                     </button>
+                </>
+            )}
+        >
+            <form id={FORM_ID} onSubmit={handleSubmit(submit)} className="space-y-4" noValidate>
+                <div>
+                    <label htmlFor="expense-expenseDate" className={LABEL}>{t('expenseInventory.expenseForm.date')} *</label>
+                    <input type="date" {...fieldProps('expenseDate')} className={inputClass('expenseDate')} />
+                    {renderError('expenseDate')}
                 </div>
 
-                {/* Form */}
-                <form onSubmit={handleSubmit(onSubmit)} className="p-6 space-y-4">
-                    {/* Date */}
-                    <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">Date *</label>
-                        <input
-                            type="date"
-                            {...register('expenseDate', { required: 'Date is required' })}
-                            className={`w-full px-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none ${errors.expenseDate ? 'border-red-500' : 'border-gray-200'}`}
-                        />
-                        {errors.expenseDate && <span className="text-red-500 text-xs mt-1">{errors.expenseDate.message}</span>}
-                    </div>
+                <div>
+                    <label htmlFor="expense-category" className={LABEL}>{t('expenseInventory.expenseForm.category')} *</label>
+                    <select {...fieldProps('category')} className={inputClass('category')}>
+                        {categories.map(cat => (
+                            <option key={cat} value={cat}>{t(`expenseInventory.categories.${cat}`)}</option>
+                        ))}
+                    </select>
+                    {renderError('category')}
+                </div>
 
-                    {/* Category */}
-                    <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">Category *</label>
-                        <select
-                            {...register('category', { required: 'Category is required' })}
-                            className={`w-full px-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none bg-white ${errors.category ? 'border-red-500' : 'border-gray-200'}`}
-                        >
-                            {CATEGORIES.map(cat => (
-                                <option key={cat} value={cat}>{cat}</option>
-                            ))}
-                        </select>
-                        {errors.category && <span className="text-red-500 text-xs mt-1">{errors.category.message}</span>}
-                    </div>
+                <div>
+                    <label htmlFor="expense-description" className={LABEL}>{t('expenseInventory.expenseForm.description')} *</label>
+                    <textarea rows="3" {...fieldProps('description')} className={inputClass('description')} placeholder={t('expenseInventory.expenseForm.descriptionPlaceholder')} />
+                    {renderError('description')}
+                </div>
 
-                    {/* Description */}
-                    <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">Description *</label>
-                        <textarea
-                            {...register('description', { required: 'Description is required' })}
-                            rows="3"
-                            className={`w-full px-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none ${errors.description ? 'border-red-500' : 'border-gray-200'}`}
-                            placeholder="Enter expense details"
-                        />
-                        {errors.description && <span className="text-red-500 text-xs mt-1">{errors.description.message}</span>}
-                    </div>
+                <div>
+                    <label htmlFor="expense-amount" className={LABEL}>{t('expenseInventory.expenseForm.amount')} *</label>
+                    <input type="number" inputMode="decimal" step="0.01" min="0.01" {...fieldProps('amount')} className={`${inputClass('amount')} font-mono`} placeholder="0.00" />
+                    {renderError('amount')}
+                </div>
 
-                    {/* Amount */}
-                    <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">Amount *</label>
-                        <div className="relative">
-                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">฿</span>
-                            <input
-                                type="number"
-                                step="0.01"
-                                {...register('amount', {
-                                    required: 'Amount is required',
-                                    min: { value: 0, message: 'Amount must be positive' }
-                                })}
-                                className={`w-full pl-8 pr-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none ${errors.amount ? 'border-red-500' : 'border-gray-200'}`}
-                                placeholder="0.00"
-                            />
-                        </div>
-                        {errors.amount && <span className="text-red-500 text-xs mt-1">{errors.amount.message}</span>}
-                    </div>
+                <div>
+                    <label htmlFor="expense-vendor" className={LABEL}>{t('expenseInventory.expenseForm.vendor')}</label>
+                    <input type="text" {...fieldProps('vendor')} className={inputClass('vendor')} placeholder={t('expenseInventory.expenseForm.vendorPlaceholder')} />
+                    {renderError('vendor')}
+                </div>
 
-                    {/* Vendor */}
-                    <div>
-                        <label className="block text-sm font-semibold text-gray-700 mb-2">Vendor / Payee</label>
-                        <input
-                            type="text"
-                            {...register('vendor')}
-                            className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-100 focus:border-primary-400 outline-none"
-                            placeholder="e.g. Electric Company, Office Depot"
-                        />
-                    </div>
-
-                    {/* Actions */}
-                    <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="px-5 py-2.5 border border-gray-300 rounded-lg text-gray-700 font-medium hover:bg-gray-50"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={isLoading}
-                            className="px-5 py-2.5 bg-teal-600 text-white rounded-lg font-medium hover:bg-teal-700 flex items-center gap-2 disabled:opacity-70"
-                        >
-                            {isLoading ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />}
-                            {isEditMode ? 'Save Changes' : 'Add Expense'}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
+                <div>
+                    <label htmlFor="expense-receiptUrl" className={LABEL}>{t('expenseInventory.expenseForm.receiptUrl')}</label>
+                    <input type="url" inputMode="url" {...fieldProps('receiptUrl')} className={inputClass('receiptUrl')} placeholder="https://" />
+                    {renderError('receiptUrl')}
+                </div>
+            </form>
+        </Modal>
     );
 };
 

@@ -7,32 +7,40 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Brand colors ONLY - Three-color system
+        // Brand tokens (usable as bg-/text-/border-/ring-):
+        //   brand-light  #CEE0F3  section backgrounds, cards, dividers, icon containers
+        //   brand        #2D7C9C  icons, subheadings, primary buttons, hover states
+        //   brand-dark   #214491  headings, main nav, button hover states
+        //   body         #334155  body text (text-body)
+        // Status tokens carry meaning only (success/warning/danger feedback), never decoration:
+        //   status-success, status-warning, status-danger
         'brand': {
-          light: '#CEE0F3',   // Light Blue - section backgrounds, cards, dividers, icon containers
-          DEFAULT: '#2D7C9C', // Teal Blue - icons, subheadings, hover states, primary buttons
-          dark: '#214491',    // Deep Navy - headings, main nav, button hover states
+          light: '#CEE0F3',
+          DEFAULT: '#2D7C9C',
+          dark: '#214491',
         },
-        // Mapped primary colors for compatibility
+        'body': '#334155',
+        'status': {
+          success: '#15803D',
+          warning: '#B45309',
+          danger: '#B91C1C',
+        },
+        // Legacy scale kept so unmigrated files compile; every step resolves to a brand colour.
         'primary': {
-          50: '#F5FAFD',
+          50: '#CEE0F3',
           100: '#CEE0F3',
-          200: '#A8D4EB',
-          300: '#82C8E3',
-          400: '#58BCDB',
+          200: '#CEE0F3',
+          300: '#2D7C9C',
+          400: '#2D7C9C',
           500: '#2D7C9C',
-          600: '#2A6E99',
-          700: '#276096',
-          800: '#245293',
+          600: '#2D7C9C',
+          700: '#214491',
+          800: '#214491',
           900: '#214491',
-          950: '#0F2248',
+          950: '#214491',
         },
         'white': '#FFFFFF',
-        'text-secondary': '#4B5563', // Dark Grey for paragraphs
-        // Note: Use brand colors with opacity for status states
-        // Success: bg-brand text-white
-        // Warning: bg-brand-light text-brand-dark border-brand
-        // Error: bg-brand-dark text-white
+        'text-secondary': '#334155',
       },
       fontFamily: {
         'prompt': ['Prompt', 'sans-serif']
@@ -64,12 +72,22 @@ export default {
         'float': {
           '0%, 100%': { transform: 'translateY(0)' },
           '50%': { transform: 'translateY(-20px)' },
+        },
+        'pulse-slow': {
+          '0%, 100%': { opacity: '1' },
+          '50%': { opacity: '0.6' },
+        },
+        'bounce-slow': {
+          '0%, 100%': { transform: 'translateY(0)' },
+          '50%': { transform: 'translateY(-10px)' },
         }
       },
       animation: {
         'fade-in-down': 'fade-in-down 0.5s ease-out forwards',
         'fade-in-up': 'fade-in-up 0.5s ease-out forwards',
         'float': 'float 6s ease-in-out infinite',
+        'pulse-slow': 'pulse-slow 3s ease-in-out infinite',
+        'bounce-slow': 'bounce-slow 2s ease-in-out infinite',
       }
     }
   },

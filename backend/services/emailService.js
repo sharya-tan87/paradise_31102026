@@ -6,6 +6,7 @@ const nodemailer = require('nodemailer');
 const path = require('path');
 const fs = require('fs');
 const logger = require('../utils/logger');
+const { clinic } = require('../config/business');
 
 // Create reusable transporter
 let transporter = null;
@@ -40,34 +41,26 @@ const initializeTransporter = () => {
     return transporter;
 };
 
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => HTML_ESCAPES[char]);
+
 /**
- * Load and render HTML email template
+ * Load and render an HTML email template.
+ * `{{#if key}}...{{/if}}` blocks are kept only when `key` is truthy; every `{{key}}` is replaced
+ * by its HTML-escaped value in a single pass, so user input can neither inject markup nor be
+ * re-interpreted as template syntax.
  * @param {string} templateName - Name of the template file
  * @param {Object} variables - Variables to replace in the template
  * @returns {string} Rendered HTML
  */
 const renderTemplate = (templateName, variables) => {
     const templatePath = path.join(__dirname, '..', 'templates', 'email', templateName);
+    const template = fs.readFileSync(templatePath, 'utf-8');
 
-    try {
-        let template = fs.readFileSync(templatePath, 'utf-8');
-
-        // Replace all template variables
-        Object.keys(variables).forEach(key => {
-            const regex = new RegExp(`{{${key}}}`, 'g');
-            template = template.replace(regex, variables[key] || 'N/A');
-        });
-
-        // Handle conditional blocks {{#if notes}}...{{/if}}
-        template = template.replace(/{{#if (\w+)}}([\s\S]*?){{\/if}}/g, (match, key, content) => {
-            return variables[key] ? content : '';
-        });
-
-        return template;
-    } catch (error) {
-        logger.error('Failed to load email template', { templateName, error: error.message });
-        throw error;
-    }
+    return template
+        .replace(/{{#if (\w+)}}([\s\S]*?){{\/if}}/g, (match, key, content) => (variables[key] ? content : ''))
+        .replace(/{{(\w+)}}/g, (match, key) => escapeHtml(variables[key] || 'N/A'));
 };
 
 /**
@@ -77,9 +70,9 @@ const renderTemplate = (templateName, variables) => {
  */
 const formatDate = (dateString) => {
     if (!dateString) return 'Not specified';
-    const date = new Date(dateString);
-    const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
-    return date.toLocaleDateString('en-US', options);
+    // A 'YYYY-MM-DD' string parses as UTC midnight; format it in UTC so the day never shifts.
+    const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' };
+    return new Date(dateString).toLocaleDateString('en-US', options);
 };
 
 /**
@@ -117,7 +110,11 @@ const sendAppointmentNotificationEmail = async (appointmentData) => {
             serviceType: appointmentData.serviceType,
             notes: appointmentData.notes || '',
             requestId: appointmentData.requestId,
-            adminUrl: process.env.ADMIN_URL || 'http://localhost:5173'
+            adminUrl: process.env.ADMIN_URL || 'http://localhost:5173',
+            clinicName: clinic.name,
+            clinicAddress: clinic.address,
+            clinicPhone: clinic.phone,
+            clinicEmail: clinic.email
         };
 
         // Render email HTML
@@ -163,7 +160,6 @@ Reference ID: ${templateVars.requestId}
 
         logger.logNotification('email', true, {
             requestId: appointmentData.requestId,
-            recipient: mailOptions.to,
             messageId: info.messageId
         });
 

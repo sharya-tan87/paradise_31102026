@@ -1,95 +1,75 @@
-const { body, validationResult } = require('express-validator');
-
-// Phone validation: Accept 10-digit Thai phone numbers with or without dashes
-// Examples: 0812345678, 081-234-5678, 02-1234-5678, 095-259-7922
-const phoneRegex = /^0[0-9]{9}$|^0[2-9]-[0-9]{4}-[0-9]{4}$|^0[0-9]{2}-[0-9]{3}-[0-9]{4}$/;
-
-// Service types allowed
-const allowedServiceTypes = [
-    'General Checkup',
-    'Teeth Cleaning',
-    'Cosmetic Dentistry',
-    'Orthodontics',
-    'Dental Implants',
-    'Other'
-];
-
 /**
- * Validation rules for appointment request
+ * Validation for appointment requests (public booking form and staff walk-in/manual requests).
+ * On success `req.body` is replaced by the validated, normalised value.
  */
-const appointmentValidationRules = [
-    body('name')
-        .trim()
-        .notEmpty().withMessage('Name is required')
-        .isLength({ min: 2 }).withMessage('Name must be at least 2 characters'),
+const Joi = require('joi');
+const { booking, businessHours } = require('../config/business');
+const {
+    thaiPhone, dateOnly, time24h, isDateOnly, isTime24h, toDetails, sendValidationError
+} = require('../utils/validation');
+const { todayInClinic, addDays, addMonths, dayOfWeek, toMinutes } = require('../services/clinicCalendar');
 
-    body('phone')
-        .trim()
-        .notEmpty().withMessage('Phone number is required')
-        .matches(phoneRegex)
-        .withMessage('Phone must be 10 digits starting with 0 (e.g., 0812345678 or 081-234-5678)'),
-
-    body('email')
-        .trim()
-        .notEmpty().withMessage('Email is required')
-        .isEmail().withMessage('Invalid email format'),
-
-    body('preferredDate')
-        .notEmpty().withMessage('Preferred date is required')
-        .isISO8601().withMessage('Invalid date format')
-        .custom((value) => {
-            const date = new Date(value);
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-
-            if (date < today) {
-                throw new Error('Date must be in the future');
-            }
-
-            const sixMonthsFromNow = new Date();
-            sixMonthsFromNow.setMonth(sixMonthsFromNow.getMonth() + 6);
-
-            if (date > sixMonthsFromNow) {
-                throw new Error('Date must be within 6 months');
-            }
-
-            return true;
-        }),
-
-    body('preferredTime')
-        .notEmpty().withMessage('Preferred time is required'),
-
-    body('serviceType')
-        .notEmpty().withMessage('Service type is required')
-        .isIn(allowedServiceTypes)
-        .withMessage('Invalid service type'),
-
-    body('notes')
-        .optional()
-        .trim()
-        .isLength({ max: 500 }).withMessage('Notes cannot exceed 500 characters')
-];
-
-/**
- * Middleware to validate appointment request
- */
-const validateAppointmentRequest = (req, res, next) => {
-    const errors = validationResult(req);
-
-    if (!errors.isEmpty()) {
-        return res.status(400).json({
-            error: 'Validation failed',
-            details: errors.array().map(err => ({
-                field: err.path || err.param,
-                message: err.msg
-            }))
-        });
+// The chained rules below also run when the format check failed; they skip such values.
+const openingTime = (value, helpers) => {
+    if (!isTime24h(value)) {
+        return value;
     }
+    const start = toMinutes(value);
+    if (start < toMinutes(businessHours.open) || start + booking.slotMinutes > toMinutes(businessHours.close)) {
+        return helpers.error('time.closed');
+    }
+    return value;
+};
 
-    next();
+const bookableDate = ({ allowPast }) => (value, helpers) => {
+    if (!isDateOnly(value)) {
+        return value;
+    }
+    const today = todayInClinic();
+    if (!allowPast && value < addDays(today, booking.minAdvanceDays)) {
+        return helpers.error('date.tooEarly');
+    }
+    if (value > addMonths(today, booking.maxAdvanceMonths)) {
+        return helpers.error('date.tooFar');
+    }
+    if (businessHours.closedDays.includes(dayOfWeek(value))) {
+        return helpers.error('date.closed');
+    }
+    return value;
+};
+
+// Column limits: name 100, email 255, service_type 50 (all service types are shorter).
+const buildSchema = ({ emailRequired, allowPast }) => {
+    const email = Joi.string().trim().lowercase().email().max(255);
+    return Joi.object({
+        name: Joi.string().trim().min(2).max(100).required(),
+        phone: thaiPhone.required(),
+        email: emailRequired ? email.required() : email.allow(null, '').empty('').default(null),
+        preferredDate: dateOnly.custom(bookableDate({ allowPast })).required(),
+        preferredTime: time24h.custom(openingTime).required(),
+        serviceType: Joi.string().valid(...booking.serviceTypes).required(),
+        notes: Joi.string().trim().max(booking.notesMaxLength).allow(null, '').empty('').default(null)
+    }).messages({
+        'date.tooEarly': 'preferredDate must be from tomorrow onwards',
+        'date.tooFar': `preferredDate must be within ${booking.maxAdvanceMonths} months`,
+        'date.closed': 'The clinic is closed on that day',
+        'time.closed': `preferredTime must be between ${businessHours.open} and ${businessHours.close} (last slot ends at closing time)`
+    });
+};
+
+const publicRequestSchema = buildSchema({ emailRequired: true, allowPast: false });
+const staffRequestSchema = buildSchema({ emailRequired: false, allowPast: true });
+
+const validateWith = (schema) => (req, res, next) => {
+    const { error, value } = schema.validate(req.body ?? {}, { abortEarly: false, stripUnknown: true });
+    if (error) {
+        return sendValidationError(res, toDetails(error));
+    }
+    req.body = value;
+    return next();
 };
 
 module.exports = {
-    appointmentValidationRules,
-    validateAppointmentRequest
+    validatePublicRequest: validateWith(publicRequestSchema),
+    validateStaffRequest: validateWith(staffRequestSchema)
 };

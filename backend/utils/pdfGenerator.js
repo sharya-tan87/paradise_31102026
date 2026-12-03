@@ -1,197 +1,215 @@
+const path = require('path');
 const PDFDocument = require('pdfkit');
+const { clinic } = require('../config/business');
+const { toDecimalString } = require('./money');
+const { nowInClinic } = require('./clinicTime');
 
-// Brand colors
+/*
+ * Reports embed the brand font Prompt (SIL Open Font License, see assets/fonts/OFL.txt). The
+ * built-in PDF fonts (Helvetica etc.) have no Thai glyphs and no ฿ sign. All amounts in `data`
+ * are integer satang.
+ */
+const FONT_DIR = path.join(__dirname, '..', 'assets', 'fonts');
+const FONTS = {
+    regular: { name: 'Prompt', file: path.join(FONT_DIR, 'Prompt-Regular.ttf') },
+    semibold: { name: 'Prompt-SemiBold', file: path.join(FONT_DIR, 'Prompt-SemiBold.ttf') }
+};
+
 const COLORS = {
     deepNavy: '#214491',
     tealBlue: '#2D7C9C',
     lightBlue: '#CEE0F3',
-    black: '#000000',
-    gray: '#666666'
+    body: '#334155'
 };
 
-// Common PDF header
+const TABLE_HEADER_STYLE = { font: FONTS.semibold.name, color: COLORS.deepNavy, size: 10 };
+const TABLE_BODY_STYLE = { font: FONTS.regular.name, color: COLORS.body, size: 9.5 };
+
+const MARGIN = 50;
+const FOOTER_SPACE = 40;
+const CELL_GUTTER = 16;
+
+const baht = (satang) => {
+    const [whole, fraction] = toDecimalString(Math.abs(satang)).split('.');
+    const sign = satang < 0 ? '-' : '';
+    return `${sign}฿${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`;
+};
+
+const createDocument = (options) => {
+    const doc = new PDFDocument({ margin: MARGIN, bufferPages: true, ...options });
+    Object.values(FONTS).forEach(({ name, file }) => doc.registerFont(name, file));
+    doc.font(FONTS.regular.name);
+    return doc;
+};
+
+const contentWidth = (doc) => doc.page.width - MARGIN * 2;
+const pageBottom = (doc) => doc.page.height - MARGIN - FOOTER_SPACE;
+
 const addHeader = (doc, title, dateRange) => {
-    doc.fontSize(24).fillColor(COLORS.deepNavy).text(title, { align: 'center' });
-    doc.moveDown(0.3);
-    doc.fontSize(12).fillColor(COLORS.tealBlue).text(`Paradise Dental Clinic`, { align: 'center' });
-    doc.fontSize(10).fillColor(COLORS.gray).text(`Period: ${dateRange.startDate} to ${dateRange.endDate}`, { align: 'center' });
+    const width = contentWidth(doc);
+    doc.font(FONTS.semibold.name).fontSize(22).fillColor(COLORS.deepNavy)
+        .text(title, MARGIN, MARGIN, { width, align: 'center' });
+    doc.font(FONTS.regular.name).fontSize(12).fillColor(COLORS.tealBlue)
+        .text(clinic.name, { width, align: 'center' });
+    doc.fontSize(10).fillColor(COLORS.body)
+        .text(`Period: ${dateRange.startDate} to ${dateRange.endDate}`, { width, align: 'center' });
     doc.moveDown(1);
-
-    // Divider line
     doc.strokeColor(COLORS.lightBlue).lineWidth(2)
-        .moveTo(50, doc.y).lineTo(550, doc.y).stroke();
+        .moveTo(MARGIN, doc.y).lineTo(MARGIN + width, doc.y).stroke();
     doc.moveDown(1);
 };
 
-// Common PDF footer
-const addFooter = (doc) => {
-    const bottom = doc.page.height - 50;
-    doc.fontSize(8).fillColor(COLORS.gray)
-        .text(`Generated on ${new Date().toLocaleString()}`, 50, bottom, { align: 'center' })
-        .text('Paradise Dental Clinic - Confidential', 50, bottom + 12, { align: 'center' });
+// Footers are drawn on every buffered page once the content is complete.
+const addFooters = (doc) => {
+    const { date, time } = nowInClinic();
+    const range = doc.bufferedPageRange();
+    for (let i = range.start; i < range.start + range.count; i += 1) {
+        doc.switchToPage(i);
+        // The footer sits inside the bottom margin; without this PDFKit would start a new page.
+        doc.page.margins.bottom = 0;
+        const bottom = doc.page.height - MARGIN - 20;
+        doc.font(FONTS.regular.name).fontSize(8).fillColor(COLORS.body)
+            .text(`Generated on ${date} ${time} (${clinic.timezone})  ·  Page ${i + 1} of ${range.count}`,
+                MARGIN, bottom, { width: contentWidth(doc), align: 'center', lineBreak: false })
+            .text(`${clinic.name} - Confidential`, MARGIN, bottom + 11,
+                { width: contentWidth(doc), align: 'center', lineBreak: false });
+    }
 };
 
-// P&L Report PDF
-exports.generatePandLPDF = (data) => {
-    return new Promise((resolve, reject) => {
-        try {
-            const doc = new PDFDocument({ margin: 50 });
-            const buffers = [];
+const toBuffer = (build) => new Promise((resolve, reject) => {
+    try {
+        const doc = build();
+        const chunks = [];
+        doc.on('data', (chunk) => chunks.push(chunk));
+        doc.on('end', () => resolve(Buffer.concat(chunks)));
+        doc.on('error', reject);
+        addFooters(doc);
+        doc.end();
+    } catch (error) {
+        reject(error);
+    }
+});
 
-            doc.on('data', buffers.push.bind(buffers));
-            doc.on('end', () => resolve(Buffer.concat(buffers)));
+const sectionTitle = (doc, text) => {
+    doc.font(FONTS.semibold.name).fontSize(14).fillColor(COLORS.deepNavy).text(text, MARGIN);
+    doc.moveDown(0.3);
+    doc.font(FONTS.regular.name);
+};
 
-            addHeader(doc, 'Profit & Loss Report', data.dateRange);
+const line = (doc, label, value, { size = 11, color = COLORS.body } = {}) => {
+    const y = doc.y;
+    const width = contentWidth(doc);
+    doc.fontSize(size).fillColor(color);
+    doc.text(label, MARGIN, y, { width: width * 0.6 });
+    doc.text(value, MARGIN + width * 0.6, y, { width: width * 0.4, align: 'right' });
+    doc.moveDown(0.2);
+};
 
-            // Revenue Section
-            doc.fontSize(14).fillColor(COLORS.deepNavy).text('Revenue', { underline: true });
-            doc.moveDown(0.5);
+/**
+ * Draws a table, starting a new page (with the header row repeated) when the next row would run
+ * into the footer.
+ * @param {Array<{ header: string, width: number, align?: string }>} columns widths as fractions
+ * @param {string[][]} rows
+ */
+const table = (doc, columns, rows) => {
+    const width = contentWidth(doc);
+    const xs = [];
+    columns.reduce((x, column) => { xs.push(x); return x + column.width * width; }, MARGIN);
+    // Leave a gutter after each cell so right-aligned figures do not touch the next column.
+    const cellWidth = (i) => columns[i].width * width - CELL_GUTTER;
 
-            doc.fontSize(11).fillColor(COLORS.black);
-            doc.text(`Total Revenue: ฿${data.totalRevenue.toLocaleString(undefined, { minimumFractionDigits: 2 })}`);
-            doc.fontSize(10).fillColor(COLORS.gray).text(`(${data.invoiceCount} paid invoices)`);
-            doc.moveDown(1);
+    const rowHeight = (cells, { font, size }) => {
+        doc.font(font).fontSize(size);
+        return Math.max(...cells.map((cell, i) => doc.heightOfString(cell, { width: cellWidth(i) }))) + 6;
+    };
 
-            // Expenses Section (placeholder if no expense model yet)
-            doc.fontSize(14).fillColor(COLORS.deepNavy).text('Expenses', { underline: true });
-            doc.moveDown(0.5);
+    const drawCells = (cells, style) => {
+        const height = rowHeight(cells, style);
+        const y = doc.y;
+        doc.font(style.font).fontSize(style.size).fillColor(style.color);
+        cells.forEach((cell, i) => {
+            doc.text(cell, xs[i], y, { width: cellWidth(i), align: columns[i].align || 'left' });
+        });
+        doc.y = y + height;
+    };
 
-            doc.fontSize(11).fillColor(COLORS.black);
-            doc.text(`Total Expenses: ฿${(data.totalExpenses || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`);
-            doc.moveDown(1);
+    const drawHeader = () => {
+        drawCells(columns.map((c) => c.header), TABLE_HEADER_STYLE);
+        doc.strokeColor(COLORS.tealBlue).lineWidth(1)
+            .moveTo(MARGIN, doc.y - 2).lineTo(MARGIN + width, doc.y - 2).stroke();
+        doc.y += 4;
+    };
 
-            // Summary
-            doc.fontSize(14).fillColor(COLORS.deepNavy).text('Summary', { underline: true });
-            doc.moveDown(0.5);
-
-            doc.fontSize(12).fillColor(COLORS.tealBlue);
-            doc.text(`Net Profit: ฿${data.netProfit.toLocaleString(undefined, { minimumFractionDigits: 2 })}`);
-
-            addFooter(doc);
-            doc.end();
-        } catch (error) {
-            reject(error);
+    drawHeader();
+    rows.forEach((cells) => {
+        if (doc.y + rowHeight(cells, TABLE_BODY_STYLE) > pageBottom(doc)) {
+            doc.addPage();
+            drawHeader();
         }
+        drawCells(cells, TABLE_BODY_STYLE);
     });
+    doc.x = MARGIN;
 };
 
-// Daily Collections Report PDF
-exports.generateDailyCollectionsPDF = (data) => {
-    return new Promise((resolve, reject) => {
-        try {
-            const doc = new PDFDocument({ margin: 50, size: 'A4', layout: 'landscape' });
-            const buffers = [];
+exports.generatePandLPDF = (data) => toBuffer(() => {
+    const doc = createDocument();
+    addHeader(doc, 'Profit & Loss Report', data.dateRange);
 
-            doc.on('data', buffers.push.bind(buffers));
-            doc.on('end', () => resolve(Buffer.concat(buffers)));
+    sectionTitle(doc, 'Revenue (payments collected)');
+    line(doc, 'Payments collected', baht(data.totalRevenue));
+    doc.fontSize(9).fillColor(COLORS.body).text(`Invoices with payments in period: ${data.invoiceCount}`, MARGIN);
+    doc.moveDown(1);
 
-            addHeader(doc, 'Daily Collections Report', data.dateRange);
+    sectionTitle(doc, 'Expenses');
+    data.expensesByCategory.forEach((row) => line(doc, row.category, baht(row.amount), { size: 10 }));
+    line(doc, 'Total Expenses', baht(data.totalExpenses));
+    doc.moveDown(0.8);
 
-            // Table header
-            const tableTop = doc.y;
-            const colWidths = [80, 100, 180, 100, 100];
-            const headers = ['Date', 'Invoice #', 'Patient', 'Amount', 'Method'];
+    sectionTitle(doc, 'Summary');
+    line(doc, 'Net Profit', baht(data.netProfit), { size: 12, color: COLORS.tealBlue });
+    return doc;
+});
 
-            doc.fontSize(10).fillColor(COLORS.deepNavy);
-            let xPos = 50;
-            headers.forEach((header, i) => {
-                doc.text(header, xPos, tableTop, { width: colWidths[i], align: 'left' });
-                xPos += colWidths[i];
-            });
+exports.generateDailyCollectionsPDF = (data) => toBuffer(() => {
+    const doc = createDocument({ size: 'A4', layout: 'landscape' });
+    addHeader(doc, 'Daily Collections Report', data.dateRange);
 
-            doc.strokeColor(COLORS.tealBlue).lineWidth(1)
-                .moveTo(50, tableTop + 15).lineTo(750, tableTop + 15).stroke();
+    table(doc, [
+        { header: 'Payment Date', width: 0.15 },
+        { header: 'Invoice #', width: 0.19 },
+        { header: 'Patient', width: 0.34 },
+        { header: 'Method', width: 0.14 },
+        { header: 'Collected', width: 0.18, align: 'right' }
+    ], data.collections.map((row) => [
+        row.date,
+        row.invoiceNumber,
+        row.patientName,
+        row.paymentMethod,
+        baht(row.amount)
+    ]));
 
-            // Table rows
-            let yPos = tableTop + 25;
-            doc.fontSize(9).fillColor(COLORS.black);
+    doc.moveDown(1);
+    line(doc, 'Total Collections', baht(data.totalAmount), { size: 12, color: COLORS.tealBlue });
+    return doc;
+});
 
-            data.collections.forEach((row, idx) => {
-                if (yPos > 500) {
-                    doc.addPage();
-                    yPos = 50;
-                }
+exports.generateMonthlySummaryPDF = (data) => toBuffer(() => {
+    const doc = createDocument();
+    addHeader(doc, 'Monthly Collections Summary', data.dateRange);
 
-                xPos = 50;
-                doc.text(row.date, xPos, yPos, { width: colWidths[0] });
-                xPos += colWidths[0];
-                doc.text(row.invoiceNumber, xPos, yPos, { width: colWidths[1] });
-                xPos += colWidths[1];
-                doc.text(row.patientName, xPos, yPos, { width: colWidths[2] });
-                xPos += colWidths[2];
-                doc.text(`฿${parseFloat(row.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, xPos, yPos, { width: colWidths[3] });
-                xPos += colWidths[3];
-                doc.text(row.paymentMethod || '-', xPos, yPos, { width: colWidths[4] });
+    table(doc, [
+        { header: 'Month', width: 0.25 },
+        { header: 'Collected', width: 0.27, align: 'right' },
+        { header: 'Invoices', width: 0.18, align: 'right' },
+        { header: 'Average per Invoice', width: 0.30, align: 'right' }
+    ], data.months.map((row) => [
+        row.month,
+        baht(row.revenue),
+        String(row.invoiceCount),
+        baht(row.averageInvoice)
+    ]));
 
-                yPos += 18;
-            });
-
-            // Total
-            doc.moveDown(2);
-            doc.fontSize(12).fillColor(COLORS.tealBlue)
-                .text(`Total Collections: ฿${data.totalAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}`, 50, yPos + 20);
-
-            addFooter(doc);
-            doc.end();
-        } catch (error) {
-            reject(error);
-        }
-    });
-};
-
-// Monthly Summary Report PDF
-exports.generateMonthlySummaryPDF = (data) => {
-    return new Promise((resolve, reject) => {
-        try {
-            const doc = new PDFDocument({ margin: 50 });
-            const buffers = [];
-
-            doc.on('data', buffers.push.bind(buffers));
-            doc.on('end', () => resolve(Buffer.concat(buffers)));
-
-            addHeader(doc, 'Monthly Revenue Summary', data.dateRange);
-
-            // Table header
-            const tableTop = doc.y;
-            const colWidths = [120, 120, 100, 120];
-            const headers = ['Month', 'Total Revenue', 'Invoices', 'Avg Invoice'];
-
-            doc.fontSize(11).fillColor(COLORS.deepNavy);
-            let xPos = 50;
-            headers.forEach((header, i) => {
-                doc.text(header, xPos, tableTop, { width: colWidths[i], align: 'left' });
-                xPos += colWidths[i];
-            });
-
-            doc.strokeColor(COLORS.tealBlue).lineWidth(1)
-                .moveTo(50, tableTop + 18).lineTo(500, tableTop + 18).stroke();
-
-            // Table rows
-            let yPos = tableTop + 28;
-            doc.fontSize(10).fillColor(COLORS.black);
-
-            data.months.forEach((row) => {
-                xPos = 50;
-                doc.text(row.month, xPos, yPos, { width: colWidths[0] });
-                xPos += colWidths[0];
-                doc.text(`฿${parseFloat(row.revenue).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, xPos, yPos, { width: colWidths[1] });
-                xPos += colWidths[1];
-                doc.text(row.invoiceCount.toString(), xPos, yPos, { width: colWidths[2] });
-                xPos += colWidths[2];
-                doc.text(`฿${parseFloat(row.averageInvoice).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, xPos, yPos, { width: colWidths[3] });
-
-                yPos += 20;
-            });
-
-            // Grand Total
-            doc.moveDown(2);
-            doc.fontSize(12).fillColor(COLORS.tealBlue)
-                .text(`Grand Total: ฿${data.grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}`, 50, yPos + 20);
-
-            addFooter(doc);
-            doc.end();
-        } catch (error) {
-            reject(error);
-        }
-    });
-};
+    doc.moveDown(1);
+    line(doc, 'Grand Total', baht(data.grandTotal), { size: 12, color: COLORS.tealBlue });
+    return doc;
+});

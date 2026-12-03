@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
 import {
@@ -14,20 +14,71 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { getPublicServices } from '../services/api';
+
+const CATEGORY_ICONS = {
+    general: ShieldCheck,
+    cosmetic: Sparkles,
+    orthodontics: SlidersHorizontal,
+    surgical: Scissors,
+    preventive: Heart,
+    restorative: Box,
+    pediatric: Smile
+};
+
+// Shown while the managed service list loads, and when it cannot be loaded or is empty
+const FALLBACK_SERVICES = [
+    { key: 'general', icon: ShieldCheck },
+    { key: 'cosmetic', icon: Sparkles },
+    { key: 'ortho', icon: SlidersHorizontal },
+    { key: 'implants', icon: Box },
+    { key: 'root_canal', icon: FlaskConical },
+    { key: 'periodontics', icon: Heart },
+    { key: 'oral_surgery', icon: Scissors },
+    { key: 'pediatric', icon: Smile }
+];
+
+const toServiceList = (response) => {
+    const list = Array.isArray(response) ? response : response?.services;
+    return Array.isArray(list) ? list : [];
+};
 
 const ServicesPage = () => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const [apiServices, setApiServices] = useState(null);
+    const [loading, setLoading] = useState(true);
 
-    const services = [
-        { key: "general", icon: ShieldCheck },
-        { key: "cosmetic", icon: Sparkles },
-        { key: "ortho", icon: SlidersHorizontal },
-        { key: "implants", icon: Box },
-        { key: "root_canal", icon: FlaskConical },
-        { key: "periodontics", icon: Heart },
-        { key: "oral_surgery", icon: Scissors },
-        { key: "pediatric", icon: Smile }
-    ];
+    useEffect(() => {
+        let cancelled = false;
+        getPublicServices()
+            .then((response) => {
+                if (!cancelled) setApiServices(toServiceList(response));
+            })
+            .catch(() => {
+                if (!cancelled) setApiServices(null);
+            })
+            .finally(() => {
+                if (!cancelled) setLoading(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    const isThai = i18n.language === 'th';
+    const services = apiServices?.length
+        ? apiServices.map((service) => ({
+            id: service.id,
+            icon: CATEGORY_ICONS[service.category] || ShieldCheck,
+            title: (isThai && service.nameTh) || service.name,
+            description: (isThai && service.descriptionTh) || service.description
+        }))
+        : FALLBACK_SERVICES.map((service) => ({
+            id: service.key,
+            icon: service.icon,
+            title: t(`services.${service.key}.title`),
+            description: t(`services.${service.key}.desc`)
+        }));
 
     return (
         <div className="min-h-screen bg-white font-prompt flex flex-col overflow-x-hidden">
@@ -37,8 +88,8 @@ const ServicesPage = () => {
                 {/* Hero Section - Same Style as HomePage */}
                 <section className="relative min-h-screen flex items-center overflow-hidden pt-24 pb-0" style={{ background: 'linear-gradient(120deg, #ffffff 0%, #ffffff 60%, rgba(206, 224, 243, 0.6) 100%)' }}>
                     {/* Background Blobs - Enhanced */}
-                    <div className="absolute top-[-10%] right-[-5%] w-[600px] h-[600px] bg-gradient-to-br from-brand-light/30 to-blue-200/20 rounded-full blur-3xl opacity-60 animate-pulse-slow"></div>
-                    <div className="absolute bottom-[-10%] left-[-10%] w-[700px] h-[700px] bg-gradient-to-tr from-brand-light/20 to-purple-100/30 rounded-full blur-3xl opacity-50"></div>
+                    <div className="absolute top-[-10%] right-[-5%] w-[600px] h-[600px] bg-gradient-to-br from-brand-light/30 to-brand-light/20 rounded-full blur-3xl opacity-60 animate-pulse-slow"></div>
+                    <div className="absolute bottom-[-10%] left-[-10%] w-[700px] h-[700px] bg-gradient-to-tr from-brand-light/20 to-brand-light/30 rounded-full blur-3xl opacity-50"></div>
 
                     <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-16 xl:px-20 w-full relative z-10">
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20 items-center">
@@ -48,7 +99,7 @@ const ServicesPage = () => {
                             <div className="relative flex justify-center lg:justify-start lg:h-[700px] items-center order-2 lg:order-1">
                                 <img
                                     src={`${import.meta.env.BASE_URL}img/paradise_service.svg`}
-                                    alt="Our Services"
+                                    alt=""
                                     className="w-full max-w-[435px] lg:max-w-[490px] h-auto drop-shadow-2xl animate-float relative z-10 hover:scale-105 transition-transform duration-500 ease-out"
                                 />
                             </div>
@@ -85,15 +136,15 @@ const ServicesPage = () => {
                         {/* Trust Indicators - Below CTAs, Centered */}
                         <div className="flex flex-wrap justify-center gap-x-8 gap-y-4 pt-12 pb-8 text-sm font-medium text-text-secondary w-full">
                             <div className="flex items-center gap-2 p-2 rounded-lg hover:bg-white/50 transition-colors">
-                                <CheckCircle className="h-5 w-5 text-brand" />
+                                <CheckCircle className="h-5 w-5 text-brand" aria-hidden="true" />
                                 <span>{t('services.hero.trust_1')}</span>
                             </div>
                             <div className="flex items-center gap-2 p-2 rounded-lg hover:bg-white/50 transition-colors">
-                                <CheckCircle className="h-5 w-5 text-brand" />
+                                <CheckCircle className="h-5 w-5 text-brand" aria-hidden="true" />
                                 <span>{t('services.hero.trust_2')}</span>
                             </div>
                             <div className="flex items-center gap-2 p-2 rounded-lg hover:bg-white/50 transition-colors">
-                                <CheckCircle className="h-5 w-5 text-brand" />
+                                <CheckCircle className="h-5 w-5 text-brand" aria-hidden="true" />
                                 <span>{t('services.hero.trust_3')}</span>
                             </div>
                         </div>
@@ -103,28 +154,42 @@ const ServicesPage = () => {
                 {/* Services Grid */}
                 <section id="list" className="py-24 md:py-32 lg:py-40 bg-white">
                     <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10 lg:gap-12">
-                            {services.map((service, index) => (
-                                <div key={index} className="bg-white rounded-2xl border border-brand-light shadow-lg p-8 hover:shadow-2xl hover:-translate-y-2 transition-all duration-300 group flex flex-col items-center">
-                                    <div className="flex justify-center mb-6">
-                                        <div className="h-20 w-20 rounded-full bg-brand-light/50 flex items-center justify-center">
-                                            <service.icon className="h-10 w-10 text-brand" />
+                        {loading ? (
+                            <div role="status" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10 lg:gap-12">
+                                <span className="sr-only">{t('app.loading')}</span>
+                                {[0, 1, 2].map((index) => (
+                                    <div key={index} aria-hidden="true" className="h-72 rounded-2xl border border-brand-light bg-brand-light/30 motion-safe:animate-pulse-slow" />
+                                ))}
+                            </div>
+                        ) : (
+                            <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10 lg:gap-12">
+                                {services.map((service) => (
+                                    <li key={service.id} className="bg-white rounded-2xl border border-brand-light shadow-lg p-8 hover:shadow-2xl motion-safe:hover:-translate-y-2 transition-all duration-300 flex flex-col items-center">
+                                        <div className="flex justify-center mb-6">
+                                            <div className="h-20 w-20 rounded-full bg-brand-light/50 flex items-center justify-center">
+                                                <service.icon className="h-10 w-10 text-brand" aria-hidden="true" />
+                                            </div>
                                         </div>
-                                    </div>
-                                    <h3 className="text-xl font-bold text-gradient-brand mb-4 text-center">
-                                        {t(`services.${service.key}.title`)}
-                                    </h3>
-                                    <p className="text-text-secondary leading-relaxed mb-6 text-center">
-                                        {t(`services.${service.key}.desc`)}
-                                    </p>
-                                    <a href="#" className="inline-flex items-center text-brand font-medium hover:text-brand-dark transition-colors">
-                                        {t('services.hero.cta_secondary')}
-                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 ml-1" viewBox="0 0 20 20" fill="currentColor">
-                                            <path fillRule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clipRule="evenodd" />
-                                        </svg>
-                                    </a>
-                                </div>
-                            ))}
+                                        <h3 className="text-xl font-bold text-gradient-brand mb-4 text-center">
+                                            {service.title}
+                                        </h3>
+                                        {service.description && (
+                                            <p className="text-text-secondary leading-relaxed text-center">
+                                                {service.description}
+                                            </p>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+
+                        <div className="text-center mt-16">
+                            <Link
+                                to="/booking"
+                                className="inline-block bg-brand text-white px-10 py-4 rounded-full font-semibold text-lg shadow-lg shadow-brand/30 hover:bg-brand-dark transition-colors"
+                            >
+                                {t('services.hero.cta_primary')}
+                            </Link>
                         </div>
                     </div>
                 </section>

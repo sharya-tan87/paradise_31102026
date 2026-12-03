@@ -6,7 +6,11 @@
         "contact": "Contact",
         "login": "Login",
         "logout": "Logout",
-        "bookAppointment": "Book Appointment"
+        "bookAppointment": "Book Appointment",
+        "switchToThai": "Switch to Thai",
+        "switchToEnglish": "Switch to English",
+        "profileMenu": "Account menu",
+        "toggleMenu": "Toggle navigation menu"
     },
     "appointmentForm": {
         "editTitle": "Edit Appointment",
@@ -24,6 +28,9 @@
         "notesLabel": "Notes",
         "notesPlaceholder": "Additional notes...",
         "deleteButton": "Delete",
+        "deleteConfirm": "Delete this appointment? This cannot be undone.",
+        "changePatient": "Choose a different patient",
+        "assignedToYou": "You (assigned dentist)",
         "errors": {
             "patientRequired": "Patient is required",
             "dateRequired": "Date is required",
@@ -31,7 +38,7 @@
             "endTimeRequired": "End time is required",
             "endTimeAfterStart": "End time must be after start time",
             "serviceTypeRequired": "Service type is required",
-            "patientRequiredForCheckIn": "Please select a patient before checking in."
+            "notesTooLong": "Notes cannot exceed 1000 characters"
         }
     },
     "dashboard": {
@@ -310,7 +317,8 @@
         "public_holidays_status": "Closed",
         "address_line1": "63/1-2 Soi 4, Thetsaban 3 Rd.,",
         "address_line2": "Thang Kwian, Klaeng District,",
-        "address_line3": "Rayong 21110"
+        "address_line3": "Rayong 21110",
+        "map_title": "Map showing the location of Paradise Dental Clinic"
     },
     "footer": {
         "about_title": "About Us",
@@ -329,9 +337,9 @@
         "line_button": "Add Line",
         "facebook_button": "Visit Page",
         "hours_title": "Business Hours",
-        "hours_weekday": "Mon-Fri: 09:00-18:00",
-        "hours_weekend": "Sat-Sun: 09:00-17:00",
-        "copyright": "© 2025 Paradise Dental Clinic. All rights reserved.",
+        "hours_weekday": "Tue-Sun: 10:00-20:00",
+        "hours_weekend": "Monday: Closed",
+        "copyright": "© {{year}} Paradise Dental Clinic. All rights reserved.",
         "privacy": "Privacy Policy",
         "terms": "Terms of Service"
     },
@@ -348,6 +356,7 @@
             "date": "Preferred Date",
             "time": "Preferred Time",
             "timePlaceholder": "Select time",
+            "dateHint": "Open Tuesday to Sunday (closed Mondays)",
             "service": "Service Type",
             "servicePlaceholder": "Select service",
             "notes": "Additional Notes (Optional)",
@@ -382,7 +391,18 @@
             "required": "This field is required",
             "email": "Invalid email address",
             "phone": "Invalid phone format (e.g., 02-123-4567)",
-            "date": "Date cannot be in the past"
+            "date": "Date cannot be in the past",
+            "nameMin": "Name must be at least 2 characters",
+            "nameMax": "Name cannot exceed 100 characters",
+            "emailMax": "Email cannot exceed 255 characters",
+            "dateTooSoon": "Please choose a date from tomorrow onwards",
+            "dateTooFar": "Bookings can be made up to {{months}} months ahead",
+            "dateClosed": "The clinic is closed on Mondays. Please choose another day.",
+            "timeInvalid": "Please choose a time from the list",
+            "serviceInvalid": "Please choose a service from the list",
+            "notesMax": "Notes cannot exceed {{max}} characters",
+            "submitTitle": "Your request could not be sent",
+            "submitFallback": "Something went wrong. Please try again."
         }
     },
     "staffDashboard": {
@@ -419,24 +439,12 @@
         },
         "updateStatus": {
             "title": "Update Status",
-            "requestNum": "Request #",
             "selectStatus": "Select New Status",
-            "status": {
-                "pending": "Pending",
-                "contacted": "Contacted",
-                "confirmed": "Confirmed",
-                "cancelled": "Cancelled",
-                "completed": "Completed"
-            },
-            "confirmMessage": "Are you sure you want to change the status of",
-            "confirmMessageEnd": "'s request?",
             "cancel": "Cancel",
             "confirm": "Confirm Update",
             "updating": "Updating...",
-            "scheduleAppointment": "Schedule Appointment",
-            "scheduleNote": "This will create an appointment in the calendar.",
+            "scheduleNote": "Confirming creates an appointment in the calendar. Next you will choose the patient and the time.",
             "assignDentist": "Assign Dentist",
-            "selectDentist": "-- Select Dentist --",
             "startTime": "Start Time",
             "endTime": "End Time",
             "appointmentDate": "Appointment Date",
@@ -455,8 +463,9 @@
             "billing": "Billing",
             "todaySummary": "Today's Summary",
             "completedAppointments": "Completed Appointments",
-            "pendingAppointments": "Pending Appointments",
-            "newPatients": "New Patients Today"
+            "inProgressAppointments": "In Treatment",
+            "pendingAppointments": "Waiting Appointments",
+            "loadFailed": "Today's figures could not be loaded"
         },
         "editProfile": "Edit Profile",
         "noBio": "No biography added yet."
@@ -475,16 +484,19 @@
         "confirmPassword": "Confirm New Password",
         "save": "Save Changes",
         "cancel": "Cancel",
-        "success": {
-            "saved": "Profile updated successfully"
-        },
+        "passwordPolicy": "At least 8 characters with an uppercase letter, a lowercase letter and a digit.",
+        "showPassword": "Show {{field}}",
+        "hidePassword": "Hide {{field}}",
+        "photoAlt": "Profile photo of {{name}}",
+        "passwordChanged": "Your password has been changed. For your security all sessions were signed out - please sign in again with the new password.",
+        "signInAgain": "Sign in again",
         "error": {
-            "saveFailed": "Failed to update profile",
             "usernameRequired": "Username is required",
+            "usernameInvalid": "Username must be 3-50 characters: letters, digits, dot, dash or underscore",
             "invalidEmail": "Invalid email address",
             "currentPasswordRequired": "Current password is required to change password",
             "passwordMismatch": "New passwords do not match",
-            "passwordTooShort": "Password must be at least 6 characters"
+            "passwordPolicy": "Password must be at least 8 characters and contain an uppercase letter, a lowercase letter and a digit"
         }
     },
     "adminTools": {
@@ -497,13 +509,14 @@
         },
         "table": {
             "user": "User",
-            "name": "Name",
             "email": "Email",
             "role": "Role",
             "status": "Account Status",
             "actions": "Actions",
             "noUsers": "No users found",
-            "noUsersDesc": "Create a new user or adjust your filters."
+            "noUsersDesc": "Create a new user or adjust your filters.",
+            "you": "you",
+            "noAccess": "No access"
         },
         "status": {
             "active": "Enabled",
@@ -521,9 +534,9 @@
             "deactivateTitle": "Deactivate User?",
             "activateTitle": "Activate User?",
             "deleteTitle": "Delete User?",
-            "confirmDeactivate": "Are you sure you want to deactivate",
-            "confirmActivate": "Are you sure you want to activate",
-            "confirmDelete": "Are you sure you want to permanently delete",
+            "confirmDeactivate": "Deactivate {{username}}?",
+            "confirmActivate": "Activate {{username}}?",
+            "confirmDelete": "Permanently delete {{username}}?",
             "deactivateWarning": "They will no longer be able to log in.",
             "deleteWarning": "This action cannot be undone.",
             "cancel": "Cancel",
@@ -532,21 +545,74 @@
             "delete": "Delete"
         },
         "resetPassword": {
-            "title": "Reset Password",
-            "newPasswordFor": "New password for",
-            "setNewPasswordFor": "Set a new password for",
-            "copy": "Copy to clipboard",
-            "warning": "Please share this password securely with the user.",
+            "title": "Reset password",
+            "newPasswordFor": "Temporary password for {{username}}:",
+            "copy": "Copy password",
+            "warning": "This password is shown only once. Share it securely and ask the user to change it after signing in.",
             "done": "Done",
-            "label": "New Password",
-            "generate": "Generate",
-            "lengthWarning": "Password must be at least 8 characters long."
+            "generate": "Generate password",
+            "confirm": "Generate a new temporary password for {{username}}? Their current password and signed-in sessions stop working immediately.",
+            "copied": "Copied to clipboard.",
+            "copyFailed": "Could not copy. Select the password and copy it manually."
+        },
+        "loading": "Loading users",
+        "filters": {
+            "search": "Search",
+            "role": "Role"
+        },
+        "errors": {
+            "loadFailed": "Could not load users.",
+            "saveFailed": "Could not save the user.",
+            "actionFailed": "The action could not be completed."
+        },
+        "messages": {
+            "created": "User {{username}} created.",
+            "updated": "User {{username}} updated.",
+            "deactivated": "User {{username}} deactivated.",
+            "activated": "User {{username}} activated.",
+            "deleted": "User {{username}} deleted."
+        },
+        "userForm": {
+            "createTitle": "Create user",
+            "editTitle": "Edit user",
+            "username": "Username",
+            "usernameLocked": "Usernames cannot be changed.",
+            "email": "Email",
+            "password": "Password",
+            "passwordOptional": "New password (leave blank to keep the current one)",
+            "showPassword": "Show password",
+            "hidePassword": "Hide password",
+            "role": "Role",
+            "ownRoleLocked": "You cannot change your own role.",
+            "firstName": "First name",
+            "lastName": "Last name",
+            "create": "Create user",
+            "save": "Save changes",
+            "errors": {
+                "usernameRequired": "Enter a username.",
+                "usernameFormat": "3–50 characters: letters, digits, dot, dash or underscore.",
+                "emailRequired": "Enter an email address.",
+                "emailFormat": "Enter a valid email address.",
+                "passwordRequired": "Enter a password.",
+                "passwordPolicy": "At least 8 characters with an uppercase letter, a lowercase letter and a digit.",
+                "passwordTooLong": "The password is too long.",
+                "roleRequired": "Choose a role.",
+                "tooLong": "Use at most {{max}} characters."
+            },
+            "ownAccountLocked": "You cannot change your own password here. Use your profile instead."
         }
     },
     "queueDashboard": {
-        "title": "Appointments",
-        "header": "Appointment Schedule",
+        "title": "Queue Management",
+        "header": "Queue Management",
         "subtitle": "Manage incoming requests and walk-in patients",
+        "filterLabel": "Filter by status",
+        "loading": "Loading requests...",
+        "loadFailed": "Appointment requests could not be loaded",
+        "dateAtTime": "{{date}} at {{time}}",
+        "paginationLabel": "Request pages",
+        "previousPage": "Previous page",
+        "nextPage": "Next page",
         "filter": {
             "all": "All Statuses",
             "pending": "Pending",
@@ -569,17 +635,36 @@
         "actions": {
             "view": "View Details",
             "update": "Update Status",
-            "call": "Call Patient"
+            "call": "Call Patient",
+            "startTreatment": "Start Treatment",
+            "viewLabel": "View details of {{name}}'s request",
+            "updateLabel": "Update status of {{name}}'s request",
+            "callLabel": "Call {{name}}",
+            "startTreatmentLabel": "Start treatment for {{name}}"
         },
         "pagination": "Page {{page}} of {{total}}",
-        "newWalkin": "Create New"
+        "newWalkin": "New Walk-in"
     },
     "calendarPage": {
-        "title": "Queue Management",
-        "header": "Queue Management",
-        "subtitle": "Confirmed appointments with assigned dentists",
+        "title": "Appointment Schedule",
+        "header": "Appointment Schedule",
+        "subtitle": "Clinic appointments by day, week or month. Drag an appointment to move it.",
         "filterDentist": "All Dentists",
-        "newAppointment": "New Appointment"
+        "filterLabel": "Filter by dentist",
+        "newAppointment": "New Appointment",
+        "loading": "Loading appointments...",
+        "unknownPatient": "Unknown patient",
+        "buttons": {
+            "today": "Today",
+            "month": "Month",
+            "week": "Week",
+            "day": "Day"
+        },
+        "errors": {
+            "cannotManageOtherDentist": "You can only manage your own appointments.",
+            "loadFailed": "Appointments could not be loaded",
+            "dentistsFailed": "The dentist list could not be loaded"
+        }
     },
     "patientsPage": {
         "title": "Patient Records",
@@ -589,6 +674,21 @@
         "search": "Search",
         "noData": "No patients found",
         "noDataDesc": "Try adjusting your search terms or add a new patient.",
+        "loading": "Loading patients...",
+        "loadFailed": "Patients could not be loaded",
+        "age_one": "{{count}} yr",
+        "age_other": "{{count}} yrs",
+        "pagination": "Page {{page}} of {{total}}",
+        "paginationLabel": "Patient pages",
+        "previousPage": "Previous page",
+        "nextPage": "Next page",
+        "actions": {
+            "view": "View",
+            "edit": "Edit",
+            "viewLabel": "View {{name}}",
+            "editLabel": "Edit {{name}}",
+            "deactivateLabel": "Deactivate {{name}}"
+        },
         "table": {
             "hn": "HN",
             "name": "Patient Name",
@@ -600,6 +700,9 @@
         "modal": {
             "createTitle": "Register New Patient",
             "editTitle": "Edit Patient Record",
+            "register": "Register Patient",
+            "duplicateHint": "If this really is a different person with the same details, you can still register them.",
+            "createAnyway": "Register anyway",
             "deleteTitle": "Confirm Deactivation",
             "deleteConfirm": "Are you sure you want to deactivate the patient record for",
             "deleteWarning": "This action will hide the patient from lists but preserve historical data.",
@@ -626,8 +729,19 @@
         "noHistory": "No treatment history found for this patient",
         "todaysQueue": "Today's Queue",
         "todaysQueueDesc": "Click on a patient to start treatment",
-        "patients": "patients",
+        "patientCount_one": "{{count}} patient",
+        "patientCount_other": "{{count}} patients",
         "noQueueToday": "No appointments scheduled for today",
+        "unknownPatient": "Unknown patient",
+        "age": "Age",
+        "gender": "Gender",
+        "phone": "Phone",
+        "none": "None",
+        "errors": {
+            "queueFailed": "Today's queue could not be loaded",
+            "patientFailed": "The patient could not be loaded",
+            "historyFailed": "Treatment history could not be loaded"
+        },
         "table": {
             "date": "Date",
             "procedures": "Procedures",
@@ -689,13 +803,17 @@
             "basePrice": "Base Price (THB)",
             "duration": "Duration (minutes)",
             "sortOrder": "Sort Order",
-            "active": "Active"
+            "active": "Active",
+            "namePlaceholder": "e.g. Teeth cleaning",
+            "nameThPlaceholder": "เช่น ขูดหินปูน",
+            "descriptionPlaceholder": "Brief description of the service",
+            "descriptionThPlaceholder": "รายละเอียดบริการโดยย่อ"
         },
         "modal": {
             "createTitle": "Add New Service",
             "editTitle": "Edit Service",
             "deleteTitle": "Delete Service?",
-            "deleteConfirm": "Are you sure you want to delete",
+            "deleteConfirm": "Delete “{{name}}”?",
             "deleteWarning": "This action cannot be undone.",
             "cancel": "Cancel",
             "delete": "Delete",
@@ -714,6 +832,20 @@
             "saveFailed": "Failed to save service",
             "deleteFailed": "Failed to delete service",
             "toggleFailed": "Failed to toggle service status"
+        },
+        "loading": "Loading services",
+        "filters": {
+            "search": "Search",
+            "category": "Category"
+        },
+        "validation": {
+            "nameRequired": "Enter the service name.",
+            "categoryRequired": "Choose a category.",
+            "priceInvalid": "Enter a price between 0 and 99,999,999.99, or leave it empty.",
+            "priceCents": "Use at most 2 decimal places.",
+            "durationRange": "Duration must be a whole number of minutes between 5 and 480.",
+            "sortOrderRange": "Sort order must be a whole number between 0 and 10,000.",
+            "tooLong": "Use at most {{max}} characters."
         }
     },
     "dentistProfile": {
@@ -734,27 +866,29 @@
             "addEducation": "Add Education",
             "certName": "Certificate Name",
             "issuedBy": "Issued By",
+            "issuedDate": "Issued On",
+            "expiryDate": "Expires On",
+            "removeCertificate": "Remove certificate",
             "degree": "Degree",
             "institution": "Institution",
             "year": "Year",
+            "removeEducation": "Remove education record",
             "noCertificates": "No certificates added yet",
             "noEducation": "No education records added yet",
             "availableDays": "Available Days",
             "startTime": "Start Time",
             "endTime": "End Time",
-            "bio": "Bio",
-            "experience": "Experience"
+            "bioEn": "Bio (English)",
+            "bioTh": "Bio (Thai)",
+            "bioPlaceholder": "Professional background, approach to care...",
+            "experience": "Experience",
+            "experiencePlaceholder": "Work experience and achievements..."
         },
         "save": "Save Profile",
         "cancel": "Cancel",
         "editProfile": "Edit Dentist Profile",
-        "success": {
-            "saved": "Dentist profile saved successfully"
-        },
-        "error": {
-            "loadFailed": "Failed to load profile data",
-            "saveFailed": "Failed to save profile"
-        }
+        "loading": "Loading profile...",
+        "photoAlt": "Profile photo of {{name}}"
     },
     "dentistDashboard": {
         "todaysAppointments": "Today's Appointments",
@@ -762,10 +896,19 @@
         "workSchedule": "Work Schedule",
         "quickActions": "Quick Actions",
         "editProfile": "Edit Profile",
+        "editSchedule": "Edit schedule",
         "noAppointments": "No appointments today",
-        "viewCalendar": "View Calendar",
+        "noSchedule": "Not set",
         "startTreatment": "Start Treatment",
-        "waitingQueue": "Waiting Queue"
+        "waitingQueue": "Waiting Queue",
+        "service": "Service",
+        "dutyHours": "Duty Hours",
+        "available": "available",
+        "unavailable": "not available",
+        "noSpecializations": "No specializations added",
+        "loading": "Loading profile...",
+        "metricsFailed": "Today's figures could not be loaded",
+        "profileFailed": "Your dentist profile could not be loaded"
     },
     "common": {
         "confirm": "Confirm",
@@ -775,9 +918,6 @@
         "print": "Print",
         "bookNow": "Book Now",
         "bookConsult": "Book Consultation Now"
-    },
-    "receipt": {
-        "detailsTitle": "Receipt Details"
     },
     "dentistAppointments": {
         "title": "My Appointments",
@@ -789,13 +929,21 @@
         "viewMonth": "Month",
         "today": "Today",
         "totalAppointments": "Total",
-        "appointments": "appointments",
+        "appointmentCount_one": "{{count}} appointment",
+        "appointmentCount_other": "{{count}} appointments",
+        "viewModes": "Display mode",
+        "previousDay": "Previous day",
+        "nextDay": "Next day",
+        "previousWeek": "Previous week",
+        "nextWeek": "Next week",
+        "loading": "Loading appointments...",
+        "loadFailed": "Your appointments could not be loaded",
+        "unknownPatient": "Unknown patient",
         "noAppointments": "No appointments",
         "noAppointmentsDay": "You have no appointments scheduled for this day.",
         "noAppointmentsWeek": "You have no appointments scheduled for this week.",
         "notes": "Notes",
         "startTreatment": "Start Treatment",
-        "treat": "Treat",
         "call": "Call",
         "status": {
             "scheduled": "Scheduled",
@@ -806,41 +954,769 @@
             "noShow": "No Show"
         }
     },
-    "createModal": {
-        "title": "Create Invoice",
-        "step1": "Step 1: Select Patient",
-        "step2": "Step 2: Select Treatments for {{name}}",
-        "step1Title": "Select Patient",
-        "step2Title": "Select Treatments",
-        "step3Title": "Review & Create Invoice",
-        "searchPlaceholder": "Search patient by name or HN...",
-        "searchBtn": "Search",
-        "searchResults": "Search Results",
-        "searchHint": "Search for a patient by name or HN",
-        "recentPatients": "Recent Patients",
-        "changePatient": "Change Patient",
-        "loadingTreatments": "Loading treatments...",
-        "selectTreatments": "Select Treatments to Invoice",
-        "selectAll": "Select All",
-        "deselectAll": "Deselect All",
-        "noTreatments": "No treatments found for this patient.",
-        "noTreatmentsDesc": "This patient has no treatments pending invoice.",
-        "subtotal": "Subtotal",
-        "discount": "Discount",
-        "enableVat": "Include VAT (7%)",
-        "vat": "VAT (7%)",
-        "total": "Total",
-        "cancel": "Cancel",
+    "patientForm": {
+        "sections": {
+            "personalInfo": "Personal Information",
+            "contactInfo": "Contact Information",
+            "emergencyContact": "Emergency Contact",
+            "dentalInfo": "Dental Information",
+            "medicalInfo": "Medical Information"
+        },
+        "fields": {
+            "title": "Title",
+            "firstName": "First Name",
+            "lastName": "Last Name",
+            "dateOfBirth": "Date of Birth",
+            "gender": "Gender",
+            "phone": "Phone Number",
+            "email": "Email",
+            "address": "Address",
+            "contactName": "Contact Name",
+            "contactPhone": "Contact Phone",
+            "dentalComplaint": "Main Dental Concern",
+            "lastDentalVisit": "Last Dental Visit",
+            "medicalHistory": "Medical History / Conditions",
+            "allergies": "Drug / Food Allergies",
+            "currentMedications": "Current Medications"
+        },
+        "options": {
+            "mr": "Mr.",
+            "ms": "Ms.",
+            "mrs": "Mrs.",
+            "dr": "Dr.",
+            "male": "Male",
+            "female": "Female",
+            "other": "Other"
+        },
+        "placeholders": {
+            "dentalComplaint": "e.g. toothache, sensitivity, swollen gums, routine check-up",
+            "lastDentalVisit": "e.g. 6 months ago, 1 year ago, not sure",
+            "medicalHistory": "Heart disease, blood pressure, diabetes, blood thinners, etc.",
+            "allergies": "Local anaesthetic, antibiotics, latex, seafood, etc.",
+            "medications": "Blood thinners, blood pressure medication, etc."
+        },
+        "validation": {
+            "titleRequired": "Please choose a title",
+            "firstNameRequired": "First name is required",
+            "lastNameRequired": "Last name is required",
+            "tooLong": "Must be 100 characters or fewer",
+            "dobRequired": "Date of birth is required",
+            "dobFuture": "Date of birth cannot be in the future",
+            "dobInvalid": "Invalid date",
+            "genderRequired": "Please choose a gender",
+            "phoneRequired": "Phone number is required",
+            "phoneInvalid": "Enter a Thai phone number: 10-digit mobile or 9-digit landline, dashes optional (e.g. 081-234-5678)",
+            "emailInvalid": "Invalid email address"
+        }
+    },
+    "treatmentForm": {
+        "newTitle": "New Treatment Record",
+        "editTitle": "Edit Treatment",
+        "viewTitle": "Treatment Details",
+        "patient": "Patient",
+        "performedBy": "Performed by",
+        "selectDentist": "Select dentist",
+        "date": "Treatment Date",
+        "statusLabel": "Status",
+        "status": {
+            "planned": "Planned",
+            "inProgress": "In Progress",
+            "completed": "Completed"
+        },
+        "teeth": "Teeth involved",
+        "teethHint": "Select every tooth this treatment covers.",
+        "toothLabel": "Tooth {{number}}",
+        "procedures": "Procedures",
+        "description": "Description",
+        "descriptionPlaceholder": "Brief description of the treatment...",
+        "clinicalNotes": "Clinical Notes",
+        "clinicalNotesPlaceholder": "Clinical findings, materials used, etc...",
+        "estimatedCost": "Estimated Cost (THB)",
+        "invoicedCostLocked": "This treatment is already invoiced, so its cost can no longer change.",
+        "save": "Save Record",
+        "close": "Close",
+        "errors": {
+            "dateRequired": "Treatment date is required",
+            "procedureRequired": "Select at least one procedure",
+            "dentistRequired": "Select the dentist who performed the treatment",
+            "costInvalid": "Enter a valid amount",
+            "costNegative": "Cost cannot be negative",
+            "tooLong": "This text is too long"
+        }
+    },
+    "createRequest": {
+        "title": "New Walk-in Appointment",
+        "steps": {
+            "type": "Patient type",
+            "patient": "Patient",
+            "appointment": "Appointment"
+        },
+        "selectIntro": "Is this an existing patient or a new one?",
+        "existingPatient": "Existing patient",
+        "existingPatientDesc": "Search the patient records",
+        "newPatient": "New patient",
+        "newPatientDesc": "Register the patient before booking",
+        "newPatientIntro": "Register the patient; the record and HN are created before the appointment is booked.",
+        "searchPlaceholder": "Search by name, phone or HN...",
+        "typeToSearch": "Type at least 2 characters to search",
+        "noPatients": "No matching patient found",
+        "createInstead": "Register a new patient instead",
+        "createAndContinue": "Register and continue",
+        "selected": "Selected",
+        "date": "Date",
+        "time": "Time",
+        "service": "Service",
+        "notes": "Notes",
+        "notesPlaceholder": "Additional details...",
+        "submit": "Create appointment request",
+        "saving": "Saving...",
         "back": "Back",
-        "reviewBtn": "Review",
-        "create": "Create Invoice",
-        "creating": "Creating...",
-        "errorSelect": "Please select at least one treatment",
-        "invoiceFor": "Invoice for",
-        "itemCount": "Item Count",
-        "items": "items",
-        "itemsIncluded": "Items Included in Invoice",
-        "successTitle": "Invoice Created Successfully!",
-        "successDesc": "Closing window..."
+        "errors": {
+            "dateRequired": "Choose a date",
+            "clinicClosed": "The clinic is closed on this day",
+            "timeRequired": "Choose a time within clinic hours",
+            "serviceRequired": "Choose a service",
+            "notesTooLong": "Notes cannot exceed {{max}} characters"
+        }
+    },
+    "updateStatus": {
+        "steps": {
+            "patient": "Confirm patient",
+            "schedule": "Schedule"
+        },
+        "next": "Next",
+        "back": "Back",
+        "searchIntro": "Find the patient in the records, or register a new patient.",
+        "searchPlaceholder": "Search by name, phone or HN...",
+        "typeToSearch": "Type at least 2 characters to search",
+        "noPatients": "No matching patient found",
+        "createPatient": "Register a new patient",
+        "createIntro": "Details from the request are filled in; complete the rest. An HN is assigned automatically.",
+        "createAndContinue": "Register and continue",
+        "patientSelected": "Selected",
+        "preferred": "Requested: {{date}}, {{time}}"
+    },
+    "viewDetails": {
+        "title": "Request {{id}}",
+        "currentStatus": "Current status",
+        "patientInfo": "Patient information",
+        "patientName": "Patient name",
+        "phone": "Phone number",
+        "email": "Email address",
+        "preferences": "Appointment preferences",
+        "preferredDate": "Preferred date",
+        "preferredTime": "Preferred time",
+        "serviceType": "Service",
+        "dentist": "Dentist",
+        "notes": "Additional notes",
+        "created": "Created",
+        "updated": "Updated",
+        "close": "Close"
+    },
+    "viewPatient": {
+        "age_one": "{{count}} year old",
+        "age_other": "{{count}} years old",
+        "tabs": {
+            "overview": "Overview",
+            "treatments": "Treatments",
+            "billing": "Billing"
+        },
+        "contactInfo": "Contact information",
+        "personalDetails": "Personal details",
+        "emergencyContact": "Emergency contact",
+        "medicalProfile": "Medical profile",
+        "notAvailable": "Not provided",
+        "noAllergies": "No known allergies",
+        "noHistory": "No significant history",
+        "noMedications": "No current medications",
+        "loading": "Loading history...",
+        "loadFailed": "Treatment and billing history could not be loaded",
+        "noTreatments": "No treatments recorded.",
+        "generalTreatment": "General treatment",
+        "dentist": "Dentist",
+        "teeth": "Teeth",
+        "estimatedCost": "Estimated cost",
+        "noInvoices": "No invoices found.",
+        "invoiceNumber": "Invoice #{{number}}",
+        "total": "Total",
+        "paid": "Paid",
+        "balance": "Balance",
+        "paymentStatusLabel": "Payment status",
+        "paymentStatus": {
+            "unpaid": "Unpaid",
+            "partiallyPaid": "Partially paid",
+            "paid": "Paid"
+        },
+        "close": "Close"
+    },
+    "modal": {
+        "close": "Close dialog"
+    },
+    "errorNotice": {
+        "retry": "Try again",
+        "dismiss": "Dismiss message"
+    },
+    "profilePhoto": {
+        "change": "Change profile photo",
+        "hint": "JPEG, PNG or WebP, up to 5 MB",
+        "invalidType": "Please choose a JPEG, PNG or WebP image",
+        "tooLarge": "The image must be 5 MB or smaller"
+    },
+    "billingPage": {
+        "createModal": {
+            "title": "Create Invoice",
+            "step1Title": "Select patient",
+            "step2Title": "Select treatments and confirm",
+            "searchPlaceholder": "Search patient by name or HN...",
+            "searchBtn": "Search",
+            "searchResults": "Search results",
+            "searchHint": "Search for a patient by name or HN",
+            "recentPatients": "Recent patients",
+            "loadingTreatments": "Loading treatments...",
+            "selectTreatments": "Treatments to invoice",
+            "selectAll": "Select all",
+            "deselectAll": "Clear",
+            "noTreatments": "No billable treatments",
+            "noTreatmentsDesc": "This patient has no treatments that are not already invoiced.",
+            "subtotal": "Subtotal",
+            "discount": "Discount",
+            "total": "Total",
+            "back": "Back",
+            "create": "Create invoice",
+            "creating": "Creating...",
+            "errorSelect": "Select at least one treatment.",
+            "successTitle": "Invoice created",
+            "successDesc": "Total {{total}}. You can record a payment from the invoice list.",
+            "stepOf": "Step {{step}} of {{total}}",
+            "noResults": "No patients match your search.",
+            "treatmentFallback": "Treatment",
+            "treatmentStatus": {
+                "planned": "Planned",
+                "in-progress": "In progress",
+                "completed": "Completed"
+            },
+            "discountType": "Discount type",
+            "discountAmount": "Discount in baht",
+            "discountPercent": "Discount in percent",
+            "addVat": "Add VAT ({{rate}}%)",
+            "errors": {
+                "discountInvalid": "Enter a discount of 0 or more.",
+                "discountCents": "Use at most 2 decimal places.",
+                "discountPercentRange": "A percentage discount must be between 0 and 100.",
+                "discountExceedsSubtotal": "The discount cannot exceed the subtotal of {{max}}.",
+                "searchFailed": "Could not search patients.",
+                "treatmentsFailed": "Could not load treatments.",
+                "createFailed": "Could not create the invoice."
+            }
+        },
+        "title": "Billing & Invoices",
+        "subtitle": "Manage patient invoices and payments",
+        "createInvoice": "Create Invoice",
+        "totalInvoices": "Total invoices",
+        "outstandingAmount": "Outstanding balance",
+        "collected": "Collected",
+        "searchPlaceholder": "Search by patient name or HN...",
+        "apply": "Apply filters",
+        "noInvoices": "No invoices found",
+        "noInvoicesDesc": "Create a new invoice or adjust your filters.",
+        "loading": "Loading invoices",
+        "cancel": "Cancel",
+        "close": "Close",
+        "print": "Print",
+        "filters": {
+            "search": "Search",
+            "status": "Status",
+            "startDate": "From",
+            "endDate": "To"
+        },
+        "status": {
+            "all": "All statuses",
+            "unpaid": "Unpaid",
+            "partially-paid": "Partially paid",
+            "paid": "Paid"
+        },
+        "table": {
+            "invoiceNo": "Invoice no.",
+            "patient": "Patient",
+            "date": "Date",
+            "amount": "Total",
+            "paid": "Paid",
+            "balance": "Balance",
+            "status": "Status",
+            "actions": "Actions"
+        },
+        "actions": {
+            "view": "View invoice",
+            "pay": "Record payment",
+            "receipt": "View receipt"
+        },
+        "errors": {
+            "loadFailed": "Could not load invoices.",
+            "invoiceLoadFailed": "Could not load the invoice.",
+            "dateRange": "The start date must be on or before the end date."
+        },
+        "payment": {
+            "title": "Record payment · {{number}}",
+            "patient": "Patient",
+            "amount": "Amount received (฿)",
+            "date": "Payment date",
+            "method": "Payment method",
+            "submit": "Record payment",
+            "alreadyPaid": "This invoice is fully paid.",
+            "errors": {
+                "amountRequired": "Enter the amount received.",
+                "amountPositive": "The amount must be greater than 0.",
+                "amountExceedsBalance": "The amount cannot exceed the outstanding balance of {{balance}}.",
+                "amountCents": "Use at most 2 decimal places.",
+                "dateRequired": "Choose the payment date.",
+                "dateFuture": "The payment date cannot be in the future.",
+                "methodRequired": "Choose a payment method.",
+                "saveFailed": "Could not record the payment."
+            }
+        },
+        "invoice": {
+            "title": "Invoice {{number}}",
+            "heading": "Invoice",
+            "billTo": "Bill to",
+            "phone": "Tel: {{phone}}",
+            "date": "Date",
+            "dueDate": "Due",
+            "description": "Description",
+            "itemDate": "Date",
+            "amount": "Amount",
+            "subtotal": "Subtotal",
+            "discount": "Discount",
+            "vat": "VAT {{rate}}%",
+            "total": "Total",
+            "paid": "Paid",
+            "balance": "Balance due",
+            "thankYou": "Thank you for choosing {{clinic}}.",
+            "payments": "Payments received",
+            "receivedBy": "Received by"
+        },
+        "receipt": {
+            "title": "Receipt",
+            "heading": "Official Receipt",
+            "receivedFrom": "Received from",
+            "number": "Receipt no.",
+            "paymentDate": "Payment date",
+            "amountReceived": "Amount received",
+            "balanceDue": "Balance remaining",
+            "paidBy": "Payment method",
+            "stampPaid": "PAID",
+            "stampPartial": "PARTIALLY PAID",
+            "forInvoice": "For invoice {{number}}",
+            "paidToDate": "Total paid to date",
+            "receivedBy": "Received by: {{name}}",
+            "noPayment": "No payment has been recorded for this invoice yet."
+        },
+        "paymentMethods": {
+            "cash": "Cash",
+            "card": "Credit/debit card",
+            "transfer": "Bank transfer",
+            "promptpay": "PromptPay"
+        }
+    },
+    "executiveDashboard": {
+        "title": "Executive Dashboard",
+        "subtitle": "Track clinic performance",
+        "reports": "Reports",
+        "refresh": "Refresh data",
+        "noData": "No data for this period",
+        "dateRange": {
+            "label": "Period",
+            "thisMonth": "This month",
+            "last3Months": "Last 3 months",
+            "last6Months": "Last 6 months",
+            "thisYear": "This year"
+        },
+        "kpi": {
+            "revenue": "Revenue collected (this month)",
+            "activePatients": "Active patients",
+            "appointments": "Appointments this month",
+            "fillRate": "Appointment completion rate"
+        },
+        "charts": {
+            "monthlyRevenue": "Revenue collected per month",
+            "newPatients": "New patients per month",
+            "appointmentStatus": "Appointment status",
+            "revenueSeries": "Revenue",
+            "newPatientsSeries": "New patients"
+        },
+        "appointmentStatus": {
+            "scheduled": "Scheduled",
+            "confirmed": "Confirmed",
+            "in-progress": "In progress",
+            "completed": "Completed",
+            "cancelled": "Cancelled",
+            "no-show": "No-show"
+        },
+        "errors": {
+            "loadFailed": "Could not load dashboard data."
+        }
+    },
+    "expenseInventory": {
+        "title": "Expenses & Inventory",
+        "subtitle": "Manage clinic expenses and supplies",
+        "tabs": {
+            "expenses": "Expenses",
+            "inventory": "Inventory"
+        },
+        "addExpense": "Add expense",
+        "addItem": "Add item",
+        "totalExpenses": "Total expenses (selected period)",
+        "cancel": "Cancel",
+        "saveChanges": "Save changes",
+        "edit": "Edit",
+        "delete": "Delete",
+        "loading": "Loading",
+        "filters": {
+            "category": "Category",
+            "allCategories": "All categories",
+            "startDate": "Start date",
+            "endDate": "End date",
+            "searchInventory": "Search items...",
+            "lowStock": "Low stock only"
+        },
+        "categories": {
+            "Salaries": "Salaries",
+            "Supplies": "Supplies",
+            "Utilities": "Utilities",
+            "Rent": "Rent",
+            "Equipment": "Equipment",
+            "Marketing": "Marketing",
+            "Other": "Other"
+        },
+        "expensesTable": {
+            "date": "Date",
+            "category": "Category",
+            "description": "Description",
+            "vendor": "Vendor",
+            "amount": "Amount",
+            "actions": "Actions",
+            "noData": "No expenses found"
+        },
+        "inventoryTable": {
+            "itemName": "Item",
+            "quantity": "Quantity",
+            "reorderLevel": "Reorder level",
+            "supplier": "Supplier",
+            "unitCost": "Unit cost",
+            "actions": "Actions",
+            "noData": "No items found",
+            "lowStock": "Low stock"
+        },
+        "messages": {
+            "expenseAdded": "Expense added.",
+            "expenseUpdated": "Expense updated.",
+            "expenseDeleted": "Expense deleted.",
+            "itemAdded": "Item added.",
+            "itemUpdated": "Item updated.",
+            "itemDeleted": "Item deleted."
+        },
+        "errors": {
+            "loadExpenses": "Could not load expenses.",
+            "loadInventory": "Could not load inventory.",
+            "saveExpense": "Could not save the expense.",
+            "saveItem": "Could not save the item.",
+            "delete": "Could not delete the record.",
+            "dateRange": "The start date must be on or before the end date."
+        },
+        "deleteModal": {
+            "expenseTitle": "Delete expense?",
+            "itemTitle": "Delete item?",
+            "confirm": "Delete “{{name}}”? This cannot be undone."
+        },
+        "expenseForm": {
+            "addTitle": "Add expense",
+            "editTitle": "Edit expense",
+            "date": "Date",
+            "category": "Category",
+            "description": "Description",
+            "descriptionPlaceholder": "What was this expense for?",
+            "amount": "Amount (฿)",
+            "vendor": "Vendor / payee",
+            "vendorPlaceholder": "e.g. electricity provider, dental supplier",
+            "receiptUrl": "Receipt link (optional)",
+            "errors": {
+                "dateRequired": "Choose a date.",
+                "categoryRequired": "Choose a category.",
+                "descriptionRequired": "Enter a description.",
+                "amountRequired": "Enter the amount.",
+                "amountPositive": "The amount must be greater than 0.",
+                "amountTooLarge": "The amount is too large.",
+                "amountCents": "Use at most 2 decimal places.",
+                "receiptUrl": "The link must start with http:// or https://.",
+                "tooLong": "Use at most {{max}} characters."
+            }
+        },
+        "inventoryForm": {
+            "addTitle": "Add inventory item",
+            "editTitle": "Edit item",
+            "itemName": "Item name",
+            "itemNamePlaceholder": "e.g. Latex gloves (M)",
+            "quantity": "Quantity",
+            "reorderLevel": "Reorder level",
+            "unitCost": "Unit cost (฿)",
+            "supplier": "Supplier",
+            "supplierPlaceholder": "Supplier name",
+            "errors": {
+                "nameRequired": "Enter the item name.",
+                "quantityRequired": "Enter the quantity.",
+                "reorderLevelRequired": "Enter the reorder level.",
+                "unitCostRequired": "Enter the unit cost.",
+                "wholeNumber": "Enter a whole number.",
+                "notNegative": "Cannot be negative.",
+                "tooLarge": "The value is too large.",
+                "unitCostCents": "Use at most 2 decimal places.",
+                "tooLong": "Use at most {{max}} characters."
+            }
+        }
+    },
+    "reportsPage": {
+        "title": "Reports",
+        "subtitle": "Generate financial reports as PDF or CSV",
+        "selectType": "Report type",
+        "startDate": "Start date",
+        "endDate": "End date",
+        "exportFormat": "File format",
+        "generate": "Generate report",
+        "generating": "Generating...",
+        "types": {
+            "p-and-l": {
+                "name": "Profit & Loss",
+                "desc": "Revenue collected, expenses and net profit for the period"
+            },
+            "daily-collections": {
+                "name": "Daily Collections",
+                "desc": "Payments received each day"
+            },
+            "monthly-summary": {
+                "name": "Monthly Revenue Summary",
+                "desc": "Revenue collected and invoice counts per month"
+            }
+        },
+        "about": "About: {{name}}",
+        "descriptions": {
+            "p-and-l": "Shows the money collected from patients, the total recorded expenses and the resulting net profit for the selected period.",
+            "daily-collections": "Lists every payment received in the selected period with invoice number, patient, amount and payment method. Useful for daily cash reconciliation.",
+            "monthly-summary": "Summarises each month in the selected period: revenue collected, number of invoices and average invoice value."
+        },
+        "errors": {
+            "dateRange": "The start date must be on or before the end date.",
+            "datesRequired": "Choose both a start and an end date.",
+            "generateFailed": "Could not generate the report."
+        }
+    },
+    "app": {
+        "loading": "Loading..."
+    },
+    "errors": {
+        "network": "Unable to reach the server. Please check your connection and try again.",
+        "generic": "Something went wrong. Please try again."
+    },
+    "roles": {
+        "admin": "Administrator",
+        "manager": "Manager",
+        "dentist": "Dentist",
+        "staff": "Staff",
+        "patient": "Patient"
+    },
+    "login": {
+        "title": "Paradise Dental",
+        "welcome": "Welcome Back",
+        "username": "Username",
+        "usernamePlaceholder": "Enter your username",
+        "usernameRequired": "Username is required",
+        "password": "Password",
+        "passwordPlaceholder": "Enter your password",
+        "passwordRequired": "Password is required",
+        "showPassword": "Show password",
+        "hidePassword": "Hide password",
+        "submit": "Sign In",
+        "submitting": "Signing In...",
+        "invalidCredentials": "Invalid username or password.",
+        "sessionExpired": "Your session has expired. Please sign in again.",
+        "backHome": "Back to home"
+    },
+    "unauthorized": {
+        "title": "Access Denied",
+        "message": "You do not have permission to view this page.",
+        "currentRole": "Your current role",
+        "goBack": "Go Back",
+        "switchUser": "Sign in as a different user"
+    },
+    "patientDashboard": {
+        "welcome": "Welcome, {{name}}!",
+        "subtitle": "Manage your appointments and personalized care here.",
+        "profile": "My Profile",
+        "username": "Username",
+        "email": "Email Address",
+        "noEmail": "No email provided",
+        "quickActions": "Quick Actions",
+        "comingSoon": "Coming Soon",
+        "features": {
+            "appointments": "My Appointments",
+            "treatments": "Treatment History",
+            "invoices": "My Invoices"
+        }
+    },
+    "dashboardLayout": {
+        "openMenu": "Open menu",
+        "closeMenu": "Close menu"
+    },
+    "notFound": {
+        "title": "Page not found",
+        "message": "The page you are looking for may have been moved or no longer exists.",
+        "home": "Back to home",
+        "booking": "Book an appointment"
+    },
+    "legal": {
+        "contactTitle": "Contact us",
+        "phone": "Phone"
+    },
+    "privacy": {
+        "title": "Privacy Policy",
+        "intro": "Paradise Dental Clinic (\"the Clinic\") respects your privacy. This policy explains what personal data we collect through this website and at the clinic, why we use it, and the rights you have under the Personal Data Protection Act B.E. 2562 (2019) (PDPA).",
+        "sections": [
+            {
+                "title": "Who is responsible for your data",
+                "paragraphs": [
+                    "Paradise Dental Clinic is the data controller for the personal data described in this policy. Our contact details are at the end of this page."
+                ]
+            },
+            {
+                "title": "Personal data we collect",
+                "items": [
+                    "Appointment requests: name, phone number, email address, preferred date and time, type of service and any notes you write.",
+                    "Patient records created at the clinic: identity and contact details, date of birth, and health information such as dental history, allergies, current medications, examination findings, treatment records and x-rays.",
+                    "Billing records: invoices, payments and related details.",
+                    "Staff and patient accounts: username, name, email address and a securely stored (hashed) password.",
+                    "Technical data kept in your browser: your language choice and, while you are signed in, your sign-in session."
+                ]
+            },
+            {
+                "title": "Why we use your data",
+                "items": [
+                    "To receive, confirm and manage your appointment requests and contact you about them.",
+                    "To provide dental care and keep the medical records that dental practice requires.",
+                    "To issue invoices, record payments and meet accounting and tax obligations.",
+                    "To operate and secure the clinic management system.",
+                    "To comply with the law and respond to lawful requests from authorities."
+                ]
+            },
+            {
+                "title": "Health data",
+                "paragraphs": [
+                    "Health information is sensitive personal data under the PDPA. We collect and use it only to provide your care, with your consent or on another legal basis the PDPA allows. Sensitive fields such as phone number, medical history, allergies and medications are stored encrypted, and access to patient records is limited by role to the staff who need it."
+                ]
+            },
+            {
+                "title": "Who we share data with",
+                "paragraphs": [
+                    "We do not sell your personal data. We share it only with clinic staff who need it for their work, with service providers that help us run the system (for example hosting and message delivery) under appropriate confidentiality obligations, and with authorities where the law requires it. Our contact page embeds Google Maps and our pages load fonts from Google Fonts; those services may receive technical information such as your IP address when the content loads."
+                ]
+            },
+            {
+                "title": "How long we keep data",
+                "paragraphs": [
+                    "We keep personal data only for as long as needed for the purposes above and as required by law. Medical and financial records are retained for the periods that applicable regulations require, after which they are deleted or anonymised."
+                ]
+            },
+            {
+                "title": "How we protect data",
+                "paragraphs": [
+                    "We apply role-based access control, encrypt sensitive patient fields, store passwords only as hashes and require authentication for every staff function. No system is completely secure; if a personal data breach occurs that is likely to affect your rights, we will notify the authority and, where required, you, as the PDPA requires."
+                ]
+            },
+            {
+                "title": "Your rights",
+                "paragraphs": [
+                    "Under the PDPA you may:"
+                ],
+                "items": [
+                    "ask for access to, and a copy of, your personal data;",
+                    "ask us to correct data that is inaccurate or incomplete;",
+                    "ask us to delete, anonymise or restrict the use of your data, or object to its use, where the law allows;",
+                    "withdraw consent you have given, without affecting the lawfulness of use before withdrawal;",
+                    "ask to receive your data in a commonly used format, where applicable;",
+                    "complain to the Personal Data Protection Committee if you believe we have breached the PDPA."
+                ]
+            },
+            {
+                "title": "Patients who are minors",
+                "paragraphs": [
+                    "For patients who are minors, we collect and use personal data with the consent of a parent or legal guardian as the law requires."
+                ]
+            },
+            {
+                "title": "Changes to this policy",
+                "paragraphs": [
+                    "We may update this policy from time to time. The current version is always published on this page."
+                ]
+            }
+        ]
+    },
+    "terms": {
+        "title": "Terms of Service",
+        "intro": "These terms govern your use of the Paradise Dental Clinic website and online services. By using the website you agree to them. If you do not agree, please do not use it.",
+        "sections": [
+            {
+                "title": "What this website is for",
+                "paragraphs": [
+                    "The website provides information about the clinic and its services and lets you request an appointment. It is not a substitute for a dental examination and does not provide medical advice. In an emergency, contact the clinic by phone or visit the nearest hospital."
+                ]
+            },
+            {
+                "title": "Appointment requests",
+                "paragraphs": [
+                    "Submitting the booking form is a request only. An appointment exists only once the clinic contacts you to confirm it. Please give accurate contact details so we can reach you, and contact the clinic as early as possible if you need to change or cancel."
+                ]
+            },
+            {
+                "title": "Treatment and fees",
+                "paragraphs": [
+                    "Descriptions of services are general. Your dentist decides on diagnosis and treatment after examining you, and will explain the treatment plan and its cost before treatment begins."
+                ]
+            },
+            {
+                "title": "Accounts",
+                "paragraphs": [
+                    "If you are given an account, keep your password confidential and tell the clinic immediately if you suspect it has been misused. You are responsible for activity carried out with your account."
+                ]
+            },
+            {
+                "title": "Acceptable use",
+                "items": [
+                    "Do not provide false or misleading information.",
+                    "Do not attempt to gain unauthorised access to the system or to other people's data.",
+                    "Do not interfere with the operation of the website or send automated or abusive requests."
+                ]
+            },
+            {
+                "title": "Intellectual property",
+                "paragraphs": [
+                    "The text, logos, images and design of this website belong to the clinic or its licensors. You may not copy or reuse them without permission, except for your own personal, non-commercial use."
+                ]
+            },
+            {
+                "title": "Limitation of liability",
+                "paragraphs": [
+                    "We take care to keep the website accurate and available, but we do not guarantee that it will be uninterrupted or error free. To the extent the law permits, the clinic is not liable for loss arising from the use of, or inability to use, the website. Nothing in these terms limits liability that cannot be limited by law, including for professional dental services."
+                ]
+            },
+            {
+                "title": "Privacy",
+                "paragraphs": [
+                    "Our Privacy Policy explains how we handle your personal data and forms part of these terms."
+                ]
+            },
+            {
+                "title": "Changes and governing law",
+                "paragraphs": [
+                    "We may change these terms from time to time; the current version is always published on this page. These terms are governed by the laws of Thailand."
+                ]
+            }
+        ]
     }
 }

@@ -1,0 +1,15 @@
+@media print {
+    @page {
+        size: A4;
+        margin: 15mm;
+    }
+
+    body:has(> .printable-document) > *:not(.printable-document) {
+        display: none !important;
+    }
+
+    .printable-document {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+}

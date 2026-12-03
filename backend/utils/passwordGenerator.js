@@ -1,41 +1,56 @@
 const crypto = require('crypto');
+const Joi = require('joi');
+
+// bcrypt ignores everything after the first 72 bytes, so longer passwords are rejected
+// instead of being silently truncated.
+const PASSWORD_MAX_BYTES = 72;
+const PASSWORD_POLICY_MESSAGE =
+    'Password must be at least 8 characters and contain an uppercase letter, a lowercase letter and a digit';
 
 /**
- * Generate a cryptographically secure random temporary password
- * @param {number} length - Password length (default: 12)
- * @returns {string} - Random password
+ * The single password policy for every place a password is set.
+ */
+const passwordSchema = Joi.string()
+    .min(8)
+    .pattern(/[a-z]/)
+    .pattern(/[A-Z]/)
+    .pattern(/\d/)
+    .custom((value, helpers) => (
+        Buffer.byteLength(value, 'utf8') > PASSWORD_MAX_BYTES ? helpers.error('string.max') : value
+    ))
+    .messages({
+        'string.min': PASSWORD_POLICY_MESSAGE,
+        'string.pattern.base': PASSWORD_POLICY_MESSAGE,
+        'string.max': `Password must be at most ${PASSWORD_MAX_BYTES} bytes`
+    });
+
+/**
+ * Generate a cryptographically secure random temporary password that satisfies
+ * `passwordSchema`.
+ * @param {number} length - Password length (default: 12, minimum 8)
+ * @returns {string}
  */
 function generateTempPassword(length = 12) {
-    const uppercase = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    const lowercase = 'abcdefghijklmnopqrstuvwxyz';
-    const numbers = '0123456789';
+    const uppercase = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const lowercase = 'abcdefghijkmnopqrstuvwxyz';
+    const numbers = '23456789';
     const symbols = '!@#$%^&*';
     const allChars = uppercase + lowercase + numbers + symbols;
+    const size = Math.max(length, 8);
 
-    // Use cryptographically secure random bytes
-    const randomBytes = crypto.randomBytes(length);
+    const pick = (charset) => charset[crypto.randomInt(charset.length)];
 
-    // Ensure at least one of each type
-    let password = '';
-    password += uppercase[randomBytes[0] % uppercase.length];
-    password += lowercase[randomBytes[1] % lowercase.length];
-    password += numbers[randomBytes[2] % numbers.length];
-    password += symbols[randomBytes[3] % symbols.length];
-
-    // Fill rest with random chars
-    for (let i = 4; i < length; i++) {
-        password += allChars[randomBytes[i] % allChars.length];
+    const chars = [pick(uppercase), pick(lowercase), pick(numbers), pick(symbols)];
+    while (chars.length < size) {
+        chars.push(pick(allChars));
     }
 
-    // Cryptographically secure shuffle
-    const shuffleBytes = crypto.randomBytes(password.length);
-    const chars = password.split('');
     for (let i = chars.length - 1; i > 0; i--) {
-        const j = shuffleBytes[i] % (i + 1);
+        const j = crypto.randomInt(i + 1);
         [chars[i], chars[j]] = [chars[j], chars[i]];
     }
 
     return chars.join('');
 }
 
-module.exports = { generateTempPassword };
+module.exports = { generateTempPassword, passwordSchema, PASSWORD_POLICY_MESSAGE };

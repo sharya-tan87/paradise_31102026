@@ -3,7 +3,6 @@ const { Model, DataTypes } = require('sequelize');
 module.exports = (sequelize) => {
     class Appointment extends Model {
         static associate(models) {
-            // Define associations here
             Appointment.belongsTo(models.Patient, { foreignKey: 'patientHN', targetKey: 'hn', as: 'patient' });
             Appointment.belongsTo(models.User, { foreignKey: 'dentistId', as: 'dentist' });
         }
@@ -47,7 +46,7 @@ module.exports = (sequelize) => {
             type: DataTypes.UUID,
             allowNull: true, // Can be assigned later or if clinic has generic pool
             references: {
-                model: 'users',
+                model: 'Users',
                 key: 'id'
             }
         },

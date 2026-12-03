@@ -1,5 +1,4 @@
 const express = require('express');
-const router = express.Router();
 const {
     getTreatments,
     createTreatment,
@@ -9,39 +8,14 @@ const {
 const authenticate = require('../middleware/authenticate');
 const authorizeRole = require('../middleware/authorizeRole');
 
-// All routes are protected and restricted to specific roles
-// Staff can view and manage treatments
+const router = express.Router();
 
-// GET /api/treatments
-router.get(
-    '/',
-    authenticate,
-    authorizeRole(['staff', 'dentist', 'manager', 'admin']),
-    getTreatments
-);
+// Editing is further limited to admin, manager or the performing dentist (see updateTreatment).
+router.use(authenticate, authorizeRole(['staff', 'dentist', 'manager', 'admin']));
 
-// POST /api/treatments
-router.post(
-    '/',
-    authenticate,
-    authorizeRole(['staff', 'dentist', 'manager', 'admin']),
-    createTreatment
-);
-
-// GET /api/treatments/:id
-router.get(
-    '/:id',
-    authenticate,
-    authorizeRole(['staff', 'dentist', 'manager', 'admin']),
-    getTreatmentDetails
-);
-
-// PATCH /api/treatments/:id
-router.patch(
-    '/:id',
-    authenticate,
-    authorizeRole(['staff', 'dentist', 'manager', 'admin']),
-    updateTreatment
-);
+router.get('/', getTreatments);
+router.post('/', createTreatment);
+router.get('/:id', getTreatmentDetails);
+router.patch('/:id', updateTreatment);
 
 module.exports = router;

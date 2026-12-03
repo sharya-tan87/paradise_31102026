@@ -1,348 +1,345 @@
-const { User } = require('../models');
-const { Op } = require('sequelize');
-const { generateTempPassword } = require('../utils/passwordGenerator');
+const Joi = require('joi');
+const { Op, UniqueConstraintError, ForeignKeyConstraintError } = require('sequelize');
+const { User, RefreshToken, sequelize } = require('../models');
+const { generateTempPassword, passwordSchema } = require('../utils/passwordGenerator');
+const { toDetails, sendValidationError } = require('../utils/validation');
+const logger = require('../utils/logger');
 
-// Role hierarchy levels (Must match authorizeRole.js)
-const ROLE_HIERARCHY = {
-    admin: 5,
-    manager: 4,
-    dentist: 3,
-    staff: 2,
-    patient: 1
+/**
+ * User-administration policy: an admin may manage every account, a manager may
+ * manage staff, dentist and patient accounts. Nobody may deactivate, demote or
+ * delete their own account (or reset their own password here — that goes
+ * through the profile endpoint, which requires the current password).
+ */
+const MANAGEABLE_ROLES = {
+    admin: User.ROLES,
+    manager: ['staff', 'dentist', 'patient']
 };
 
-// Helper: Check if requester can manage target role
-// Returns true if requester (e.g. Admin) > target (e.g. Manager)
-// For list filtering: return list of allowed roles
-const getManageableRoles = (userRole) => {
-    // Special case for Staff: Can ONLY manage Dentists and Patients (NOT admin, manager, or other staff)
-    if (userRole === 'staff') {
-        return ['dentist', 'patient'];
-    }
+const canManageRole = (requesterRole, targetRole) => (MANAGEABLE_ROLES[requesterRole] || []).includes(targetRole);
 
-    const userLevel = ROLE_HIERARCHY[userRole] || 0;
-    // Return roles with level strictly less than userLevel
-    return Object.keys(ROLE_HIERARCHY).filter(r => ROLE_HIERARCHY[r] < userLevel);
+const LIST_ATTRIBUTES = ['id', 'username', 'email', 'role', 'firstName', 'lastName', 'active', 'created_at'];
+
+const idSchema = Joi.string().guid().required();
+const nameSchema = Joi.string().trim().max(100).allow('', null);
+const emailSchema = Joi.string().trim().email().max(100);
+const roleSchema = Joi.string().valid(...User.ROLES);
+
+const listQuerySchema = Joi.object({
+    role: Joi.string().valid('all', ...User.ROLES),
+    search: Joi.string().trim().max(100).allow('')
+});
+
+const createSchema = Joi.object({
+    username: Joi.string().trim().pattern(/^[A-Za-z0-9._-]{3,50}$/).required()
+        .messages({ 'string.pattern.base': 'Username must be 3-50 characters: letters, digits, dot, dash or underscore' }),
+    email: emailSchema.required(),
+    password: passwordSchema.required(),
+    role: roleSchema.required(),
+    firstName: nameSchema,
+    lastName: nameSchema
+});
+
+const updateSchema = Joi.object({
+    email: emailSchema,
+    role: roleSchema,
+    firstName: nameSchema,
+    lastName: nameSchema,
+    active: Joi.boolean(),
+    password: passwordSchema
+}).min(1);
+
+const resetPasswordSchema = Joi.object({
+    newPassword: passwordSchema
+});
+
+const sendError = (res, status, message, details) => res.status(status).json({
+    success: false,
+    message,
+    ...(details ? { details } : {})
+});
+
+const validate = (schema, data) => {
+    const { error, value } = schema.validate(data ?? {}, { abortEarly: false });
+    return error ? { details: toDetails(error) } : { value };
 };
 
-// Helper: Verify permission
-const checkPermission = (requesterRole, targetRole) => {
-    if (requesterRole === 'admin') return true; // Admin can do anything
+const toUserResponse = (user) => ({
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    role: user.role,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    active: user.active
+});
 
-    // Special case: Staff can ONLY manage Dentist and Patient (NOT admin, manager, or other staff)
-    if (requesterRole === 'staff' && (targetRole === 'dentist' || targetRole === 'patient')) {
-        return true;
+const escapeLike = (value) => value.replace(/[\\%_]/g, '\\$&');
+
+/**
+ * Loads the target user of a `/users/:id` request and checks that the caller
+ * may manage it. Sends the error response itself and returns null on failure.
+ */
+const loadManageableUser = async (req, res, action) => {
+    const { error } = idSchema.validate(req.params.id);
+    if (error) {
+        sendValidationError(res, [{ field: 'id', message: 'id must be a valid UUID' }]);
+        return null;
     }
 
-    // Staff cannot manage other staff, admin, or manager
-    if (requesterRole === 'staff') {
-        return false;
+    const user = await User.findByPk(req.params.id);
+    if (!user) {
+        sendError(res, 404, 'User not found');
+        return null;
     }
 
-    const requesterLevel = ROLE_HIERARCHY[requesterRole] || 0;
-    const targetLevel = ROLE_HIERARCHY[targetRole] || 0;
-    return requesterLevel > targetLevel;
+    if (!canManageRole(req.user.role, user.role)) {
+        logger.warn('User administration denied', {
+            requesterId: req.user.userId, targetId: user.id, action
+        });
+        sendError(res, 403, `You are not allowed to ${action} this user`);
+        return null;
+    }
+
+    return user;
 };
 
-// List all users with optional filters
+const isSelf = (req, user) => user.id === req.user.userId;
+
+const handleUnexpected = (res, error, message) => {
+    if (error instanceof UniqueConstraintError) {
+        return sendError(res, 409, 'Username or email already exists');
+    }
+    logger.error(message, { error: error.message, stack: error.stack });
+    return sendError(res, 500, message);
+};
+
+// GET /api/admin/users
 exports.listUsers = async (req, res) => {
+    const { value, details } = validate(listQuerySchema, req.query);
+    if (details) return sendValidationError(res, details);
+
     try {
-        const { role, search } = req.query;
-        const requesterRole = req.user.role;
+        const visibleRoles = MANAGEABLE_ROLES[req.user.role];
+        const where = {};
 
-        const whereClause = {};
-
-        // Security: Filter visible roles for non-admins
-        if (requesterRole !== 'admin') {
-            const allowedRoles = getManageableRoles(requesterRole);
-            if (role && role !== 'all') {
-                if (!allowedRoles.includes(role)) {
-                    // If asking for a role they can't see, return empty or error
-                    // Let's just return empty to fail gracefully
-                    return res.json([]);
-                }
-                whereClause.role = role;
-            } else {
-                // Determine visible roles
-                whereClause.role = { [Op.in]: allowedRoles };
+        if (value.role && value.role !== 'all') {
+            if (!visibleRoles.includes(value.role)) {
+                return sendError(res, 403, 'You are not allowed to list users with this role');
             }
-        } else if (role && role !== 'all') {
-            whereClause.role = role;
+            where.role = value.role;
+        } else {
+            where.role = { [Op.in]: visibleRoles };
         }
 
-        if (search) {
-            whereClause[Op.or] = [
-                { username: { [Op.like]: `%${search}%` } },
-                { email: { [Op.like]: `%${search}%` } },
-                { firstName: { [Op.like]: `%${search}%` } },
-                { lastName: { [Op.like]: `%${search}%` } }
-            ];
+        if (value.search) {
+            const pattern = `%${escapeLike(value.search)}%`;
+            where[Op.or] = ['username', 'email', 'firstName', 'lastName']
+                .map((field) => ({ [field]: { [Op.like]: pattern } }));
         }
 
         const users = await User.findAll({
-            where: whereClause,
-            attributes: ['id', 'username', 'email', 'role', 'firstName', 'lastName', 'active', 'created_at'],
+            where,
+            attributes: LIST_ATTRIBUTES,
             order: [['created_at', 'DESC']]
         });
 
-        res.json(users);
+        return res.json(users);
     } catch (error) {
-        console.error('Error listing users:', error);
-        res.status(500).json({ error: 'Failed to list users' });
+        return handleUnexpected(res, error, 'Failed to list users');
     }
 };
 
-// Create new user
+// POST /api/admin/users
 exports.createUser = async (req, res) => {
+    const { value, details } = validate(createSchema, req.body);
+    if (details) return sendValidationError(res, details);
+
+    if (!canManageRole(req.user.role, value.role)) {
+        return sendError(res, 403, 'You are not allowed to create a user with this role');
+    }
+
     try {
-        const { username, email, password, role, firstName, lastName } = req.body;
-        const requesterRole = req.user.role;
-
-        // Validation required fields
-        if (!username || !email || !password || !role) {
-            return res.status(400).json({ error: 'Username, email, password, and role are required' });
+        const existing = await User.findOne({
+            where: { [Op.or]: [{ username: value.username }, { email: value.email }] },
+            attributes: ['username']
+        });
+        if (existing) {
+            const field = existing.username.toLowerCase() === value.username.toLowerCase() ? 'Username' : 'Email';
+            return sendError(res, 409, `${field} already exists`);
         }
 
-        // Security: Check if requester can create this role
-        if (!checkPermission(requesterRole, role)) {
-            return res.status(403).json({ error: 'Insufficient permissions to create user with this role' });
-        }
-
-        // Check if username already exists
-        const existingUsername = await User.findOne({ where: { username } });
-        if (existingUsername) {
-            return res.status(400).json({ error: 'Username already exists' });
-        }
-
-        // Check if email already exists
-        const existingEmail = await User.findOne({ where: { email } });
-        if (existingEmail) {
-            return res.status(400).json({ error: 'Email already exists' });
-        }
-
-        // Validate password strength
-        if (password.length < 8) {
-            return res.status(400).json({ error: 'Password must be at least 8 characters' });
-        }
-
-        // Hash password
-        const password_hash = await User.hashPassword(password);
-
-        // Create user
         const user = await User.create({
-            username,
-            email,
-            password_hash,
-            role,
-            firstName: firstName || null,
-            lastName: lastName || null,
+            username: value.username,
+            email: value.email,
+            password_hash: await User.hashPassword(value.password),
+            role: value.role,
+            firstName: value.firstName || null,
+            lastName: value.lastName || null,
             active: true
         });
 
-        res.status(201).json({
-            id: user.id,
-            username: user.username,
-            email: user.email,
-            role: user.role,
-            firstName: user.firstName,
-            lastName: user.lastName,
-            active: user.active
-        });
+        logger.info('User created', { requesterId: req.user.userId, userId: user.id, role: user.role });
+        return res.status(201).json(toUserResponse(user));
     } catch (error) {
-        console.error('Error creating user:', error);
-        res.status(500).json({ error: 'Failed to create user' });
+        return handleUnexpected(res, error, 'Failed to create user');
     }
 };
 
-// Update user (cannot change username or password via this endpoint)
+// PATCH /api/admin/users/:id
 exports.updateUser = async (req, res) => {
+    const { value, details } = validate(updateSchema, req.body);
+    if (details) return sendValidationError(res, details);
+
     try {
-        const { id } = req.params;
-        const { email, role, firstName, lastName, active } = req.body;
-        const requesterRole = req.user.role;
+        const user = await loadManageableUser(req, res, 'modify');
+        if (!user) return undefined;
 
-        const user = await User.findByPk(id);
-        if (!user) {
-            return res.status(404).json({ error: 'User not found' });
-        }
-
-        // Security: Check if requester can edit this user's current role
-        if (!checkPermission(requesterRole, user.role)) {
-            return res.status(403).json({ error: 'Insufficient permissions to modify this user' });
-        }
-
-        // Security: If changing role, check if requester can assign the new role
-        if (role && !checkPermission(requesterRole, role)) {
-            return res.status(403).json({ error: 'Insufficient permissions to assign this role' });
-        }
-
-        // Check if email already exists (if changing)
-        if (email && email !== user.email) {
-            const existingEmail = await User.findOne({ where: { email } });
-            if (existingEmail) {
-                return res.status(400).json({ error: 'Email already exists' });
+        if (isSelf(req, user)) {
+            if (value.role !== undefined && value.role !== user.role) {
+                return sendError(res, 403, 'You cannot change your own role');
+            }
+            if (value.active === false) {
+                return sendError(res, 403, 'You cannot deactivate your own account');
+            }
+            if (value.password !== undefined) {
+                return sendError(res, 403, 'Change your own password from your profile');
             }
         }
 
-        // Update fields
-        const updateData = {};
-        if (email !== undefined) updateData.email = email;
-        if (role !== undefined) updateData.role = role;
-        if (firstName !== undefined) updateData.firstName = firstName;
-        if (lastName !== undefined) updateData.lastName = lastName;
-        if (active !== undefined) updateData.active = active;
-
-        // Update password if provided
-        const { password } = req.body;
-        if (password) {
-            if (password.length < 8) {
-                return res.status(400).json({ error: 'Password must be at least 8 characters' });
-            }
-            updateData.password_hash = await User.hashPassword(password);
+        if (value.role !== undefined && !canManageRole(req.user.role, value.role)) {
+            return sendError(res, 403, 'You are not allowed to assign this role');
         }
 
-        await user.update(updateData);
+        if (value.email !== undefined && value.email !== user.email) {
+            const emailTaken = await User.findOne({ where: { email: value.email }, attributes: ['id'] });
+            if (emailTaken) {
+                return sendError(res, 409, 'Email already exists');
+            }
+        }
 
-        res.json({
-            id: user.id,
-            username: user.username,
-            email: user.email,
-            role: user.role,
-            firstName: user.firstName,
-            lastName: user.lastName,
-            active: user.active
+        const updates = {};
+        for (const field of ['email', 'role', 'active']) {
+            if (value[field] !== undefined) updates[field] = value[field];
+        }
+        for (const field of ['firstName', 'lastName']) {
+            if (value[field] !== undefined) updates[field] = value[field] || null;
+        }
+        if (value.password !== undefined) {
+            updates.password_hash = await User.hashPassword(value.password);
+            updates.failedLoginAttempts = 0;
+            updates.lockUntil = null;
+        }
+
+        const endsSessions = value.password !== undefined || value.active === false;
+        await sequelize.transaction(async (transaction) => {
+            await user.update(updates, { transaction });
+            if (endsSessions) {
+                await RefreshToken.revokeAllUserTokens(user.id, { transaction });
+            }
         });
+
+        logger.info('User updated', {
+            requesterId: req.user.userId, userId: user.id, fields: Object.keys(value)
+        });
+        return res.json(toUserResponse(user));
     } catch (error) {
-        console.error('Error updating user:', error);
-        res.status(500).json({ error: 'Failed to update user' });
+        return handleUnexpected(res, error, 'Failed to update user');
     }
 };
 
-// Deactivate user (soft delete)
+// DELETE /api/admin/users/:id (deactivate)
 exports.deactivateUser = async (req, res) => {
     try {
-        const { id } = req.params;
-        const requesterRole = req.user.role;
+        const user = await loadManageableUser(req, res, 'deactivate');
+        if (!user) return undefined;
 
-        // Prevent self-deletion
-        if (id === req.user.id) {
-            return res.status(400).json({ error: 'Cannot deactivate your own account' });
+        if (isSelf(req, user)) {
+            return sendError(res, 403, 'You cannot deactivate your own account');
         }
 
-        const user = await User.findByPk(id);
-        if (!user) {
-            return res.status(404).json({ error: 'User not found' });
-        }
+        await sequelize.transaction(async (transaction) => {
+            await user.update({ active: false }, { transaction });
+            await RefreshToken.revokeAllUserTokens(user.id, { transaction });
+        });
 
-        // Security check
-        if (!checkPermission(requesterRole, user.role)) {
-            return res.status(403).json({ error: 'Insufficient permissions to deactivate this user' });
-        }
-
-        await user.update({ active: false });
-
-        res.json({ message: 'User deactivated successfully', id: user.id });
+        logger.info('User deactivated', { requesterId: req.user.userId, userId: user.id });
+        return res.json({ message: 'User deactivated successfully', id: user.id });
     } catch (error) {
-        console.error('Error deactivating user:', error);
-        res.status(500).json({ error: 'Failed to deactivate user' });
+        return handleUnexpected(res, error, 'Failed to deactivate user');
     }
 };
 
-// Activate user
+// POST /api/admin/users/:id/activate
 exports.activateUser = async (req, res) => {
     try {
-        const { id } = req.params;
-        const requesterRole = req.user.role;
-
-        const user = await User.findByPk(id);
-        if (!user) {
-            return res.status(404).json({ error: 'User not found' });
-        }
-
-        // Security check
-        if (!checkPermission(requesterRole, user.role)) {
-            return res.status(403).json({ error: 'Insufficient permissions to activate this user' });
-        }
+        const user = await loadManageableUser(req, res, 'activate');
+        if (!user) return undefined;
 
         await user.update({ active: true });
 
-        res.json({ message: 'User activated successfully', id: user.id });
+        logger.info('User activated', { requesterId: req.user.userId, userId: user.id });
+        return res.json({ message: 'User activated successfully', id: user.id });
     } catch (error) {
-        console.error('Error activating user:', error);
-        res.status(500).json({ error: 'Failed to activate user' });
+        return handleUnexpected(res, error, 'Failed to activate user');
     }
 };
 
-// Reset password (generate temporary password or use provided one)
+// POST /api/admin/users/:id/reset-password
+// Sets the given password, or generates a temporary one that is returned once.
 exports.resetPassword = async (req, res) => {
+    const { value, details } = validate(resetPasswordSchema, req.body);
+    if (details) return sendValidationError(res, details);
+
     try {
-        const { id } = req.params;
-        const { newPassword } = req.body;
-        const requesterRole = req.user.role;
+        const user = await loadManageableUser(req, res, 'reset the password of');
+        if (!user) return undefined;
 
-        const user = await User.findByPk(id);
-        if (!user) {
-            return res.status(404).json({ error: 'User not found' });
+        if (isSelf(req, user)) {
+            return sendError(res, 403, 'Change your own password from your profile');
         }
 
-        // Security check
-        if (!checkPermission(requesterRole, user.role)) {
-            return res.status(403).json({ error: 'Insufficient permissions to reset password for this user' });
-        }
+        const generated = value.newPassword === undefined;
+        const newPassword = generated ? generateTempPassword(12) : value.newPassword;
+        const password_hash = await User.hashPassword(newPassword);
 
-        let tempPassword;
+        await sequelize.transaction(async (transaction) => {
+            await user.update({ password_hash, failedLoginAttempts: 0, lockUntil: null }, { transaction });
+            await RefreshToken.revokeAllUserTokens(user.id, { transaction });
+        });
 
-        if (newPassword) {
-            if (newPassword.length < 8) {
-                return res.status(400).json({ error: 'Password must be at least 8 characters' });
-            }
-            tempPassword = newPassword;
-        } else {
-            // Generate temporary password
-            tempPassword = generateTempPassword(12);
-        }
-
-        // Hash and update
-        const password_hash = await User.hashPassword(tempPassword);
-        await user.update({ password_hash });
-
-        // Return temp password to admin (display once only)
-        res.json({
+        logger.info('User password reset', { requesterId: req.user.userId, userId: user.id });
+        res.set('Cache-Control', 'no-store');
+        return res.json({
             message: 'Password reset successfully',
-            temporaryPassword: tempPassword,
-            username: user.username
+            username: user.username,
+            ...(generated ? { temporaryPassword: newPassword } : {})
         });
     } catch (error) {
-        console.error('Error resetting password:', error);
-        res.status(500).json({ error: 'Failed to reset password' });
+        return handleUnexpected(res, error, 'Failed to reset password');
     }
 };
-// Permanent Delete User
+
+// DELETE /api/admin/users/:id/hard-delete (admin only)
 exports.deleteUser = async (req, res) => {
     try {
-        const { id } = req.params;
-        const requesterRole = req.user.role;
+        const user = await loadManageableUser(req, res, 'delete');
+        if (!user) return undefined;
 
-        // Prevent self-deletion
-        if (id == req.user.id) {
-            return res.status(400).json({ error: 'Cannot delete your own account' });
+        if (isSelf(req, user)) {
+            return sendError(res, 403, 'You cannot delete your own account');
         }
 
-        const user = await User.findByPk(id);
-        if (!user) {
-            return res.status(404).json({ error: 'User not found' });
-        }
-
-        // Security check
-        if (!checkPermission(requesterRole, user.role)) {
-            return res.status(403).json({ error: 'Insufficient permissions to delete this user' });
-        }
-
+        // refresh_tokens rows go with the user (ON DELETE CASCADE); any other
+        // reference makes the delete fail with a foreign-key error.
         await user.destroy();
 
-        res.json({ message: 'User deleted successfully', id: user.id });
+        logger.info('User permanently deleted', { requesterId: req.user.userId, userId: user.id });
+        return res.json({ message: 'User deleted successfully', id: user.id });
     } catch (error) {
-        console.error('Error deleting user:', error);
-        res.status(500).json({ error: 'Failed to delete user. Check for dependent records.' });
+        if (error instanceof ForeignKeyConstraintError) {
+            return sendError(res, 409, 'This user has related records (appointments, treatments, ...). Deactivate the account instead.');
+        }
+        return handleUnexpected(res, error, 'Failed to delete user');
     }
 };
