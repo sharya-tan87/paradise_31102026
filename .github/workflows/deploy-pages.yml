@@ -92,6 +92,9 @@ jobs:
   deploy:
     name: Deploy
     needs: build
+    # Without always(), the skipped `ci` job (workflow_run events) propagates
+    # through `build` and skips this job even when the build succeeded.
+    if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
