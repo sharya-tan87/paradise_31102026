@@ -1,21 +1,26 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react';
-import { login, saveSession } from '../services/api';
+import { clearSessionExpired, login, saveSession, wasSessionExpired } from '../services/api';
 import useSession from '../utils/useSession';
 import { getDashboardPath } from '../utils/routes';
+import usePageTitle from '../utils/usePageTitle';
 
 const inputClass = (hasError) =>
     `w-full bg-white border ${hasError ? 'border-status-danger' : 'border-brand-light'} rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-brand-light focus:border-brand transition-colors`;
 
 const LoginPage = () => {
     const { t } = useTranslation();
+    usePageTitle(t('header.login'));
     const [showPassword, setShowPassword] = useState(false);
     const [apiError, setApiError] = useState('');
     const location = useLocation();
     const session = useSession();
+    // Read on arrival; the stored flag is dropped when this page is left so it shows only once
+    const [sessionExpired] = useState(() => Boolean(location.state?.expired) || wasSessionExpired());
+    useEffect(() => clearSessionExpired, []);
 
     const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
         mode: 'onSubmit'
@@ -23,12 +28,17 @@ const LoginPage = () => {
 
     // ProtectedRoute passes the page the visitor originally asked for
     const requested = location.state?.from;
-    const getDestination = (role) =>
-        requested?.pathname ? `${requested.pathname}${requested.search || ''}${requested.hash || ''}` : getDashboardPath(role);
+    const requestedPath = requested?.pathname
+        ? `${requested.pathname}${requested.search || ''}${requested.hash || ''}`
+        : null;
 
-    // Logged-in visitors (including right after a successful sign-in) go straight to their destination
+    // Logged-in visitors (including right after a successful sign-in) go straight to their destination.
+    // The requested page may have belonged to a previous user with another role; the flag lets
+    // ProtectedRoute fall back to this user's own dashboard instead of "access denied".
     if (session?.accessToken) {
-        return <Navigate to={getDestination(session.role)} replace />;
+        return requestedPath
+            ? <Navigate to={requestedPath} state={{ restoredAfterLogin: true }} replace />
+            : <Navigate to={getDashboardPath(session.role)} replace />;
     }
 
     const onSubmit = async (data) => {
@@ -46,7 +56,7 @@ const LoginPage = () => {
             <div className="w-full max-w-[400px] bg-white border border-brand-light rounded-xl shadow-soft p-6 md:p-8 font-prompt">
 
                 <div className="text-center mb-8">
-                    <h1 className="text-2xl md:text-3xl font-bold text-brand-dark mb-2">
+                    <h1 className="text-2xl md:text-3xl font-semibold tracking-tight text-brand-dark mb-2">
                         {t('login.title')}
                     </h1>
                     <p className="text-brand font-medium">
@@ -54,7 +64,7 @@ const LoginPage = () => {
                     </p>
                 </div>
 
-                {location.state?.expired && !apiError && (
+                {sessionExpired && !apiError && (
                     <div role="status" className="bg-white border border-status-warning rounded-lg p-4 mb-6 text-body text-sm">
                         {t('login.sessionExpired')}
                     </div>
@@ -67,7 +77,7 @@ const LoginPage = () => {
                     </div>
                 )}
 
-                <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
+                <form onSubmit={handleSubmit(onSubmit, () => setApiError(''))} className="space-y-6" noValidate>
                     <div className="space-y-2">
                         <label htmlFor="username" className="block text-text-secondary font-medium">
                             {t('login.username')}
@@ -115,6 +125,11 @@ const LoginPage = () => {
                         {errors.password && (
                             <p id="password-error" role="alert" className="text-status-danger text-sm mt-1">{errors.password.message}</p>
                         )}
+                        <p className="text-right text-sm">
+                            <Link to="/forgot-password" className="inline-flex items-center min-h-[44px] rounded-md text-brand hover:text-brand-dark transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+                                {t('login.forgotPassword')}
+                            </Link>
+                        </p>
                     </div>
 
                     <button
@@ -127,7 +142,12 @@ const LoginPage = () => {
                     </button>
                 </form>
 
-                <p className="text-center mt-6 text-sm">
+                <p className="text-center mt-6 text-sm text-body">
+                    {t('login.noAccount')}{' '}
+                    <Link to="/register" className="font-medium text-brand hover:text-brand-dark transition-colors">{t('login.createAccount')}</Link>
+                </p>
+
+                <p className="text-center mt-4 text-sm">
                     <Link to="/" className="text-brand hover:text-brand-dark transition-colors">{t('login.backHome')}</Link>
                 </p>
             </div>

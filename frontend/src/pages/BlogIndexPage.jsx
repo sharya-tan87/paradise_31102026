@@ -5,7 +5,7 @@ import { Info } from 'lucide-react';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
 import BlogCard from '../components/blog/BlogCard';
-import { CATEGORIES, getAllPosts } from '../content/blog';
+import { CATEGORIES, getAllPosts, normalizeLanguage } from '../content/blog';
 import usePageMeta from '../utils/usePageMeta';
 import businessConfig from '../config/business';
 import { BUTTON_SECONDARY } from '../components/ui/styles';
@@ -19,13 +19,16 @@ const FILTER_IDLE = `${FILTER_BASE} border-brand-light bg-white text-brand-dark 
 const BlogIndexPage = () => {
     const { t, i18n } = useTranslation();
     const [searchParams, setSearchParams] = useSearchParams();
-    const posts = useMemo(() => getAllPosts(), []);
+    // Re-derived when the language toggle is clicked; untranslated articles come back in Thai
+    const language = normalizeLanguage(i18n.language);
+    const posts = useMemo(() => getAllPosts(language), [language]);
 
     const requested = searchParams.get('category');
     const activeCategory = CATEGORIES.includes(requested) ? requested : null;
     const visiblePosts = activeCategory ? posts.filter((post) => post.category === activeCategory) : posts;
     // Only offer categories that have at least one article
     const availableCategories = CATEGORIES.filter((category) => posts.some((post) => post.category === category));
+    const showsUntranslated = visiblePosts.some((post) => post.language !== language);
 
     const selectCategory = (category) => {
         setSearchParams(category ? { category } : {}, { replace: true });
@@ -43,12 +46,12 @@ const BlogIndexPage = () => {
 
             <main className="flex-grow pb-20">
                 <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-8 md:pt-14">
-                    <h1 className="text-3xl md:text-4xl font-bold text-brand-dark mb-4">{t('blog.title')}</h1>
+                    <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-brand-dark mb-4">{t('blog.title')}</h1>
                     <p className="max-w-3xl text-lg leading-relaxed text-body">{t('blog.intro')}</p>
-                    {i18n.language !== 'th' && (
+                    {showsUntranslated && (
                         <p className="mt-4 inline-flex max-w-3xl items-start gap-2 rounded-lg bg-brand-light/50 px-4 py-3 text-sm text-brand-dark">
                             <Info className="mt-0.5 h-4 w-4 flex-shrink-0 text-brand" aria-hidden="true" />
-                            {t('blog.thaiOnlyNote')}
+                            {t('blog.thaiOnlyListNote')}
                         </p>
                     )}
                 </section>

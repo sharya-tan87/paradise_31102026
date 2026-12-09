@@ -9,6 +9,7 @@ const { sendAppointmentNotificationEmail } = require('../services/emailService')
 const { sendAppointmentConfirmationSMS } = require('../services/smsService');
 const { booking } = require('../config/business');
 const logger = require('../utils/logger');
+const { recordAudit } = require('../services/auditService');
 const { dateOnly, time24h, parsePagination, sendValidationError } = require('../utils/validation');
 const { ServiceError, badRequest, conflict, notFound, validateInput, sendError } = require('../services/errors');
 const { toMinutes, fromMinutes } = require('../services/clinicCalendar');
@@ -34,7 +35,7 @@ const statusUpdateSchema = Joi.object({
         appointmentDate: dateOnly,
         startTime: time24h,
         endTime: time24h,
-        dentistId: Joi.string().guid({ version: 'uuidv4' }).allow(null)
+        dentistId: Joi.string().guid().allow(null)
     })
 });
 
@@ -120,6 +121,7 @@ const createStaffAppointmentRequest = async (req, res) => {
             source: 'staff',
             userId: req.user.userId
         });
+        recordAudit(req, { action: 'CREATE', entityType: 'appointment_request', entityId: request.requestId, after: { status: request.status }, fields: ['status'], metadata: { source: 'staff' } });
 
         return res.status(201).json({ success: true, requestId: request.requestId, data: request });
     } catch (error) {
@@ -271,12 +273,12 @@ const findLinkedAppointment = (request, transaction) =>
 
 /**
  * Books the request into the calendar. Re-confirming keeps the existing appointment; confirming a
- * request whose appointment was cancelled re-activates that appointment instead of adding another.
+ * request whose appointment was cancelled or missed re-activates that appointment instead of adding another.
  * @returns {Promise<{ appointment: object, booked: boolean }>}
  */
 const confirmRequest = async (request, body, { userId, transaction }) => {
     const linked = await findLinkedAppointment(request, transaction);
-    if (linked && linked.status !== 'cancelled') {
+    if (linked && !['cancelled', 'no-show'].includes(linked.status)) {
         return { appointment: linked, booked: false };
     }
 
@@ -310,6 +312,36 @@ const cancelLinkedAppointment = async (request, { userId, transaction }) => {
     await linked.update({ status: 'cancelled', updatedBy: userId }, { transaction });
 };
 
+const LINKED_LABEL = { 'in-progress': 'in progress' };
+
+/**
+ * A request that is booked into the calendar cannot go back to pending/contacted, be completed
+ * before the visit is, or be re-confirmed after the visit: the queue would contradict the calendar.
+ */
+const assertConsistentWithAppointment = async (request, status, transaction) => {
+    const linked = await findLinkedAppointment(request, transaction);
+    if (!linked) {
+        return;
+    }
+    const label = LINKED_LABEL[linked.status] || linked.status;
+    const open = ['scheduled', 'confirmed', 'in-progress'].includes(linked.status);
+    if (['pending', 'contacted'].includes(status) && (open || linked.status === 'completed')) {
+        throw conflict(
+            `This request has an appointment that is ${label}. Cancel the request to release it.`,
+            'APPOINTMENT_REQUEST_BOOKED'
+        );
+    }
+    if (status === 'completed' && linked.status !== 'completed') {
+        throw conflict(
+            `The appointment for this request is ${label}. Complete the appointment in the calendar first.`,
+            'APPOINTMENT_NOT_COMPLETED'
+        );
+    }
+    if (status === 'confirmed' && linked.status === 'completed' && request.status !== 'confirmed') {
+        throw conflict('The appointment for this request is already completed', 'APPOINTMENT_ALREADY_CLOSED');
+    }
+};
+
 /**
  * PATCH /api/appointments/:requestId/status
  * Body: { status, patientHN?, patientDetails?, appointmentDetails? }.
@@ -335,14 +367,19 @@ const updateAppointmentStatus = async (req, res) => {
 
             let booked = false;
             let appointment = null;
+            if (body.status !== request.status) {
+                await assertConsistentWithAppointment(request, body.status, transaction);
+            }
             if (body.status === 'confirmed') {
                 ({ appointment, booked } = await confirmRequest(request, body, { ...context, transaction }));
             } else if (body.status === 'cancelled') {
                 await cancelLinkedAppointment(request, { ...context, transaction });
             }
 
+            const previousStatus = request.status;
             await request.update({ status: body.status }, { transaction });
             return {
+                previousStatus,
                 booked,
                 appointmentId: request.appointmentId,
                 patientHN: appointment ? appointment.patientHN : null
@@ -354,6 +391,15 @@ const updateAppointmentStatus = async (req, res) => {
             status: body.status,
             appointmentId: result.appointmentId,
             userId: req.user.userId
+        });
+        recordAudit(req, {
+            action: 'UPDATE',
+            entityType: 'appointment_request',
+            entityId: requestId,
+            before: { status: result.previousStatus },
+            after: { status: body.status, appointmentId: result.appointmentId },
+            fields: ['status', ...(result.booked ? ['appointmentId'] : [])],
+            metadata: { appointmentCreated: result.booked }
         });
 
         return res.status(200).json({

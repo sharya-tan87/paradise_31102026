@@ -48,6 +48,22 @@ const monthRange = (date, monthOffset = 0) => {
     };
 };
 
+/** Every calendar month touched by [startDate, endDate], in order, as 'YYYY-MM' keys. */
+const monthKeysBetween = (startDate, endDate) => {
+    const keys = [];
+    let [year, month] = startDate.split('-').map(Number);
+    const lastKey = endDate.slice(0, 7);
+    for (let key = `${year}-${pad2(month)}`; key <= lastKey; key = `${year}-${pad2(month)}`) {
+        keys.push(key);
+        month += 1;
+        if (month > 12) {
+            month = 1;
+            year += 1;
+        }
+    }
+    return keys;
+};
+
 /** UTC offset of the clinic timezone as '+07:00' (for MySQL CONVERT_TZ and instant conversion). */
 const clinicUtcOffset = (instant = new Date()) => {
     const name = offsetFormatter.formatToParts(instant).find((p) => p.type === 'timeZoneName').value;
@@ -62,6 +78,7 @@ module.exports = {
     nowInClinic,
     todayInClinic,
     monthRange,
+    monthKeysBetween,
     clinicUtcOffset,
     startOfClinicDay
 };

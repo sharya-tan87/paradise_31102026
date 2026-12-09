@@ -2,7 +2,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { buildIndex, serializeIndex } from './buildIndex.mjs'
+import { buildEnIndex, buildIndex, serializeIndex } from './buildIndex.mjs'
 
 /**
  * Contract check for the article files in ./posts. Every rule below comes from the
@@ -11,6 +11,7 @@ import { buildIndex, serializeIndex } from './buildIndex.mjs'
  */
 
 const POSTS_DIR = fileURLToPath(new URL('./posts/', import.meta.url))
+const POSTS_EN_DIR = fileURLToPath(new URL('./posts-en/', import.meta.url))
 const PUBLIC_DIR = fileURLToPath(new URL('../../../public/', import.meta.url))
 
 const EXPECTED = {
@@ -222,9 +223,14 @@ describe('blog posts content', () => {
     expect(duplicates).toEqual([])
   })
 
-  it('has an up-to-date postIndex.json (run: node src/content/blog/buildIndex.mjs)', () => {
+  it('has an up-to-date postIndex.json (run: npm run blog:index)', () => {
     const onDisk = readFileSync(fileURLToPath(new URL('./postIndex.json', import.meta.url)), 'utf8')
-    expect(onDisk === serializeIndex(buildIndex()), 'postIndex.json is stale: run `node src/content/blog/buildIndex.mjs` and commit it').toBe(true)
+    expect(onDisk === serializeIndex(buildIndex()), 'postIndex.json is stale: run `npm run blog:index` and commit it').toBe(true)
+  })
+
+  it('has an up-to-date postIndex.en.json (run: npm run blog:index)', () => {
+    const onDisk = readFileSync(fileURLToPath(new URL('./postIndex.en.json', import.meta.url)), 'utf8')
+    expect(onDisk === serializeIndex(buildEnIndex()), 'postIndex.en.json is stale: run `npm run blog:index` and commit it').toBe(true)
   })
 
   it.each(files)('%s follows the content schema', (fileName) => {
@@ -267,5 +273,113 @@ describe('validatePost (self-check of the contract test)', () => {
     expect(run((p) => { p.blocks.push({ type: 'video' }) })).toContain('type "video"')
     expect(run((p) => { p.slug = 'other' })).toContain('must equal the file name')
     expect(run((p) => { p.blocks[2].src = 'img/blog/scaling/missing.jpg' })).toContain('does not exist')
+  })
+})
+
+/**
+ * Contract check for the English translations in ./posts-en. A translation has exactly the
+ * shape of its Thai article: same keys, same block structure, same images and links; only
+ * the human-readable strings differ. Any subset of the articles may be translated.
+ */
+const enFiles = existsSync(POSTS_EN_DIR) ? readdirSync(POSTS_EN_DIR).filter((name) => name.endsWith('.json')).sort() : []
+
+const hrefsOf = (content) => (Array.isArray(content) ? content.filter(isObject).map((part) => part.href ?? null) : [])
+
+const validateTranslation = (fileName, raw, thai) => {
+  const errors = []
+  const fail = (where, message) => errors.push(`${where}: ${message}`)
+
+  if (/http/i.test(raw)) fail('file', 'contains the substring "http" (no external URLs allowed anywhere)')
+  let post
+  try {
+    post = JSON.parse(raw)
+  } catch (error) {
+    return [`file: not valid JSON (${error.message})`]
+  }
+  if (!isObject(post)) return ['file: top level must be an object']
+
+  const extraKeys = unknownKeys(post, TOP_LEVEL_KEYS)
+  if (extraKeys.length) fail('file', `unknown top-level keys: ${extraKeys.join(', ')}`)
+  for (const key of TOP_LEVEL_KEYS) if (!(key in post)) fail(key, 'missing required field')
+
+  for (const key of ['slug', 'category', 'publishedAt']) {
+    if (post[key] !== thai[key]) fail(key, `must equal the Thai article ("${thai[key]}"), got "${post[key]}"`)
+  }
+  for (const key of ['title', 'excerpt', 'metaDescription']) {
+    if (!isText(post[key])) fail(key, 'must be a non-empty string')
+    else if (hasThai(post[key])) fail(key, 'still contains Thai text')
+  }
+  if (!isObject(post.coverImage)) fail('coverImage', 'must be an object { src, alt }')
+  else {
+    if (post.coverImage.src !== thai.coverImage?.src) fail('coverImage.src', `must equal the Thai article ("${thai.coverImage?.src}")`)
+    if (!isText(post.coverImage.alt)) fail('coverImage.alt', 'must be a non-empty string')
+  }
+
+  if (!Array.isArray(post.blocks)) {
+    fail('blocks', 'must be an array')
+    return errors
+  }
+  if (post.blocks.length !== thai.blocks.length) fail('blocks', `has ${post.blocks.length} blocks, the Thai article has ${thai.blocks.length}`)
+
+  post.blocks.forEach((block, index) => {
+    const where = `blocks[${index}]`
+    const original = thai.blocks[index]
+    if (!original) return
+    if (!isObject(block) || block.type !== original.type) return fail(where, `type must be "${original.type}" like the Thai article`)
+    const sameKeys = Object.keys(block).sort().join(',') === Object.keys(original).sort().join(',')
+    if (!sameKeys) fail(where, `keys must match the Thai block (${Object.keys(original).join(', ')})`)
+
+    switch (block.type) {
+      case 'heading':
+        if (block.level !== original.level) fail(where, `heading level must be ${original.level}`)
+        if (!isText(block.text)) fail(where, 'heading needs non-empty "text"')
+        else if (hasThai(block.text)) fail(where, 'heading still contains Thai text')
+        break
+      case 'paragraph':
+        if (!Array.isArray(block.content) || block.content.length === 0) fail(where, 'paragraph needs non-empty "content"')
+        else if (JSON.stringify(hrefsOf(block.content)) !== JSON.stringify(hrefsOf(original.content))) fail(where, 'links must match the Thai paragraph')
+        break
+      case 'list':
+        if (block.ordered !== original.ordered) fail(where, `"ordered" must be ${original.ordered}`)
+        if (!Array.isArray(block.items) || block.items.length !== original.items.length) fail(where, `must have ${original.items.length} items`)
+        else if (JSON.stringify(block.items.map(hrefsOf)) !== JSON.stringify(original.items.map(hrefsOf))) fail(where, 'links must match the Thai list')
+        break
+      case 'image':
+        if (block.src !== original.src) fail(where, `src must be "${original.src}"`)
+        if (!isText(block.alt)) fail(where, 'image needs a non-empty "alt"')
+        if ('caption' in block && !isText(block.caption)) fail(where, '"caption" must be a non-empty string when present')
+        break
+      case 'priceList':
+        if (!Array.isArray(block.items) || block.items.length !== original.items.length) fail(where, `must have ${original.items.length} items`)
+        else if (!block.items.every((item) => isObject(item) && isText(item.label) && isText(item.price))) fail(where, 'every item needs a "label" and a "price"')
+        break
+      case 'table':
+        if (!Array.isArray(block.headers) || block.headers.length !== original.headers.length || !block.headers.every(isText)) {
+          fail(where, `must have ${original.headers.length} non-empty headers`)
+        }
+        if (!Array.isArray(block.rows) || block.rows.length !== original.rows.length) fail(where, `must have ${original.rows.length} rows`)
+        else block.rows.forEach((row, rowIndex) => {
+          if (!Array.isArray(row) || row.length !== original.rows[rowIndex].length || !row.every((cell) => typeof cell === 'string')) {
+            fail(`${where}.rows[${rowIndex}]`, `must be ${original.rows[rowIndex].length} strings`)
+          }
+        })
+        break
+      default:
+    }
+  })
+
+  return errors
+}
+
+describe('blog posts content (English translations)', () => {
+  it('only translates articles that exist in Thai', () => {
+    const unexpected = enFiles.filter((name) => !files.includes(name))
+    expect(unexpected).toEqual([])
+  })
+
+  it.each(enFiles.filter((name) => files.includes(name)))('posts-en/%s matches the Thai article', (fileName) => {
+    const thai = JSON.parse(readFileSync(`${POSTS_DIR}${fileName}`, 'utf8'))
+    const errors = validateTranslation(fileName, readFileSync(`${POSTS_EN_DIR}${fileName}`, 'utf8'), thai)
+    expect(errors, `posts-en/${fileName} has ${errors.length} problem(s):\n  ${errors.join('\n  ')}\n`).toEqual([])
   })
 })

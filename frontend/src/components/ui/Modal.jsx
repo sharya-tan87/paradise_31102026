@@ -65,7 +65,7 @@ const Modal = ({ open, onClose, title, children, footer = null, error = null, si
                     className={`flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-xl border border-brand-light bg-white shadow-soft ${SIZE_CLASSES[size] || SIZE_CLASSES.md}`}
                 >
                     <div className="flex shrink-0 items-start justify-between gap-4 border-b border-brand-light px-5 py-4 sm:px-6">
-                        <DialogTitle className="text-xl font-semibold text-brand-dark">{title}</DialogTitle>
+                        <DialogTitle className="text-xl font-medium tracking-tight text-brand-dark">{title}</DialogTitle>
                         <button
                             type="button"
                             onClick={onClose}

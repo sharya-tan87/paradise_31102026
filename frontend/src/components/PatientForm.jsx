@@ -1,12 +1,12 @@
-import React, { useId, useMemo } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
-import { User, Phone, AlertCircle, Heart, Smile, Loader2 } from 'lucide-react';
+import { User, Phone, AlertCircle, Heart, Smile, Loader2, KeyRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { todayLocal } from '../utils/date';
 import { isValidThaiPhone } from '../utils/phone';
-import { parseDateOnly, toDateOnly } from './clinical/format';
+import { parseDateOnly, personName, toDateOnly } from './clinical/format';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, INPUT, INPUT_INVALID, LABEL } from './ui/styles';
 
 const TITLES = [
@@ -57,13 +57,15 @@ const buildSchema = (t) => yup.object({
     medicalHistory: yup.string().trim(),
     allergies: yup.string().trim(),
     currentMedications: yup.string().trim(),
+    // Portal login account (only when the form is given `portalLink`); '' = not linked
+    userId: yup.string(),
 }).noUnknown();
 
 const SECTION_ICON = 'h-5 w-5 text-brand';
 
 const Section = ({ icon, title, children }) => (
     <fieldset className="rounded-xl border border-brand-light p-4">
-        <legend className="flex items-center gap-2 px-2 text-base font-semibold text-brand-dark">
+        <legend className="flex items-center gap-2 px-2 text-base font-medium text-brand-dark">
             {icon}
             {title}
         </legend>
@@ -71,10 +73,50 @@ const Section = ({ icon, title, children }) => (
     </fieldset>
 );
 
+const PortalAccountField = ({ id, portalLink, registration }) => {
+    const { t } = useTranslation();
+    const { loading, userId, accounts } = portalLink;
+    const unavailable = !loading && (userId === undefined || !accounts);
+    const options = accounts || [];
+    // Keep the current link selectable even if that account is missing from the list
+    const missingCurrent = userId && !options.some((account) => account.id === userId);
+    const hintId = `${id}-hint`;
+
+    return (
+        <div>
+            <label htmlFor={id} className={LABEL}>{t('patientForm.fields.portalAccount')}</label>
+            <select
+                id={id}
+                {...registration}
+                disabled={loading || unavailable}
+                aria-describedby={hintId}
+                className={INPUT}
+            >
+                <option value="">{t('patientForm.portal.notLinked')}</option>
+                {missingCurrent && <option value={userId}>{t('patientForm.portal.currentAccount')}</option>}
+                {options.map((account) => (
+                    <option key={account.id} value={account.id}>
+                        {[personName({ firstName: account.firstName, lastName: account.lastName }), account.username, account.email]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    </option>
+                ))}
+            </select>
+            <p id={hintId} className={`mt-1 text-sm ${unavailable ? 'text-status-danger' : 'text-body'}`}>
+                {loading && t('patientForm.portal.loading')}
+                {unavailable && t('patientForm.portal.loadFailed')}
+                {!loading && !unavailable && t('patientForm.portal.hint')}
+            </p>
+        </div>
+    );
+};
+
 /**
  * Patient record form shared by the patient list and the appointment flows.
  * `onSubmit` receives only patient fields (no hn/id), with dateOfBirth as YYYY-MM-DD.
  * `compact` shows identity and contact sections only (quick registration).
+ * `portalLink` (see portal/usePatientPortalLink) adds a "portal account" select; `userId`
+ * (an account id or null to unlink) is then included only when staff changed the link.
  */
 const PatientForm = ({
     initialData = null,
@@ -85,16 +127,38 @@ const PatientForm = ({
     compact = false,
     submitLabel,
     cancelLabel,
+    portalLink = null,
 }) => {
     const { t } = useTranslation();
     const idPrefix = useId();
     const fieldId = (name) => `${idPrefix}-${name}`;
     const schema = useMemo(() => buildSchema(t), [t]);
 
-    const { register, handleSubmit, formState: { errors } } = useForm({
+    const { register, handleSubmit, setValue, formState: { errors } } = useForm({
         resolver: yupResolver(schema),
-        defaultValues: toFormValues(initialData, defaultValues),
+        defaultValues: { ...toFormValues(initialData, defaultValues), ...(portalLink ? { userId: '' } : {}) },
     });
+
+    // The current link arrives after the form opened; show it unless staff already picked one
+    const linkedUserId = portalLink?.userId;
+    const accountsLoaded = Array.isArray(portalLink?.accounts);
+    const [portalTouched, setPortalTouched] = useState(false);
+    useEffect(() => {
+        if (linkedUserId === undefined || portalTouched) return;
+        setValue('userId', linkedUserId || '');
+    }, [linkedUserId, accountsLoaded, portalTouched, setValue]);
+    const portalRegistration = register('userId', {
+        onChange: () => {
+            setPortalTouched(true);
+        },
+    });
+
+    const submit = (values) => {
+        const { userId, ...patient } = values;
+        const linkKnown = Boolean(portalLink) && linkedUserId !== undefined && Array.isArray(portalLink.accounts);
+        const linkChanged = linkKnown && (userId || null) !== (linkedUserId || null);
+        return onSubmit(linkChanged ? { ...patient, userId: userId || null } : patient);
+    };
 
     const inputClass = (name) => `${INPUT} ${errors[name] ? INPUT_INVALID : ''}`;
     const errorProps = (name) => ({
@@ -137,7 +201,7 @@ const PatientForm = ({
     );
 
     return (
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
+        <form onSubmit={handleSubmit(submit)} className="space-y-6" noValidate>
             <Section icon={<User className={SECTION_ICON} aria-hidden="true" />} title={t('patientForm.sections.personalInfo')}>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
                     <div className="md:col-span-3">
@@ -220,6 +284,16 @@ const PatientForm = ({
                         </div>
                     </Section>
                 </>
+            )}
+
+            {portalLink && (
+                <Section icon={<KeyRound className={SECTION_ICON} aria-hidden="true" />} title={t('patientForm.sections.portalAccount')}>
+                    <PortalAccountField
+                        id={fieldId('userId')}
+                        portalLink={portalLink}
+                        registration={portalRegistration}
+                    />
+                </Section>
             )}
 
             <div className="flex flex-col-reverse gap-3 border-t border-brand-light pt-4 sm:flex-row sm:justify-end">

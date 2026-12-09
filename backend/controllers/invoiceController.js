@@ -2,6 +2,7 @@ const Joi = require('joi');
 const { Op } = require('sequelize');
 const { Invoice, Patient, Payment, Treatment, User, sequelize } = require('../models');
 const logger = require('../utils/logger');
+const { recordAudit } = require('../services/auditService');
 const { tax } = require('../config/business');
 const { dateOnly, toDetails, sendValidationError } = require('../utils/validation');
 const { moneySchema, positiveMoneySchema, toSatang, toDecimalString, toBaht, applyRate } = require('../utils/money');
@@ -217,6 +218,7 @@ exports.createInvoice = async (req, res) => {
             invoiceNumber: invoice.invoiceNumber,
             userId: req.user.userId
         });
+        recordAudit(req, { action: 'CREATE', entityType: 'invoice', entityId: invoice.id, after: invoice, metadata: { invoiceNumber: invoice.invoiceNumber, treatmentCount: treatmentIds.length } });
         return res.status(201).json(invoice);
     } catch (err) {
         return sendError(res, err, 'Failed to create invoice', { userId: req.user.userId });
@@ -295,6 +297,7 @@ exports.recordPayment = async (req, res) => {
             paymentMethod: value.paymentMethod,
             userId: req.user.userId
         });
+        recordAudit(req, { action: 'PAYMENT_RECORDED', entityType: 'invoice', entityId: body.id, after: { amountPaid: body.amountPaid, paymentStatus: body.paymentStatus }, fields: ['amountPaid', 'paymentStatus'], metadata: { invoiceNumber: body.invoiceNumber, paymentId: result.paymentId, amount: toDecimalString(amount), paymentMethod: value.paymentMethod } });
         return res.json({ ...body, payment: body.payments.find((row) => row.id === result.paymentId) });
     } catch (err) {
         return sendError(res, err, 'Failed to record payment', { invoiceId: req.params.id });

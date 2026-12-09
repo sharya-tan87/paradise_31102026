@@ -58,6 +58,13 @@ const UserFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, allo
     const isEditMode = Boolean(initialData?.id);
     const [showPassword, setShowPassword] = useState(false);
 
+    // Mask the password again whenever the form closes: after a save the parent closes it without handleClose
+    const [wasOpen, setWasOpen] = useState(isOpen);
+    if (wasOpen !== isOpen) {
+        setWasOpen(isOpen);
+        if (!isOpen) setShowPassword(false);
+    }
+
     const roleOptions = useMemo(() => ROLES.filter(role => allowedRoles.includes(role)), [allowedRoles]);
     const schema = useMemo(() => buildSchema(t, isEditMode, roleOptions, isOwnAccount), [t, isEditMode, roleOptions, isOwnAccount]);
 
@@ -78,10 +85,7 @@ const UserFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, allo
         } : { ...emptyUser, role: roleOptions.includes('staff') ? 'staff' : roleOptions[0] || '' });
     }, [isOpen, initialData, roleOptions, reset]);
 
-    const handleClose = () => {
-        setShowPassword(false);
-        onClose();
-    };
+    const handleClose = onClose;
 
     const submit = ({ username, password, role, ...rest }) => {
         const payload = { ...rest, firstName: rest.firstName || null, lastName: rest.lastName || null };
@@ -181,7 +185,7 @@ const UserFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, allo
                     {isOwnAccount ? (
                         <>
                             <p className={LABEL}>{t('adminTools.userForm.role')}</p>
-                            <p className="font-semibold text-brand-dark">{t(`staffDashboard.role.${initialData.role}`)}</p>
+                            <p className="text-brand-dark">{t(`staffDashboard.role.${initialData.role}`)}</p>
                             <p className="mt-1 text-sm text-body/80">{t('adminTools.userForm.ownRoleLocked')}</p>
                         </>
                     ) : (

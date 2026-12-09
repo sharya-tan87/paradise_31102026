@@ -5,9 +5,9 @@ import Modal from './ui/Modal';
 import PatientForm from './PatientForm';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, INPUT, INPUT_INVALID, LABEL } from './ui/styles';
 import { createStaffAppointmentRequest, searchPatients, createPatient } from '../services/api';
-import { todayLocal } from '../utils/date';
+import { clinicNow, todayLocal } from '../utils/date';
 import { personName } from './clinical/format';
-import { SERVICE_TYPES } from './clinical/appointments';
+import useBookableServices from '../utils/useBookableServices';
 import businessConfig, { getBookableTimeSlots, isClinicClosedOn } from '../config/business';
 
 const FORM_ID = 'walk-in-request-form';
@@ -17,7 +17,7 @@ const TIME_SLOTS = getBookableTimeSlots();
 
 // First slot that has not started yet today, else the first slot of the day
 const defaultSlot = () => {
-    const now = new Date();
+    const now = clinicNow();
     const current = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     return TIME_SLOTS.find((slot) => slot >= current) || TIME_SLOTS[0];
 };
@@ -25,7 +25,7 @@ const defaultSlot = () => {
 const initialAppointment = () => ({
     preferredDate: todayLocal(),
     preferredTime: defaultSlot(),
-    serviceType: SERVICE_TYPES[0].value,
+    serviceType: '',
     notes: '',
 });
 
@@ -47,6 +47,7 @@ const CreateRequestDialog = ({ onClose, onSuccess }) => {
     const [searchResults, setSearchResults] = useState([]);
 
     const [appointment, setAppointment] = useState(initialAppointment);
+    const { options: serviceOptions, loading: servicesLoading } = useBookableServices();
     const [fieldErrors, setFieldErrors] = useState({});
 
     const query = searchTerm.trim();
@@ -179,7 +180,7 @@ const CreateRequestDialog = ({ onClose, onSuccess }) => {
         >
             <span className="rounded-full bg-brand-light p-3 text-brand" aria-hidden="true">{icon}</span>
             <span>
-                <span className="block font-semibold text-brand-dark">{title}</span>
+                <span className="block font-medium text-brand-dark">{title}</span>
                 <span className="block text-sm text-body">{description}</span>
             </span>
         </button>
@@ -305,9 +306,10 @@ const CreateRequestDialog = ({ onClose, onSuccess }) => {
 
             <div>
                 <label htmlFor={fieldId('serviceType')} className={LABEL}>{t('createRequest.service')}<span aria-hidden="true"> *</span></label>
-                <select {...inputProps('serviceType')}>
-                    {SERVICE_TYPES.map((service) => (
-                        <option key={service.value} value={service.value}>{t(service.labelKey)}</option>
+                <select {...inputProps('serviceType')} disabled={servicesLoading} aria-busy={servicesLoading ? 'true' : undefined}>
+                    <option value="">{servicesLoading ? t('booking.form.servicesLoading') : t('booking.form.servicePlaceholder')}</option>
+                    {serviceOptions.map((service) => (
+                        <option key={service.value} value={service.value}>{service.label}</option>
                     ))}
                 </select>
                 {fieldError('serviceType')}
@@ -340,10 +342,10 @@ const CreateRequestDialog = ({ onClose, onSuccess }) => {
             <ol className="mb-6 flex items-center justify-center gap-2">
                 {stepLabels.map((label, index) => (
                     <li key={label} className="flex items-center gap-2" aria-current={index === stepIndex ? 'step' : undefined}>
-                        <span className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold ${index < stepIndex ? 'bg-brand text-white' : index === stepIndex ? 'border-2 border-brand bg-white text-brand-dark' : 'border border-brand-light bg-white text-body'}`}>
+                        <span className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium ${index < stepIndex ? 'bg-brand text-white' : index === stepIndex ? 'border-2 border-brand bg-white text-brand-dark' : 'border border-brand-light bg-white text-body'}`}>
                             {index < stepIndex ? <Check size={14} aria-hidden="true" /> : index + 1}
                         </span>
-                        <span className={`hidden text-sm sm:inline ${index === stepIndex ? 'font-semibold text-brand-dark' : 'text-body'}`}>{label}</span>
+                        <span className={`hidden text-sm sm:inline ${index === stepIndex ? 'font-medium text-brand-dark' : 'text-body'}`}>{label}</span>
                         {index < stepLabels.length - 1 && <span className={`h-0.5 w-8 ${index < stepIndex ? 'bg-brand' : 'bg-brand-light'}`} aria-hidden="true" />}
                     </li>
                 ))}

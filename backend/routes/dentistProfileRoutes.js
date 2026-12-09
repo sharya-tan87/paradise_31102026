@@ -10,6 +10,9 @@ const readers = [authenticate, authorizeRole(['staff', 'dentist', 'manager', 'ad
 // Ownership (a dentist may only edit their own profile) is enforced per route below.
 const writers = [authenticate, authorizeRole(['dentist', 'manager', 'admin'])];
 
+// Public (website "Meet our team"): no authentication; must stay above '/:id'.
+router.get('/public', dentistProfileController.getPublicDentistProfiles);
+
 router.get('/specializations', ...readers, dentistProfileController.getSpecializations);
 router.get('/', ...readers, dentistProfileController.getAllDentistProfiles);
 router.get('/user/:userId', ...readers, dentistProfileController.getDentistProfileByUserId);

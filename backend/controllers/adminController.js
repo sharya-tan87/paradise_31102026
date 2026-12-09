@@ -1,9 +1,12 @@
 const Joi = require('joi');
 const { Op, UniqueConstraintError, ForeignKeyConstraintError } = require('sequelize');
-const { User, RefreshToken, sequelize } = require('../models');
+const { User, RefreshToken, Appointment, DentistProfile, DentistService, sequelize } = require('../models');
+const { removeStoredImage } = require('../middleware/upload');
 const { generateTempPassword, passwordSchema } = require('../utils/passwordGenerator');
 const { toDetails, sendValidationError } = require('../utils/validation');
 const logger = require('../utils/logger');
+const { recordAudit, recordUserUpdate } = require('../services/auditService');
+const { isDatabaseUnavailable, DATABASE_UNAVAILABLE_BODY } = require('../utils/errorCodes');
 
 /**
  * User-administration policy: an admin may manage every account, a manager may
@@ -19,6 +22,16 @@ const MANAGEABLE_ROLES = {
 const canManageRole = (requesterRole, targetRole) => (MANAGEABLE_ROLES[requesterRole] || []).includes(targetRole);
 
 const LIST_ATTRIBUTES = ['id', 'username', 'email', 'role', 'firstName', 'lastName', 'active', 'created_at'];
+
+/** Clears the login lockout (authController locks after repeated failed logins). */
+const CLEAR_LOCK = Object.freeze({ failedLoginAttempts: 0, lockUntil: null });
+
+/**
+ * When the account is locked out of login, else null. Only this end time is ever exposed (to the
+ * user list, which is behind authentication and the manager/admin role); the attempt counter is not.
+ */
+const activeLockUntil = (user, now = new Date()) =>
+    (user.lockUntil && user.lockUntil > now ? user.lockUntil : null);
 
 const idSchema = Joi.string().guid().required();
 const nameSchema = Joi.string().trim().max(100).allow('', null);
@@ -106,9 +119,27 @@ const loadManageableUser = async (req, res, action) => {
 
 const isSelf = (req, user) => user.id === req.user.userId;
 
+const RELATED_RECORDS_MESSAGE =
+    'This user has related records (appointments, treatments, ...). Deactivate the account instead.';
+
+/** Deletes stored images ([publicPath, folder] pairs); a failure is logged, never thrown. */
+const removeImages = async (images, userId) => {
+    await Promise.all(images.map(async ([imagePath, folder]) => {
+        try {
+            await removeStoredImage(imagePath, folder);
+        } catch (error) {
+            logger.warn('Failed to remove image of deleted user', { userId, folder, error: error.message });
+        }
+    }));
+};
+
 const handleUnexpected = (res, error, message) => {
     if (error instanceof UniqueConstraintError) {
         return sendError(res, 409, 'Username or email already exists');
+    }
+    if (isDatabaseUnavailable(error)) {
+        logger.error(message, { error: error.message, databaseUnavailable: true });
+        return res.status(503).json({ ...DATABASE_UNAVAILABLE_BODY });
     }
     logger.error(message, { error: error.message, stack: error.stack });
     return sendError(res, 500, message);
@@ -138,13 +169,22 @@ exports.listUsers = async (req, res) => {
                 .map((field) => ({ [field]: { [Op.like]: pattern } }));
         }
 
-        const users = await User.findAll({
+        // lockUntil is a credential attribute (excluded by the default scope); only it is added here.
+        const users = await User.scope('withCredentials').findAll({
             where,
-            attributes: LIST_ATTRIBUTES,
+            attributes: [...LIST_ATTRIBUTES, 'lockUntil'],
             order: [['created_at', 'DESC']]
         });
 
-        return res.json(users);
+        const now = new Date();
+        // Listed columns only (never other credential columns), plus the lock end time while it applies.
+        return res.json(users.map((user) => {
+            const plain = user.get({ plain: true });
+            return {
+                ...Object.fromEntries(LIST_ATTRIBUTES.filter((field) => field in plain).map((field) => [field, plain[field]])),
+                lockedUntil: activeLockUntil(plain, now)
+            };
+        }));
     } catch (error) {
         return handleUnexpected(res, error, 'Failed to list users');
     }
@@ -180,6 +220,7 @@ exports.createUser = async (req, res) => {
         });
 
         logger.info('User created', { requesterId: req.user.userId, userId: user.id, role: user.role });
+        recordAudit(req, { action: 'CREATE', entityType: 'user', entityId: user.id, after: toUserResponse(user) });
         return res.status(201).json(toUserResponse(user));
     } catch (error) {
         return handleUnexpected(res, error, 'Failed to create user');
@@ -212,8 +253,9 @@ exports.updateUser = async (req, res) => {
         }
 
         if (value.email !== undefined && value.email !== user.email) {
+            // The comparison is case-insensitive, so a case-only change finds the user itself.
             const emailTaken = await User.findOne({ where: { email: value.email }, attributes: ['id'] });
-            if (emailTaken) {
+            if (emailTaken && emailTaken.id !== user.id) {
                 return sendError(res, 409, 'Email already exists');
             }
         }
@@ -221,6 +263,10 @@ exports.updateUser = async (req, res) => {
         const updates = {};
         for (const field of ['email', 'role', 'active']) {
             if (value[field] !== undefined) updates[field] = value[field];
+        }
+        if (value.active === true && !user.active) {
+            // Reactivating a suspended account also clears any login lock left from before.
+            Object.assign(updates, CLEAR_LOCK);
         }
         for (const field of ['firstName', 'lastName']) {
             if (value[field] !== undefined) updates[field] = value[field] || null;
@@ -231,6 +277,7 @@ exports.updateUser = async (req, res) => {
             updates.lockUntil = null;
         }
 
+        const before = toUserResponse(user);
         const endsSessions = value.password !== undefined || value.active === false;
         await sequelize.transaction(async (transaction) => {
             await user.update(updates, { transaction });
@@ -242,6 +289,7 @@ exports.updateUser = async (req, res) => {
         logger.info('User updated', {
             requesterId: req.user.userId, userId: user.id, fields: Object.keys(value)
         });
+        recordUserUpdate(req, { userId: user.id, before, after: toUserResponse(user), fields: Object.keys(value) });
         return res.json(toUserResponse(user));
     } catch (error) {
         return handleUnexpected(res, error, 'Failed to update user');
@@ -264,6 +312,7 @@ exports.deactivateUser = async (req, res) => {
         });
 
         logger.info('User deactivated', { requesterId: req.user.userId, userId: user.id });
+        recordAudit(req, { action: 'SUSPEND', entityType: 'user', entityId: user.id, before: { active: true }, after: { active: false } });
         return res.json({ message: 'User deactivated successfully', id: user.id });
     } catch (error) {
         return handleUnexpected(res, error, 'Failed to deactivate user');
@@ -276,12 +325,39 @@ exports.activateUser = async (req, res) => {
         const user = await loadManageableUser(req, res, 'activate');
         if (!user) return undefined;
 
-        await user.update({ active: true });
+        // A lock left over from before the suspension must not keep the reactivated user out.
+        await user.update({ active: true, ...CLEAR_LOCK });
 
         logger.info('User activated', { requesterId: req.user.userId, userId: user.id });
+        recordAudit(req, { action: 'ACTIVATE', entityType: 'user', entityId: user.id, after: { active: true }, fields: ['active'] });
         return res.json({ message: 'User activated successfully', id: user.id });
     } catch (error) {
         return handleUnexpected(res, error, 'Failed to activate user');
+    }
+};
+
+// POST /api/admin/users/:id/unlock (admin only)
+// Lifts a login lockout: clears the failed-attempt counter and the lock end time.
+exports.unlockUser = async (req, res) => {
+    try {
+        const user = await loadManageableUser(req, res, 'unlock');
+        if (!user) return undefined;
+
+        const lock = await User.scope('withCredentials').findByPk(user.id, { attributes: ['id', 'lockUntil'] });
+        const wasLocked = Boolean(lock && activeLockUntil(lock));
+        await user.update({ ...CLEAR_LOCK });
+
+        logger.info('User login lock cleared', { requesterId: req.user.userId, userId: user.id, wasLocked });
+        recordAudit(req, {
+            action: 'UPDATE',
+            entityType: 'user',
+            entityId: user.id,
+            fields: ['lockUntil', 'failedLoginAttempts'],
+            metadata: { unlocked: true, wasLocked }
+        });
+        return res.json({ message: 'User unlocked successfully', id: user.id, wasLocked });
+    } catch (error) {
+        return handleUnexpected(res, error, 'Failed to unlock user');
     }
 };
 
@@ -309,6 +385,7 @@ exports.resetPassword = async (req, res) => {
         });
 
         logger.info('User password reset', { requesterId: req.user.userId, userId: user.id });
+        recordAudit(req, { action: 'PASSWORD_RESET', entityType: 'user', entityId: user.id, metadata: { generated } });
         res.set('Cache-Control', 'no-store');
         return res.json({
             message: 'Password reset successfully',
@@ -330,15 +407,39 @@ exports.deleteUser = async (req, res) => {
             return sendError(res, 403, 'You cannot delete your own account');
         }
 
+        // appointments.dentistId is ON DELETE SET NULL, so the database would
+        // silently unassign the dentist's appointments: refuse instead.
+        if (await Appointment.count({ where: { dentistId: user.id } }) > 0) {
+            return sendError(res, 409, RELATED_RECORDS_MESSAGE);
+        }
+
+        // The dentist profile (and its service links) is removed here rather than
+        // relying on ON DELETE CASCADE, which older databases do not have.
         // refresh_tokens rows go with the user (ON DELETE CASCADE); any other
-        // reference makes the delete fail with a foreign-key error.
-        await user.destroy();
+        // reference (treatments, invoices, ...) makes the delete fail with a
+        // foreign-key error and rolls everything back.
+        const dentistImagePath = await sequelize.transaction(async (transaction) => {
+            const profile = await DentistProfile.findOne({ where: { userId: user.id }, transaction });
+            if (profile) {
+                await DentistService.destroy({ where: { dentistProfileId: profile.id }, transaction });
+                await profile.destroy({ transaction });
+            }
+            await user.destroy({ transaction });
+            return profile ? profile.imagePath : null;
+        });
+
+        // The photos are personal data: remove them with the account.
+        await removeImages([
+            [user.imagePath, 'profiles'],
+            [dentistImagePath, 'dentist-profiles']
+        ], user.id);
 
         logger.info('User permanently deleted', { requesterId: req.user.userId, userId: user.id });
+        recordAudit(req, { action: 'DELETE', entityType: 'user', entityId: user.id, before: { username: user.username, role: user.role }, fields: ['username', 'role'] });
         return res.json({ message: 'User deleted successfully', id: user.id });
     } catch (error) {
         if (error instanceof ForeignKeyConstraintError) {
-            return sendError(res, 409, 'This user has related records (appointments, treatments, ...). Deactivate the account instead.');
+            return sendError(res, 409, RELATED_RECORDS_MESSAGE);
         }
         return handleUnexpected(res, error, 'Failed to delete user');
     }

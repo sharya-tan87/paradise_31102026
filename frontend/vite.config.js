@@ -40,6 +40,10 @@ export default defineConfig(({ mode }) => {
       setupFiles: ['./src/test/setup.js'],
       include: ['src/**/*.test.{js,jsx}'],
       css: false,
+      // Full-page render tests can exceed the 5s default on a busy machine: the first test
+      // in a file also pays for compiling the page, which took 20-40s on a heavily loaded host.
+      testTimeout: 60000,
+      hookTimeout: 60000,
       // Run in the clinic's timezone (UTC+7) so local-vs-UTC date bugs show up
       // no matter where the tests run.
       env: { TZ: 'Asia/Bangkok' },

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
     User, Calendar, Clock, Activity, ClipboardList, ChevronRight, UserCog, Stethoscope,
-    Users, Mail, GraduationCap, Award, Quote, Hash, Wallet, Edit3, Loader2
+    Users, Mail, GraduationCap, Award, Quote, Hash, Wallet, Edit3, Loader2, Shield, BarChart3, FileText, Package,
+    CheckCircle
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -14,10 +15,11 @@ import { getDentistProfileByUserId, getDentistDashboardMetrics, getCalendarAppoi
 import useSession from '../utils/useSession';
 import { todayLocal } from '../utils/date';
 import { assetUrl, formatCurrency, localeFor } from '../components/clinical/format';
-import { serviceLabelKey } from '../components/clinical/appointments';
+import useBookableServices from '../utils/useBookableServices';
 
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const WAITING_STATUSES = ['scheduled', 'confirmed'];
+const MANAGEMENT_ROLES = ['manager', 'admin'];
 
 // Jan 7 2024 is a Sunday, so day index d maps to Jan (7 + d)
 const weekdayInitial = (day, language) =>
@@ -35,7 +37,7 @@ const StatTile = ({ label, value, icon, action }) => (
         <div className="flex items-start justify-between gap-3">
             <div>
                 <p className="text-sm font-medium text-body">{label}</p>
-                <p className="mt-2 text-3xl font-semibold text-brand-dark">{value}</p>
+                <p className="mt-2 text-3xl font-semibold tracking-tight text-brand-dark">{value}</p>
             </div>
             <span className="rounded-xl bg-brand-light p-2.5 text-brand" aria-hidden="true">{icon}</span>
         </div>
@@ -60,29 +62,35 @@ const QuickAction = ({ onClick, icon, label }) => (
     </button>
 );
 
-const ProfileHeader = ({ imagePath, name, onEdit, editLabel, editIcon }) => (
+const ProfileHeader = ({ imagePath, name, onEdit, editLabel, editIcon }) => {
+    // A photo that cannot be fetched falls back to the placeholder instead of a broken-image icon.
+    const [failedPath, setFailedPath] = useState(null);
+    const showImage = Boolean(imagePath) && failedPath !== imagePath;
+    return (
     <div className="relative">
         <div className="h-24 bg-brand-light" aria-hidden="true" />
         <div className="relative -mt-12 mb-4 flex items-end justify-between px-6">
             <div className="h-24 w-24 overflow-hidden rounded-2xl border-4 border-white bg-white shadow-soft">
-                {imagePath ? (
-                    <img src={assetUrl(imagePath)} alt={name} className="h-full w-full object-cover" />
+                {showImage ? (
+                    <img src={assetUrl(imagePath)} alt={name} onError={() => setFailedPath(imagePath)} className="h-full w-full object-cover" />
                 ) : (
                     <span className="flex h-full w-full items-center justify-center bg-brand-light text-brand" aria-hidden="true">
                         <User size={40} />
                     </span>
                 )}
             </div>
-            <button type="button" onClick={onEdit} className={BUTTON_SECONDARY}>
+            <button type="button" onClick={onEdit} className={`${BUTTON_SECONDARY} whitespace-nowrap`}>
                 {editIcon}
                 {editLabel}
             </button>
         </div>
     </div>
-);
+    );
+};
 
 const DentistDashboard = ({ user }) => {
     const { t, i18n } = useTranslation();
+    const { labelFor: serviceLabel } = useBookableServices();
     const navigate = useNavigate();
     const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
@@ -129,7 +137,6 @@ const DentistDashboard = ({ user }) => {
     }, [loadMetrics]);
 
     const nextPatient = metrics?.nextPatient;
-    const nextServiceKey = serviceLabelKey(nextPatient?.treatment);
     const workingHours = profile?.workingHours ? `${profile.workingHours.start} - ${profile.workingHours.end}` : null;
     const metricValue = (value) => (metricsLoading ? '…' : metricsError ? '-' : value ?? 0);
     const bio = i18n.language === 'th' && profile?.bioTh ? profile.bioTh : profile?.bio;
@@ -137,6 +144,7 @@ const DentistDashboard = ({ user }) => {
     return (
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
             <div className="space-y-8 lg:col-span-2">
+                <h1 className="sr-only">{t('staffDashboard.welcome', { name: user.username })}</h1>
                 <ErrorNotice error={metricsError} title={t('dentistDashboard.metricsFailed')} onRetry={loadMetrics} />
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -163,10 +171,10 @@ const DentistDashboard = ({ user }) => {
                 <section className="rounded-xl bg-brand-dark p-6 text-white shadow-soft" aria-labelledby="next-patient-heading">
                     <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
                         <div>
-                            <h2 id="next-patient-heading" className="mb-1 text-sm font-medium uppercase tracking-wider">
+                            <h2 id="next-patient-heading" className="mb-1 text-sm font-medium uppercase tracking-wide">
                                 {t('dentistDashboard.nextPatient')}
                             </h2>
-                            <p className="flex flex-wrap items-center gap-2 text-2xl font-semibold">
+                            <p className="flex flex-wrap items-center gap-2 text-2xl font-medium tracking-tight">
                                 {metricsLoading ? '…' : nextPatient ? (
                                     <>
                                         {nextPatient.name}
@@ -178,14 +186,14 @@ const DentistDashboard = ({ user }) => {
                         {nextPatient && (
                             <span className="flex items-center gap-2 rounded-lg bg-white/20 px-3 py-1.5">
                                 <Clock size={14} aria-hidden="true" />
-                                <span className="font-semibold">{nextPatient.time}</span>
+                                <span className="font-medium">{nextPatient.time}</span>
                             </span>
                         )}
                     </div>
                     {nextPatient?.treatment && (
                         <p className="mb-6 inline-block rounded-lg border border-white/20 bg-white/10 px-4 py-2">
                             <span className="block text-xs">{t('dentistDashboard.service')}</span>
-                            <span className="font-medium">{nextServiceKey ? t(nextServiceKey) : nextPatient.treatment}</span>
+                            <span className="font-medium">{serviceLabel(nextPatient.treatment)}</span>
                         </p>
                     )}
                     <div className="flex flex-wrap gap-3">
@@ -208,7 +216,7 @@ const DentistDashboard = ({ user }) => {
                 </section>
 
                 <section aria-labelledby="dentist-quick-actions">
-                    <h2 id="dentist-quick-actions" className="mb-4 text-lg font-semibold text-brand-dark">{t('dentistDashboard.quickActions')}</h2>
+                    <h2 id="dentist-quick-actions" className="mb-4 text-lg font-medium text-brand-dark">{t('dentistDashboard.quickActions')}</h2>
                     <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                         <QuickAction onClick={() => navigate('/dashboard/treatments')} icon={<ClipboardList size={20} />} label={t('staffDashboard.nav.treatments')} />
                         <QuickAction onClick={() => navigate('/dashboard/my-appointments')} icon={<Calendar size={20} />} label={t('dentistAppointments.title')} />
@@ -229,9 +237,9 @@ const DentistDashboard = ({ user }) => {
                     />
                     <div className="space-y-6 px-6 pb-6">
                         <div>
-                            <h2 className="text-2xl font-semibold text-brand-dark">{user.username}</h2>
+                            <h2 className="text-2xl font-medium tracking-tight text-brand-dark">{user.username}</h2>
                             <div className="mt-2 flex flex-wrap items-center gap-2">
-                                <span className="rounded-md bg-brand-dark px-2.5 py-1 text-xs font-semibold uppercase tracking-wider text-white">
+                                <span className="rounded-md bg-brand-dark px-2.5 py-1 text-xs font-medium uppercase tracking-wide text-white">
                                     {t('staffDashboard.role.dentist')}
                                 </span>
                                 {profile?.licenseNumber && (
@@ -252,13 +260,13 @@ const DentistDashboard = ({ user }) => {
                                 </div>
 
                                 <div>
-                                    <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-brand">
+                                    <h3 className="mb-3 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-brand">
                                         <Award size={14} aria-hidden="true" />
                                         {t('dentistProfile.section.specializations')}
                                     </h3>
                                     <div className="flex flex-wrap gap-2">
                                         {profile?.specializations?.length > 0 ? profile.specializations.map((spec) => (
-                                            <span key={spec} className="rounded-lg bg-brand-light px-3 py-1.5 text-xs font-semibold capitalize text-brand-dark">
+                                            <span key={spec} className="rounded-lg bg-brand-light px-3 py-1.5 text-xs font-medium capitalize text-brand-dark">
                                                 {spec.replace(/_/g, ' ')}
                                             </span>
                                         )) : <span className="px-2 text-xs italic text-body">{t('dentistDashboard.noSpecializations')}</span>}
@@ -267,7 +275,7 @@ const DentistDashboard = ({ user }) => {
 
                                 {profile?.services?.length > 0 && (
                                     <div>
-                                        <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-brand">
+                                        <h3 className="mb-3 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-brand">
                                             <Stethoscope size={14} aria-hidden="true" />
                                             {t('dentistProfile.section.services')}
                                         </h3>
@@ -283,14 +291,14 @@ const DentistDashboard = ({ user }) => {
 
                                 {profile?.education?.length > 0 && (
                                     <div>
-                                        <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-brand">
+                                        <h3 className="mb-3 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-brand">
                                             <GraduationCap size={14} aria-hidden="true" />
                                             {t('dentistProfile.section.education')}
                                         </h3>
                                         <ul className="space-y-3 pl-1">
                                             {profile.education.map((education, index) => (
                                                 <li key={`${education.degree}-${index}`} className="border-l-2 border-brand-light pl-4 text-sm">
-                                                    <p className="text-xs font-semibold text-brand-dark">{education.degree}</p>
+                                                    <p className="text-xs font-medium text-brand-dark">{education.degree}</p>
                                                     <p className="mt-0.5 text-xs text-body">{[education.institution, education.year].filter(Boolean).join(' • ')}</p>
                                                 </li>
                                             ))}
@@ -299,20 +307,20 @@ const DentistDashboard = ({ user }) => {
                                 )}
 
                                 <div>
-                                    <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-brand">
+                                    <h3 className="mb-3 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-brand">
                                         <Clock size={14} aria-hidden="true" />
                                         {t('dentistProfile.section.schedule')}
                                     </h3>
                                     <div className="rounded-xl border border-brand-light p-3">
                                         <div className="mb-3 flex items-center justify-between gap-2">
-                                            <span className="text-xs font-semibold text-body">{t('dentistProfile.form.availableDays')}</span>
+                                            <span className="text-xs font-medium text-body">{t('dentistProfile.form.availableDays')}</span>
                                             <ul className="flex gap-1">
                                                 {WEEK_ORDER.map((day) => {
                                                     const isActive = profile?.availableDays?.includes(day);
                                                     return (
                                                         <li
                                                             key={day}
-                                                            className={`flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-semibold ${isActive ? 'bg-brand text-white' : 'border border-brand-light text-body'}`}
+                                                            className={`flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-medium ${isActive ? 'bg-brand text-white' : 'border border-brand-light text-body'}`}
                                                         >
                                                             <span aria-hidden="true">{weekdayInitial(day, i18n.language)}</span>
                                                             <span className="sr-only">
@@ -326,7 +334,7 @@ const DentistDashboard = ({ user }) => {
                                         </div>
                                         <div className="flex items-center justify-between border-t border-brand-light pt-2 text-xs">
                                             <span className="font-medium text-body">{t('dentistDashboard.dutyHours')}</span>
-                                            <span className="flex items-center gap-1.5 font-semibold text-brand-dark">
+                                            <span className="flex items-center gap-1.5 font-medium text-brand-dark">
                                                 <Clock size={10} className="text-brand" aria-hidden="true" />
                                                 {workingHours || t('dentistDashboard.noSchedule')}
                                             </span>
@@ -340,7 +348,7 @@ const DentistDashboard = ({ user }) => {
                                             <span className="rounded-lg bg-brand-light p-1.5 text-brand" aria-hidden="true"><Wallet size={14} /></span>
                                             {t('dentistProfile.form.consultationFee')}
                                         </span>
-                                        <span className="font-semibold text-brand">{formatCurrency(profile.consultationFee, i18n.language)}</span>
+                                        <span className="font-medium text-brand">{formatCurrency(profile.consultationFee, i18n.language)}</span>
                                     </div>
                                 )}
                             </>
@@ -360,10 +368,19 @@ const DentistDashboard = ({ user }) => {
     );
 };
 
+const NOTICE_MS = 5000;
+
 const FrontDeskDashboard = ({ user }) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+    const [notice, setNotice] = useState('');
+
+    useEffect(() => {
+        if (!notice) return undefined;
+        const timer = setTimeout(() => setNotice(''), NOTICE_MS);
+        return () => clearTimeout(timer);
+    }, [notice]);
     const [stats, setStats] = useState(null);
     const [statsLoading, setStatsLoading] = useState(true);
     const [statsError, setStatsError] = useState(null);
@@ -400,11 +417,21 @@ const FrontDeskDashboard = ({ user }) => {
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
             <div className="space-y-8 lg:col-span-2">
                 <div>
-                    <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold text-brand-dark sm:text-3xl">
+                    <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold tracking-tight text-brand-dark sm:text-3xl">
                         {t('staffDashboard.welcome', { name: user.username })}
                         <span className="rounded-full bg-brand-dark px-3 py-1 text-sm font-medium text-white">{roleLabel}</span>
                     </h1>
                     <p className="mt-2 text-body">{t('staffDashboard.accessTools')}</p>
+                </div>
+
+                {/* Always rendered so screen readers announce the message when it appears */}
+                <div role="status" aria-live="polite">
+                    {notice && (
+                        <p className="flex items-center gap-3 rounded-lg border border-status-success bg-white p-4 text-status-success">
+                            <CheckCircle size={20} className="shrink-0" aria-hidden="true" />
+                            {notice}
+                        </p>
+                    )}
                 </div>
 
                 <ErrorNotice error={statsError} title={t('staffDashboard.widgets.loadFailed')} onRetry={loadStats} />
@@ -431,7 +458,7 @@ const FrontDeskDashboard = ({ user }) => {
                 </div>
 
                 <section className={`${CARD} p-6`} aria-labelledby="quick-actions-heading">
-                    <h2 id="quick-actions-heading" className="mb-4 flex items-center gap-2 text-lg font-semibold text-brand-dark">
+                    <h2 id="quick-actions-heading" className="mb-4 flex items-center gap-2 text-lg font-medium text-brand-dark">
                         <Activity className="h-5 w-5 text-brand" aria-hidden="true" />
                         {t('staffDashboard.widgets.quickActions')}
                     </h2>
@@ -443,8 +470,23 @@ const FrontDeskDashboard = ({ user }) => {
                     </div>
                 </section>
 
+                {MANAGEMENT_ROLES.includes(user.role) && (
+                    <section className={`${CARD} p-6`} aria-labelledby="management-tools-heading">
+                        <h2 id="management-tools-heading" className="mb-4 flex items-center gap-2 text-lg font-medium text-brand-dark">
+                            <Shield className="h-5 w-5 text-brand" aria-hidden="true" />
+                            {t('staffDashboard.widgets.managementTools')}
+                        </h2>
+                        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                            <QuickAction onClick={() => navigate('/dashboard/admin/users')} icon={<Shield className="h-5 w-5" />} label={t('staffDashboard.nav.admin')} />
+                            <QuickAction onClick={() => navigate('/dashboard/analytics')} icon={<BarChart3 className="h-5 w-5" />} label={t('executiveDashboard.title')} />
+                            <QuickAction onClick={() => navigate('/dashboard/reports')} icon={<FileText className="h-5 w-5" />} label={t('staffDashboard.nav.reports')} />
+                            <QuickAction onClick={() => navigate('/dashboard/expenses')} icon={<Package className="h-5 w-5" />} label={t('staffDashboard.nav.expenses')} />
+                        </div>
+                    </section>
+                )}
+
                 <section className={`${CARD} p-6`} aria-labelledby="today-summary-heading">
-                    <h2 id="today-summary-heading" className="mb-4 flex items-center gap-2 text-lg font-semibold text-brand-dark">
+                    <h2 id="today-summary-heading" className="mb-4 flex items-center gap-2 text-lg font-medium text-brand-dark">
                         <Clock className="h-5 w-5 text-brand" aria-hidden="true" />
                         {t('staffDashboard.widgets.todaySummary')}
                     </h2>
@@ -456,7 +498,7 @@ const FrontDeskDashboard = ({ user }) => {
                         ].map(([key, labelKey]) => (
                             <div key={key} className="flex items-center justify-between rounded-lg border border-brand-light p-3">
                                 <dt className="text-body">{t(labelKey)}</dt>
-                                <dd className="font-semibold text-brand-dark">{statValue(key)}</dd>
+                                <dd className="font-medium text-brand-dark">{statValue(key)}</dd>
                             </div>
                         ))}
                     </dl>
@@ -474,8 +516,8 @@ const FrontDeskDashboard = ({ user }) => {
                     />
                     <div className="space-y-6 px-6 pb-6">
                         <div>
-                            <h2 className="text-2xl font-semibold text-brand-dark">{user.username}</h2>
-                            <span className="mt-2 inline-block rounded-md bg-brand-dark px-2.5 py-1 text-xs font-semibold uppercase tracking-wider text-white">{roleLabel}</span>
+                            <h2 className="text-2xl font-medium tracking-tight text-brand-dark">{user.username}</h2>
+                            <span className="mt-2 inline-block rounded-md bg-brand-dark px-2.5 py-1 text-xs font-medium uppercase tracking-wide text-white">{roleLabel}</span>
                         </div>
                         <dl className="space-y-4">
                             {[
@@ -487,7 +529,7 @@ const FrontDeskDashboard = ({ user }) => {
                                     <span className="rounded-lg bg-brand-light p-2 text-brand" aria-hidden="true">{icon}</span>
                                     <div>
                                         <dt className="text-xs font-medium text-body">{label}</dt>
-                                        <dd className="text-sm font-semibold text-brand-dark">{value}</dd>
+                                        <dd className="text-sm font-medium text-brand-dark">{value}</dd>
                                     </div>
                                 </div>
                             ))}
@@ -496,7 +538,12 @@ const FrontDeskDashboard = ({ user }) => {
                 </div>
             </aside>
 
-            <StaffProfileModal isOpen={isProfileModalOpen} onClose={() => setIsProfileModalOpen(false)} user={user} />
+            <StaffProfileModal
+                isOpen={isProfileModalOpen}
+                onClose={() => setIsProfileModalOpen(false)}
+                onSaved={() => setNotice(t('staffProfile.saved'))}
+                user={user}
+            />
         </div>
     );
 };

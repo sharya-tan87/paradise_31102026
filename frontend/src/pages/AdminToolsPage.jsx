@@ -1,7 +1,8 @@
+import { CLINIC_TIME_ZONE } from '../utils/date';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
     Users, Plus, Search, Edit, UserX, UserCheck, Trash2, Shield, Loader2, CheckCircle, XCircle,
-    Stethoscope, KeyRound, Copy
+    Stethoscope, KeyRound, Copy, Lock, LockOpen
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import DashboardLayout from '../components/DashboardLayout';
@@ -14,7 +15,7 @@ import {
 } from '../components/ui/styles';
 import {
     getAdminUsers, createAdminUser, updateAdminUser, deactivateAdminUser, activateAdminUser,
-    deleteAdminUser, resetAdminUserPassword
+    deleteAdminUser, resetAdminUserPassword, unlockAdminUser, updateStoredUser
 } from '../services/api';
 import useSession from '../utils/useSession';
 
@@ -38,16 +39,20 @@ const EMPTY_FILTERS = { search: '', role: 'all' };
 const SUCCESS_MESSAGE_KEYS = {
     deactivate: 'adminTools.messages.deactivated',
     activate: 'adminTools.messages.activated',
+    unlock: 'adminTools.messages.unlocked',
     delete: 'adminTools.messages.deleted'
 };
 const CLOSED_CONFIRM = { type: '', user: null };
 
 const toError = (error, fallback) => ({ message: error.message || fallback, details: error.details });
 
+// The server sends `lockedUntil` only while a login lockout is still running.
+const isLocked = (user) => Boolean(user.lockedUntil) && new Date(user.lockedUntil) > new Date();
+
 const displayName = (user) => `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.username;
 
 const AdminToolsPage = () => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const currentUser = useSession();
     const manageableRoles = MANAGEABLE_ROLES[currentUser?.role] || [];
     const isAdmin = currentUser?.role === 'admin';
@@ -63,7 +68,7 @@ const AdminToolsPage = () => {
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState(null);
 
-    const [confirm, setConfirm] = useState(CLOSED_CONFIRM); // type: deactivate | activate | delete | reset
+    const [confirm, setConfirm] = useState(CLOSED_CONFIRM); // type: deactivate | activate | unlock | delete | reset
     const [confirmError, setConfirmError] = useState(null);
     const [isConfirming, setIsConfirming] = useState(false);
     const [temporaryPassword, setTemporaryPassword] = useState('');
@@ -119,7 +124,15 @@ const AdminToolsPage = () => {
         setSaveError(null);
         try {
             if (editing?.id) {
-                await updateAdminUser(editing.id, data);
+                const updated = await updateAdminUser(editing.id, data);
+                // Keep the header and dashboard showing the new name/email after editing one's own account
+                if (isSelf(editing)) {
+                    updateStoredUser({
+                        email: updated?.email ?? data.email,
+                        firstName: updated?.firstName ?? data.firstName,
+                        lastName: updated?.lastName ?? data.lastName
+                    });
+                }
                 setNotice(t('adminTools.messages.updated', { username: editing.username }));
             } else {
                 await createAdminUser(data);
@@ -142,6 +155,8 @@ const AdminToolsPage = () => {
     };
 
     const closeConfirm = () => {
+        // A password reset also lifts a login lockout, so the list is stale once one was generated
+        if (temporaryPassword) fetchUsers();
         setConfirm(CLOSED_CONFIRM);
         setTemporaryPassword('');
         setCopied(false);
@@ -159,9 +174,10 @@ const AdminToolsPage = () => {
             }
             if (type === 'deactivate') await deactivateAdminUser(user.id);
             if (type === 'activate') await activateAdminUser(user.id);
+            if (type === 'unlock') await unlockAdminUser(user.id);
             if (type === 'delete') await deleteAdminUser(user.id);
             setNotice(t(SUCCESS_MESSAGE_KEYS[type], { username: user.username }));
-            closeConfirm();
+            setConfirm(CLOSED_CONFIRM);
             fetchUsers();
         } catch (error) {
             setConfirmError(toError(error, t('adminTools.errors.actionFailed')));
@@ -180,16 +196,28 @@ const AdminToolsPage = () => {
     };
 
     const renderRoleBadge = (role) => (
-        <span className={`inline-block px-2 py-1 rounded-full border text-xs font-semibold ${ROLE_BADGE_CLASS[role] || ROLE_BADGE_CLASS.patient}`}>
+        <span className={`inline-block whitespace-nowrap px-2 py-1 rounded-full border text-xs font-medium ${ROLE_BADGE_CLASS[role] || ROLE_BADGE_CLASS.patient}`}>
             {t(`staffDashboard.role.${role}`, { defaultValue: role })}
         </span>
     );
 
+    const lockedUntilLabel = (user) => new Date(user.lockedUntil).toLocaleTimeString(
+        i18n.language === 'th' ? 'th-TH' : 'en-GB', { hour: '2-digit', minute: '2-digit', timeZone: CLINIC_TIME_ZONE }
+    );
+
     const renderStatus = (user) => (
-        <span className={`flex items-center gap-1.5 text-sm font-semibold ${user.active ? 'text-status-success' : 'text-status-danger'}`}>
-            {user.active ? <CheckCircle size={16} aria-hidden="true" /> : <XCircle size={16} aria-hidden="true" />}
-            {user.active ? t('adminTools.status.active') : t('adminTools.status.inactive')}
-        </span>
+        <div className="space-y-1">
+            <span className={`flex items-center gap-1.5 whitespace-nowrap text-sm font-medium ${user.active ? 'text-status-success' : 'text-status-danger'}`}>
+                {user.active ? <CheckCircle size={16} aria-hidden="true" /> : <XCircle size={16} aria-hidden="true" />}
+                {user.active ? t('adminTools.status.active') : t('adminTools.status.inactive')}
+            </span>
+            {isLocked(user) && (
+                <span className="flex items-center gap-1.5 text-sm font-medium text-status-warning" title={t('adminTools.status.lockedHint')}>
+                    <Lock size={16} aria-hidden="true" />
+                    {t('adminTools.status.locked', { time: lockedUntilLabel(user) })}
+                </span>
+            )}
+        </div>
     );
 
     const renderActions = (user) => {
@@ -199,7 +227,8 @@ const AdminToolsPage = () => {
         const self = isSelf(user);
         const actions = [
             { key: 'edit', label: t('adminTools.actions.edit'), icon: <Edit size={18} aria-hidden="true" />, onClick: () => openForm(user) },
-            user.role === 'dentist' && {
+            // Managers and owners who also practise as dentists can hold a dentist profile too.
+            ['dentist', 'manager', 'admin'].includes(user.role) && {
                 key: 'profile', label: t('dentistProfile.editProfile'), icon: <Stethoscope size={18} aria-hidden="true" />, onClick: () => setDentistProfileUser(user)
             },
             !self && {
@@ -208,13 +237,17 @@ const AdminToolsPage = () => {
             !self && (user.active
                 ? { key: 'deactivate', label: t('adminTools.actions.deactivate'), icon: <UserX size={18} aria-hidden="true" />, onClick: () => openConfirm('deactivate', user) }
                 : { key: 'activate', label: t('adminTools.actions.activate'), icon: <UserCheck size={18} aria-hidden="true" />, onClick: () => openConfirm('activate', user) }),
+            // Lifting a lockout directly is admin only on the server; a manager resets the password instead.
+            !self && isAdmin && isLocked(user) && {
+                key: 'unlock', label: t('adminTools.actions.unlock'), icon: <LockOpen size={18} aria-hidden="true" />, onClick: () => openConfirm('unlock', user)
+            },
             !self && isAdmin && {
                 key: 'delete', label: t('adminTools.actions.delete'), icon: <Trash2 size={18} aria-hidden="true" />, onClick: () => openConfirm('delete', user)
             }
         ].filter(Boolean);
 
         return (
-            <div className="flex flex-wrap items-center justify-end gap-1">
+            <div className="flex flex-nowrap items-center justify-end gap-0.5">
                 {actions.map(action => (
                     <button
                         key={action.key}
@@ -235,18 +268,21 @@ const AdminToolsPage = () => {
     const confirmTitles = {
         deactivate: t('adminTools.modal.deactivateTitle'),
         activate: t('adminTools.modal.activateTitle'),
+        unlock: t('adminTools.modal.unlockTitle'),
         delete: t('adminTools.modal.deleteTitle'),
         reset: t('adminTools.resetPassword.title')
     };
     const confirmTexts = {
         deactivate: t('adminTools.modal.confirmDeactivate', { username: confirmUser?.username }),
         activate: t('adminTools.modal.confirmActivate', { username: confirmUser?.username }),
+        unlock: t('adminTools.modal.confirmUnlock', { username: confirmUser?.username }),
         delete: t('adminTools.modal.confirmDelete', { username: confirmUser?.username }),
         reset: t('adminTools.resetPassword.confirm', { username: confirmUser?.username })
     };
     const confirmButtonLabels = {
         deactivate: t('adminTools.modal.deactivate'),
         activate: t('adminTools.modal.activate'),
+        unlock: t('adminTools.modal.unlock'),
         delete: t('adminTools.modal.delete'),
         reset: t('adminTools.resetPassword.generate')
     };
@@ -268,7 +304,7 @@ const AdminToolsPage = () => {
         <DashboardLayout title={t('adminTools.title')}>
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
                 <div>
-                    <h1 className="text-3xl font-bold text-brand-dark flex items-center gap-3">
+                    <h1 className="text-3xl font-semibold tracking-tight text-brand-dark flex items-center gap-3">
                         <Shield className="text-brand" aria-hidden="true" />
                         {t('adminTools.title')}
                     </h1>
@@ -330,7 +366,7 @@ const AdminToolsPage = () => {
             ) : users.length === 0 ? (
                 <div className="bg-white rounded-xl border border-dashed border-brand-light p-12 text-center">
                     <Users className="h-12 w-12 text-brand mx-auto mb-4" aria-hidden="true" />
-                    <h2 className="text-lg font-semibold text-brand-dark">{t('adminTools.table.noUsers')}</h2>
+                    <h2 className="text-lg font-medium text-brand-dark">{t('adminTools.table.noUsers')}</h2>
                     <p className="text-body mt-1">{t('adminTools.table.noUsersDesc')}</p>
                 </div>
             ) : (
@@ -339,27 +375,27 @@ const AdminToolsPage = () => {
                         <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr className="bg-brand-light text-brand-dark text-sm">
-                                    <th scope="col" className="px-6 py-4 font-semibold">{t('adminTools.table.user')}</th>
-                                    <th scope="col" className="px-6 py-4 font-semibold">{t('adminTools.table.email')}</th>
-                                    <th scope="col" className="px-6 py-4 font-semibold">{t('adminTools.table.role')}</th>
-                                    <th scope="col" className="px-6 py-4 font-semibold">{t('adminTools.table.status')}</th>
-                                    <th scope="col" className="px-6 py-4 font-semibold text-right">{t('adminTools.table.actions')}</th>
+                                    <th scope="col" className="px-4 py-4 font-medium">{t('adminTools.table.user')}</th>
+                                    <th scope="col" className="px-4 py-4 font-medium">{t('adminTools.table.email')}</th>
+                                    <th scope="col" className="px-4 py-4 font-medium">{t('adminTools.table.role')}</th>
+                                    <th scope="col" className="px-4 py-4 font-medium">{t('adminTools.table.status')}</th>
+                                    <th scope="col" className="px-4 py-4 font-medium text-right">{t('adminTools.table.actions')}</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-brand-light">
                                 {users.map((user) => (
                                     <tr key={user.id} className="hover:bg-brand-light/30 transition-colors">
-                                        <td className="px-6 py-4">
-                                            <div className="font-semibold text-body">
+                                        <td className="px-4 py-4">
+                                            <div className="font-medium text-body">
                                                 {user.username}
-                                                {isSelf(user) && <span className="ml-2 text-xs font-semibold text-brand">({t('adminTools.table.you')})</span>}
+                                                {isSelf(user) && <span className="ml-2 text-xs text-brand">({t('adminTools.table.you')})</span>}
                                             </div>
                                             <div className="text-sm text-body/80">{displayName(user) !== user.username ? displayName(user) : '-'}</div>
                                         </td>
-                                        <td className="px-6 py-4 text-body">{user.email}</td>
-                                        <td className="px-6 py-4">{renderRoleBadge(user.role)}</td>
-                                        <td className="px-6 py-4">{renderStatus(user)}</td>
-                                        <td className="px-6 py-4">{renderActions(user)}</td>
+                                        <td className="px-4 py-4 text-body">{user.email}</td>
+                                        <td className="px-4 py-4">{renderRoleBadge(user.role)}</td>
+                                        <td className="px-4 py-4">{renderStatus(user)}</td>
+                                        <td className="px-4 py-4">{renderActions(user)}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -371,7 +407,7 @@ const AdminToolsPage = () => {
                             <li key={user.id} className={`${CARD} p-5`}>
                                 <div className="flex justify-between items-start gap-3 mb-3">
                                     <div className="min-w-0">
-                                        <h2 className="font-semibold text-brand-dark break-words">
+                                        <h2 className="font-medium text-brand-dark break-words">
                                             {user.username}
                                             {isSelf(user) && <span className="ml-2 text-xs text-brand">({t('adminTools.table.you')})</span>}
                                         </h2>
@@ -412,7 +448,7 @@ const AdminToolsPage = () => {
                     <div className="space-y-4">
                         <p className="text-body">{t('adminTools.resetPassword.newPasswordFor', { username: confirmUser?.username })}</p>
                         <div className="flex items-center gap-2">
-                            <code className="flex-grow p-3 rounded-lg border border-brand-light font-mono text-lg text-brand-dark break-all select-all">
+                            <code className="flex-grow p-3 rounded-lg border border-brand-light tabular-nums text-lg text-brand-dark break-all select-all">
                                 {temporaryPassword}
                             </code>
                             <button
@@ -440,6 +476,7 @@ const AdminToolsPage = () => {
             <DentistProfileModal
                 isOpen={Boolean(dentistProfileUser)}
                 onClose={() => setDentistProfileUser(null)}
+                onSaved={() => setNotice(t('adminTools.messages.profileSaved', { username: dentistProfileUser?.username }))}
                 userId={dentistProfileUser?.id}
                 userName={dentistProfileUser ? displayName(dentistProfileUser) : ''}
             />

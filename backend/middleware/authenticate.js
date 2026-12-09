@@ -1,8 +1,9 @@
 const jwt = require('jsonwebtoken');
 const { User, TokenBlacklist } = require('../models');
 const logger = require('../utils/logger');
+const { DATABASE_UNAVAILABLE_BODY } = require('../utils/errorCodes');
 
-const unauthorized = (res, message) => res.status(401).json({ success: false, message });
+const unauthorized = (res, code, message) => res.status(401).json({ success: false, code, message });
 
 const extractBearerToken = (header) => {
     if (typeof header !== 'string') return null;
@@ -18,7 +19,7 @@ const extractBearerToken = (header) => {
 const authenticate = async (req, res, next) => {
     const token = extractBearerToken(req.headers.authorization);
     if (!token) {
-        return unauthorized(res, 'Authentication required');
+        return unauthorized(res, 'AUTH_REQUIRED', 'Authentication required');
     }
 
     let decoded;
@@ -26,13 +27,13 @@ const authenticate = async (req, res, next) => {
         decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
     } catch (error) {
         if (error instanceof jwt.TokenExpiredError) {
-            return unauthorized(res, 'Token expired');
+            return unauthorized(res, 'TOKEN_EXPIRED', 'Token expired');
         }
-        return unauthorized(res, 'Invalid token');
+        return unauthorized(res, 'TOKEN_INVALID', 'Invalid token');
     }
 
     if (typeof decoded.userId !== 'string' || typeof decoded.exp !== 'number') {
-        return unauthorized(res, 'Invalid token');
+        return unauthorized(res, 'TOKEN_INVALID', 'Invalid token');
     }
 
     let revoked;
@@ -45,14 +46,14 @@ const authenticate = async (req, res, next) => {
     } catch (error) {
         // Fail closed: without the database we cannot tell whether the token was revoked.
         logger.error('Authentication lookup failed', { error: error.message });
-        return res.status(503).json({ success: false, message: 'Service temporarily unavailable' });
+        return res.status(503).json({ ...DATABASE_UNAVAILABLE_BODY });
     }
 
     if (revoked) {
-        return unauthorized(res, 'Token has been revoked');
+        return unauthorized(res, 'TOKEN_REVOKED', 'Token has been revoked');
     }
     if (!user || !user.active) {
-        return unauthorized(res, 'Session is no longer valid');
+        return unauthorized(res, 'SESSION_INVALID', 'Session is no longer valid');
     }
 
     req.user = { userId: user.id, username: user.username, role: user.role };

@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User Workflows · Paradise Dental Clinic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --light:#CEE0F3; --teal:#2D7C9C; --navy:#214491; --body:#334155; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html { scroll-behavior:smooth; }
+  body { font-family:'Prompt',sans-serif; background:#FFFFFF; color:var(--body); line-height:1.5; }
+  .layout { display:grid; grid-template-columns:260px 1fr; }
+  aside { position:sticky; top:0; height:100vh; overflow-y:auto; border-right:1px solid var(--light); padding:28px 18px; }
+  aside .brand { color:var(--navy); font-weight:700; font-size:18px; margin-bottom:20px; }
+  aside h4 { color:var(--teal); font-size:12px; text-transform:uppercase; letter-spacing:.05em; margin:18px 0 6px; font-weight:600; }
+  aside a { display:block; color:var(--body); text-decoration:none; font-size:14px; padding:4px 10px; border-radius:8px; }
+  aside a:hover { background:var(--light); color:var(--navy); }
+  main { padding:48px 40px; max-width:1240px; }
+  h1 { color:var(--navy); font-size:40px; font-weight:700; }
+  h2 { color:var(--navy); font-size:28px; font-weight:600; margin:64px 0 4px; padding-top:8px; border-top:2px solid var(--light); }
+  h3 { color:var(--navy); font-size:20px; font-weight:600; }
+  .sub { color:var(--teal); font-weight:500; }
+  .lead { margin:8px 0 20px; max-width:780px; }
+  code { font-size:12.5px; background:var(--light); color:var(--navy); padding:1px 6px; border-radius:6px; }
+
+  .legend { display:flex; flex-wrap:wrap; gap:18px; margin:20px 0; font-size:13px; }
+  .legend span { display:flex; align-items:center; gap:8px; }
+  .sw { width:22px; height:14px; border-radius:4px; display:inline-block; }
+
+  .wf { margin-top:36px; scroll-margin-top:16px; }
+  .wf-head { display:flex; align-items:baseline; flex-wrap:wrap; gap:12px; margin-bottom:6px; }
+  .num { color:var(--teal); font-weight:700; }
+  .roles { display:flex; gap:6px; flex-wrap:wrap; }
+  .role { font-size:12px; font-weight:600; padding:2px 10px; border-radius:999px; background:var(--light); color:var(--navy); }
+  .clicks { font-size:12px; font-weight:600; color:var(--teal); border:1px solid var(--teal); padding:1px 10px; border-radius:999px; }
+  .summary { font-size:14px; margin-bottom:12px; max-width:820px; }
+
+  .lanes { border:1px solid var(--light); border-radius:12px; overflow:hidden; box-shadow:0 4px 12px rgba(33,68,145,.08); }
+  .lane { display:grid; grid-template-columns:140px 1fr; border-top:1px solid var(--light); }
+  .lane:first-child { border-top:none; }
+  .lane-label { background:var(--light); color:var(--navy); font-weight:600; font-size:14px; padding:16px 14px; display:flex; align-items:center; }
+  .lane-body { padding:16px; display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+
+  .node { border-radius:10px; padding:8px 12px; font-size:13px; max-width:210px; }
+  .node b { display:block; font-weight:600; }
+  .node small { display:block; font-size:11.5px; opacity:.9; }
+  .start { background:var(--navy); color:#FFFFFF; border-radius:999px; }
+  .step { background:#FFFFFF; border:1.5px solid var(--teal); }
+  .step b { color:var(--navy); }
+  .sys { background:var(--light); }
+  .sys b { color:var(--navy); }
+  .decision { background:#FFFFFF; border:2px dashed var(--navy); }
+  .decision b { color:var(--navy); }
+  .decision b::before { content:"◆ "; color:var(--teal); }
+  .end { background:var(--teal); color:#FFFFFF; border-radius:999px; }
+  .err { background:#FFFFFF; border:1.5px solid var(--navy); border-left:6px solid var(--navy); }
+  .err b { color:var(--navy); }
+  .arrow { color:var(--teal); font-size:20px; font-weight:700; }
+  .branch { display:flex; flex-direction:column; gap:6px; }
+  .branch .row { display:flex; align-items:center; gap:6px; }
+  .tag { font-size:10.5px; font-weight:600; color:var(--teal); text-transform:uppercase; letter-spacing:.04em; white-space:nowrap; }
+  .notes { margin-top:10px; font-size:13px; padding-left:18px; }
+  .notes li { margin:3px 0; }
+
+  table { width:100%; border-collapse:collapse; font-size:13.5px; margin-top:12px; }
+  th { background:var(--light); color:var(--navy); font-weight:600; padding:9px 10px; text-align:center; }
+  th:first-child, td:first-child { text-align:left; }
+  td { padding:8px 10px; border-bottom:1px solid var(--light); text-align:center; }
+  td.y { color:var(--teal); font-weight:700; }
+  td.p { color:var(--navy); font-size:12px; }
+  td.n { color:var(--light); }
+  .tbl-wrap { overflow-x:auto; border:1px solid var(--light); border-radius:12px; }
+  footer { margin:64px 0 24px; font-size:13px; color:var(--teal); }
+
+  @media (max-width:900px) {
+    .layout { grid-template-columns:1fr; }
+    aside { position:static; height:auto; border-right:none; border-bottom:1px solid var(--light); }
+    main { padding:32px 18px; }
+    .lane { grid-template-columns:1fr; }
+    .lane-body { flex-direction:column; align-items:flex-start; }
+    .arrow { transform:rotate(90deg); }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside id="toc"><div class="brand">PDCMS Workflows</div></aside>
+  <main>
+    <h1>User Workflows</h1>
+    <p class="sub">Paradise Dental Clinic Management System · every task, by role</p>
+    <p class="lead">Each workflow shows who does what, what the system checks, and where it can be rejected. They are drawn from the current backend routes, controllers and models, and the frontend pages and navigation.</p>
+
+    <div class="legend">
+      <span><i class="sw" style="background:#214491"></i>Start</span>
+      <span><i class="sw" style="border:1.5px solid #2D7C9C"></i>User action</span>
+      <span><i class="sw" style="background:#CEE0F3"></i>System process</span>
+      <span><i class="sw" style="border:2px dashed #214491"></i>Decision</span>
+      <span><i class="sw" style="border:1.5px solid #214491;border-left:6px solid #214491"></i>Rejected / error</span>
+      <span><i class="sw" style="background:#2D7C9C"></i>End state</span>
+    </div>
+
+    <h2 id="matrix">Role access matrix</h2>
+    <p class="lead">Who can do each task. <b style="color:#2D7C9C">●</b> full access · <i>limited</i> = restricted scope · <span style="color:#94a3b8">–</span> no access.</p>
+    <div class="tbl-wrap"><table id="matrix-table"></table></div>
+
+    <div id="workflows"></div>
+
+    <footer>Source: <code>backend/routes</code>, <code>backend/controllers</code>, <code>backend/services</code>, <code>backend/config/business.js</code>, <code>frontend/src/App.jsx</code>, <code>DashboardLayout.jsx</code> · December 2026 · See also <a href="appointment-booking-workflow.html" style="color:#214491">Appointment booking: detailed workflow</a></footer>
+  </main>
+</div>
+
+<script>
+// ---------- Node helpers ----------
+const S = (b, s) => ({ t: 'start', b, s });
+const U = (b, s) => ({ t: 'step', b, s });
+const Y = (b, s) => ({ t: 'sys', b, s });
+const E = (b, s) => ({ t: 'err', b, s });
+const F = (b, s) => ({ t: 'end', b, s });
+const D = (b, s, branches) => ({ t: 'decision', b, s, branches }); // branches: [[tag, node], ...]
+
+// ---------- Role matrix ----------
+const ROLES = ['Patient / Public', 'Staff', 'Dentist', 'Manager', 'Admin'];
+const MATRIX = [
+  ['Browse website, blog, contact',  'y','y','y','y','y'],
+  ['Request an appointment online',  'y','–','–','–','–'],
+  ['Log in / log out',               'y','y','y','y','y'],
+  ['Patient dashboard',              'y','–','–','–','–'],
+  ['Request queue & walk-in requests','–','y','not in menu','y','y'],
+  ['Calendar appointments',          '–','y','y','y','y'],
+  ['My appointments (own schedule)', '–','–','y','–','–'],
+  ['Register & manage patients',     '–','y','y','y','y'],
+  ['Treatment charting',             '–','y','y','y','y'],
+  ['Edit a recorded treatment',      '–','–','own only','y','y'],
+  ['Billing: invoices & payments',   '–','y','–','y','y'],
+  ['Expenses & inventory',           '–','y','–','y','y'],
+  ['Services catalogue',             '–','view','via own profile','y','y'],
+  ['Dentist profile',                '–','view','own only','y','y'],
+  ['Analytics dashboard',            '–','–','own metrics','y','y'],
+  ['Financial reports',              '–','–','–','y','y'],
+  ['User management',                '–','–','–','staff, dentist, patient','all roles'],
+  ['Permanently delete user / profile','–','–','–','–','y'],
+];
+
+// ---------- Workflows ----------
+const GROUPS = [
+ { id:'public', title:'Public website & patients', items:[
+  { id:'browse', title:'Browse the website', roles:['Public'], clicks:'1–2 clicks',
+    summary:'Visitors explore the clinic without logging in. Every page leads to booking.',
+    lanes:[
+      ['Visitor', [S('Lands on Home'), U('Opens a page','About · Services · Blog · Contact'), D('Wants to book?', null, [['Yes', U('Clicks Book Appointment','→ Booking workflow')], ['No', U('Reads / calls clinic')]])]],
+      ['System', [Y('Loads public services','GET /api/services/public'), Y('Loads dentist profiles','GET /api/dentist-profiles/public'), Y('Renders blog articles','12 treatment articles, EN/TH')]],
+    ],
+    notes:['Language switch EN/TH available on every page.','Privacy and Terms pages linked from the footer.'] },
+
+  { id:'booking', title:'Request an appointment online', roles:['Public'], clicks:'3 clicks',
+    summary:'The patient sends a request; staff confirm it later. Full detail in the dedicated booking diagram.',
+    lanes:[
+      ['Patient', [S('Booking page'), U('Fills form','Name, phone, email, date, time, service'), U('Submits'), F('Success page + Request ID')]],
+      ['System', [D('Rate limit','5 per 15 min per device',[['Over',E('429 Too many requests')]]), D('Valid & not duplicate?',null,[['No',E('400 / 409')]]), Y('Save request: pending'), Y('Email clinic + SMS patient','In background')]],
+    ],
+    notes:['See <a href="appointment-booking-workflow.html" style="color:#214491">appointment-booking-workflow.html</a> for the full request → calendar flow.'] },
+
+  { id:'patient-dash', title:'Patient dashboard', roles:['Patient'], clicks:'2 clicks',
+    summary:'Patients with an account can log in and see their profile. Self-service actions are not live yet.',
+    lanes:[
+      ['Patient', [S('Logs in'), U('Patient dashboard'), U('Views profile','Username, email'), F('Quick actions','Marked "Coming soon"')]],
+    ],
+    notes:['Patients cannot yet see appointments, treatments or invoices online; staff handle these on their behalf.'] },
+ ]},
+
+ { id:'account', title:'Account & access', items:[
+  { id:'login', title:'Log in', roles:['All users'], clicks:'1 click',
+    summary:'One login page for every role; the system sends each user to their own dashboard.',
+    lanes:[
+      ['User', [S('Login page'), U('Username + password'), U('Clicks Log in')]],
+      ['System', [D('Account locked?','After 5 failed attempts',[['Yes',E('Locked 30 min','Same generic error')]]), D('Credentials OK & active?',null,[['No',E('"Invalid credentials"','Failed attempt counted')]]), Y('Issue access + refresh tokens'), D('Role?',null,[['Patient',F('Patient dashboard')],['Clinic roles',F('Role dashboard','/dashboard/{role}')]])]],
+    ],
+    notes:['Errors never reveal whether the username exists, the password is wrong, or the account is locked/deactivated.','Login is also rate-limited per IP address and per account.'] },
+
+  { id:'session', title:'Session & log out', roles:['All users'], clicks:'1 click',
+    summary:'Sessions renew silently; users can sign out of one device or all devices.',
+    lanes:[
+      ['System', [Y('Access token expires'), Y('Auto-refresh','POST /api/auth/refresh'), D('Refresh valid?',null,[['No',E('Session expired','Redirect to login')]])]],
+      ['User', [U('Log out','This device'), U('Log out everywhere','All refresh tokens revoked'), F('Back to login')]],
+    ],
+    notes:['Logged-out tokens are blacklisted, so a copied token stops working immediately.','A user opening a page outside their role sees the Unauthorized page.'] },
+ ]},
+
+ { id:'frontdesk', title:'Front desk: appointments & patients', items:[
+  { id:'queue', title:'Handle the request queue', roles:['Staff','Manager','Admin'], clicks:'3 clicks',
+    summary:'Every online and walk-in request lands here. Staff contact the patient and confirm or cancel.',
+    lanes:[
+      ['Staff', [S('Queue page'), U('Filter by status','pending · contacted · …'), U('Opens a request'), U('Calls patient → contacted'), D('Slot agreed?',null,[['Yes',U('Confirm','Adjust date/time/dentist')],['No',U('Cancel')]])]],
+      ['System', [Y('Find or create patient','HN / phone match / new record'), D('Dentist free?',null,[['Clash',E('409 Dentist already booked')]]), Y('Create calendar appointment','One transaction'), F('Request confirmed')]],
+    ],
+    notes:['The Queue menu is shown to staff, managers and admins; dentists are not given it in the sidebar.','If several patients share the phone number, staff must pick the right one.','Cancelling a request also cancels its calendar appointment (unless the visit has started).'] },
+
+  { id:'walkin', title:'Add a walk-in / phone request', roles:['Staff','Manager','Admin'], clicks:'3 clicks',
+    summary:'For patients who call or walk in. Same queue as online requests, no SMS/email sent.',
+    lanes:[
+      ['Staff', [S('Queue page'), U('Create Request'), U('Enter details','Email optional'), U('Save')]],
+      ['System', [D('Valid & not duplicate?',null,[['No',E('400 / 409')]]), Y('Save request: pending','New Request ID'), F('Appears in queue','Then follow "Handle the request queue"')]],
+    ] },
+
+  { id:'calendar', title:'Book or change a calendar appointment directly', roles:['Staff','Dentist','Manager','Admin'], clicks:'2–3 clicks',
+    summary:'Book an existing patient straight into the calendar, or move, update and cancel appointments.',
+    lanes:[
+      ['Staff', [S('Appointments calendar'), U('Day / week / month view'), D('Action?',null,[['New',U('Pick slot → form','Patient, dentist, service, times')],['Edit',U('Open appointment → change')],['Delete',U('Remove appointment')]])]],
+      ['System', [D('End after start?',null,[['No',E('400 Validation')]]), D('Patient & dentist active?',null,[['No',E('400 / 404')]]), D('Overlap for dentist?',null,[['Yes',E('409 Already booked','Shows clashing time')]]), F('Saved on calendar')]],
+    ],
+    notes:['Cancelled and no-show appointments do not block the slot.','Statuses: scheduled → confirmed → in-progress → completed, or cancelled / no-show.'] },
+
+  { id:'register', title:'Register a new patient', roles:['Staff','Dentist','Manager','Admin'], clicks:'3 clicks',
+    summary:'Creates the patient record with a hospital number (HN) used across treatments and billing.',
+    lanes:[
+      ['Staff', [S('Patients page'), U('Add Patient'), U('Fill form','Title, name, DOB, gender, phone, email, medical history'), U('Save')]],
+      ['System', [D('Valid?',null,[['No',E('400 Validation')]]), D('Same name + DOB + phone exists?',null,[['Yes',E('409 Possible duplicate','Shows existing HN')]]), Y('Generate HN'), F('Patient registered')]],
+      ['Staff (duplicate)', [D('Really a different person?',null,[['No',U('Use existing record')],['Yes',U('Save anyway','force: true')]])]],
+    ],
+    notes:['Phone numbers are stored hashed for matching, so search by phone still works.'] },
+
+  { id:'manage-patient', title:'Find, update or deactivate a patient', roles:['Staff','Dentist','Manager','Admin'], clicks:'2–3 clicks',
+    summary:'Search and maintain patient records.',
+    lanes:[
+      ['Staff', [S('Patients page'), U('Search','Name, HN, phone'), U('View patient'), D('Action?',null,[['Edit',U('Update details → Save')],['Remove',U('Deactivate')]])]],
+      ['System', [Y('Save changes'), Y('Deactivate = soft delete','History kept, hidden from lists'), F('Record updated')]],
+    ] },
+ ]},
+
+ { id:'clinical', title:'Clinical: dentists & treatments', items:[
+  { id:'my-appts', title:'Dentist: view my appointments', roles:['Dentist'], clicks:'1–2 clicks',
+    summary:'Dentists see only their own schedule and can start treatment from it.',
+    lanes:[
+      ['Dentist', [S('My Appointments'), U('Day / week / month'), U('Reviews patient & notes','Can tap to call'), U('Start treatment'), F('→ Treatment charting')]],
+      ['System', [Y('Load own appointments only'), Y('Dentist metrics on dashboard','GET /api/analytics/dentist')]],
+    ] },
+
+  { id:'treatment', title:'Record a treatment', roles:['Staff','Dentist','Manager','Admin'], clicks:'3 clicks',
+    summary:'Charting a procedure against a patient. Treatments become billable line items.',
+    lanes:[
+      ['Dentist / Staff', [S('Treatment charting'), D('Patient source?',null,[['Today',U('Pick from today\'s queue')],['Other',U('Search patient')]]), U('Review history','Age, gender, medical history, past treatments'), U('Add treatment','Procedure, tooth, cost, notes, status'), U('Save')]],
+      ['System', [D('Valid?',null,[['No',E('400 Validation')]]), Y('Save treatment','planned / in-progress / completed'), F('Ready to invoice')]],
+    ] },
+
+  { id:'edit-treatment', title:'Edit a recorded treatment', roles:['Dentist (own)','Manager','Admin'], clicks:'2 clicks',
+    summary:'Corrections are restricted to protect clinical and billing accuracy.',
+    lanes:[
+      ['User', [S('Treatment → Edit'), U('Change status / notes / cost'), U('Save')]],
+      ['System', [D('Performing dentist, manager or admin?',null,[['No',E('403 Not allowed')]]), D('Already invoiced & cost changed?',null,[['Yes',E('409 Cost locked')]]), F('Treatment updated')]],
+    ] },
+
+  { id:'dentist-profile', title:'Maintain a dentist profile', roles:['Dentist (own)','Manager','Admin'], clicks:'3 clicks',
+    summary:'Specialization, bio and the services a dentist offers. Shown on the public website.',
+    lanes:[
+      ['User', [S('Open profile','Dashboard / Admin tools'), U('Edit details','Specialization, bio, experience'), U('Select services offered'), U('Save')]],
+      ['System', [D('Own profile or manager/admin?',null,[['No',E('403 Own profile only')]]), D('Services exist?',null,[['No',E('400 Validation')]]), F('Profile live on website')]],
+    ],
+    notes:['Only an admin can delete a dentist profile.'] },
+ ]},
+
+ { id:'finance', title:'Billing & clinic operations', items:[
+  { id:'invoice', title:'Create an invoice', roles:['Staff','Manager','Admin'], clicks:'3 clicks',
+    summary:'Bills one or more of a patient\'s uninvoiced treatments.',
+    lanes:[
+      ['Staff', [S('Billing page'), U('Create Invoice'), U('Select patient'), U('Tick treatments','Add discount, due date, VAT'), U('Create')]],
+      ['System', [D('Treatments belong to patient?',null,[['No',E('400')]]), D('Already invoiced?',null,[['Yes',E('409')]]), D('Discount ≤ subtotal?',null,[['No',E('400')]]), Y('Totals','Subtotal − discount + 7% VAT (if added)'), F('Invoice: unpaid')]],
+    ],
+    notes:['Prices are VAT-exclusive; VAT is added on top of the discounted subtotal when selected.','Amounts are calculated in satang to avoid rounding errors.'] },
+
+  { id:'payment', title:'Record a payment & issue receipt', roles:['Staff','Manager','Admin'], clicks:'3 clicks',
+    summary:'Full or partial payments against an invoice.',
+    lanes:[
+      ['Staff', [S('Billing page'), U('Open invoice'), U('Record Payment','Amount + method: cash · card · transfer · PromptPay'), U('Confirm')]],
+      ['System', [D('Already paid?',null,[['Yes',E('409 Fully paid')]]), D('Amount ≤ balance?',null,[['No',E('400 Exceeds balance')]]), D('Balance left?',null,[['Yes',F('partially-paid')],['No',F('paid')]])]],
+      ['Staff', [U('View / print receipt'), F('Patient receives receipt')]],
+    ] },
+
+  { id:'expenses', title:'Record clinic expenses', roles:['Staff','Manager','Admin'], clicks:'3 clicks',
+    summary:'Track spending for the P&L report.',
+    lanes:[
+      ['Staff', [S('Expenses page → Expenses tab'), U('Add Expense','Date, category, amount, vendor, description'), U('Save'), U('Filter','Date range, category')]],
+      ['System', [D('Valid?',null,[['No',E('400 Validation')]]), F('Expense recorded','Feeds P&L')]],
+    ],
+    notes:['Categories: Salaries, Supplies, Utilities, Rent, Equipment, Marketing, Other.','Edit and delete available on each row (delete asks for confirmation).'] },
+
+  { id:'inventory', title:'Manage inventory', roles:['Staff','Manager','Admin'], clicks:'3 clicks',
+    summary:'Track supplies and spot items that need reordering.',
+    lanes:[
+      ['Staff', [S('Expenses page → Inventory tab'), D('Action?',null,[['New',U('Add Item','Name, quantity, reorder level, unit cost')],['Update',U('Edit quantity')],['Check',U('Low-stock filter')]])]],
+      ['System', [Y('Save item'), D('Quantity ≤ reorder level?',null,[['Yes',F('Shown as low stock')],['No',F('In stock')]])]],
+    ] },
+
+  { id:'services', title:'Manage the services catalogue', roles:['Manager','Admin'], clicks:'2–3 clicks',
+    summary:'Services shown on the website and offered by dentists. Staff can view only.',
+    lanes:[
+      ['Manager', [S('Services page'), D('Action?',null,[['New',U('Add service','Name, category, price, duration')],['Edit',U('Update service')],['Hide',U('Toggle active / inactive')],['Delete',U('Delete service')]])]],
+      ['System', [D('Name unique?',null,[['No',E('409 Already exists')]]), D('Offered by any dentist? (delete)',null,[['Yes',E('409 Deactivate instead')]]), F('Catalogue updated','Public site reflects it')]],
+    ] },
+ ]},
+
+ { id:'management', title:'Management & administration', items:[
+  { id:'analytics', title:'Review the analytics dashboard', roles:['Manager','Admin'], clicks:'1 click',
+    summary:'Clinic performance at a glance.',
+    lanes:[
+      ['Manager', [S('Reports / Analytics'), U('Review KPIs & charts','Revenue, appointments, patients'), D('Need detail?',null,[['Yes',U('Open Reports')],['No',F('Done')]])]],
+      ['System', [Y('Aggregate metrics','GET /api/analytics/dashboard')]],
+    ] },
+
+  { id:'reports', title:'Generate financial reports', roles:['Manager','Admin'], clicks:'3 clicks',
+    summary:'Formal reports for accounting and planning.',
+    lanes:[
+      ['Manager', [S('Reports page'), U('Choose report','P&L · Daily collections · Monthly summary'), U('Pick date / period'), U('Generate')]],
+      ['System', [Y('Combine invoices, payments, expenses'), F('Report displayed')]],
+    ] },
+
+  { id:'users', title:'Manage user accounts', roles:['Manager','Admin'], clicks:'3 clicks',
+    summary:'Create staff logins, change roles, deactivate, reset passwords.',
+    lanes:[
+      ['Manager / Admin', [S('Admin tools'), U('Search / filter by role'), D('Action?',null,[['Add',U('Add user','Username, email, name, role, password')],['Edit',U('Edit user / role')],['Access',U('Deactivate / activate')],['Password',U('Reset password','Copy temporary password')],['Delete',U('Delete permanently','Admin only')]])]],
+      ['System', [D('Allowed for this role?','Manager: staff, dentist, patient · Admin: all',[['No',E('403 Not allowed')]]), D('Acting on own account?',null,[['Yes',E('403 Use your profile')]]), F('Account updated')]],
+    ],
+    notes:['Nobody can change their own role, deactivate or delete themselves, or reset their own password here.','Deactivated users cannot log in; their history is kept.'] },
+ ]},
+];
+
+// ---------- Rendering ----------
+const esc = (s) => String(s);
+const nodeHTML = (n) => {
+  if (n.t === 'decision') {
+    const rows = (n.branches || []).map(([tag, child]) =>
+      `<div class="row"><span class="tag">${tag}</span><span class="arrow">→</span>${nodeHTML(child)}</div>`).join('');
+    return `<div class="branch"><div class="node decision"><b>${esc(n.b)}</b>${n.s ? `<small>${n.s}</small>` : ''}</div>${rows}</div>`;
+  }
+  return `<div class="node ${n.t}"><b>${esc(n.b)}</b>${n.s ? `<small>${n.s}</small>` : ''}</div>`;
+};
+const laneHTML = ([label, nodes]) =>
+  `<div class="lane"><div class="lane-label">${label}</div><div class="lane-body">${nodes.map(nodeHTML).join('<span class="arrow">→</span>')}</div></div>`;
+
+let n = 0, html = '', toc = '<a href="#matrix">Role access matrix</a>';
+GROUPS.forEach((g) => {
+  html += `<h2 id="${g.id}">${g.title}</h2>`;
+  toc += `<h4>${g.title}</h4>`;
+  g.items.forEach((w) => {
+    n += 1;
+    toc += `<a href="#${w.id}">${n}. ${w.title}</a>`;
+    html += `<section class="wf" id="${w.id}">
+      <div class="wf-head"><h3><span class="num">${n}.</span> ${w.title}</h3>
+        <div class="roles">${w.roles.map((r) => `<span class="role">${r}</span>`).join('')}</div>
+        ${w.clicks ? `<span class="clicks">${w.clicks}</span>` : ''}</div>
+      <p class="summary">${w.summary}</p>
+      <div class="lanes">${w.lanes.map(laneHTML).join('')}</div>
+      ${w.notes ? `<ul class="notes">${w.notes.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
+    </section>`;
+  });
+});
+document.getElementById('workflows').innerHTML = html;
+document.getElementById('toc').insertAdjacentHTML('beforeend', toc);
+
+const cell = (v) => v === 'y' ? '<td class="y">●</td>' : v === '–' ? '<td class="n">–</td>' : `<td class="p"><i>${v}</i></td>`;
+document.getElementById('matrix-table').innerHTML =
+  `<tr><th>Task</th>${ROLES.map((r) => `<th>${r}</th>`).join('')}</tr>` +
+  MATRIX.map(([task, ...v]) => `<tr><td>${task}</td>${v.map(cell).join('')}</tr>`).join('');
+</script>
+</body>
+</html>

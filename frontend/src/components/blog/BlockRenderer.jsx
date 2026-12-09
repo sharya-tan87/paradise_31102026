@@ -15,7 +15,7 @@ const Heading = ({ block, index }) => {
     const id = headingId(index);
     if (block.level === 3) {
         return (
-            <h3 id={id} className="scroll-mt-28 mt-8 mb-3 text-xl font-semibold leading-snug text-brand-dark">
+            <h3 id={id} className="scroll-mt-28 mt-8 mb-3 text-xl font-medium leading-snug text-brand-dark">
                 {block.text}
             </h3>
         );
@@ -73,7 +73,7 @@ const PriceList = ({ block }) => (
                 className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b border-brand-light px-4 py-3 last:border-b-0 sm:px-5"
             >
                 <dt className="min-w-0 flex-1 basis-48 text-body">{item.label}</dt>
-                <dd className="font-semibold text-brand-dark sm:text-right">{item.price}</dd>
+                <dd className="font-medium text-brand-dark sm:text-right">{item.price}</dd>
             </div>
         ))}
     </dl>
@@ -92,7 +92,7 @@ const DataTable = ({ block }) => {
                 <thead className="bg-brand-light/60 text-brand-dark">
                     <tr>
                         {(block.headers ?? []).map((header, index) => (
-                            <th key={index} scope="col" className="px-4 py-3 font-semibold">
+                            <th key={index} scope="col" className="px-4 py-3 font-medium">
                                 <InlineContent content={header} />
                             </th>
                         ))}

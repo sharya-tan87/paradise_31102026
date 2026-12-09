@@ -13,13 +13,14 @@ import {
     getCalendarAppointments, createAppointment, updateAppointment, deleteAppointment, getDentists
 } from '../services/api';
 import useSession from '../utils/useSession';
-import { toLocalDateString, todayLocal } from '../utils/date';
+import { clinicNow, toLocalDateString, todayLocal } from '../utils/date';
 import { addMinutesToTime, personName, toTime24h } from '../components/clinical/format';
 import {
-    CALENDAR_THEME_CLASSES, CLINIC_CLOSE, CLINIC_OPEN, DEFAULT_APPOINTMENT_MINUTES, serviceLabelKey
+    CALENDAR_THEME_CLASSES, CLINIC_CLOSE, CLINIC_OPEN, DEFAULT_APPOINTMENT_MINUTES
 } from '../components/clinical/appointments';
 import { appointmentEventClasses } from '../components/clinical/status';
 import businessConfig from '../config/business';
+import useBookableServices from '../utils/useBookableServices';
 
 const OPEN_DAYS = [0, 1, 2, 3, 4, 5, 6].filter((day) => !businessConfig.businessHours.closedDays.includes(day));
 
@@ -34,6 +35,7 @@ const toInclusiveRange = ({ start, end }) => {
 
 const CalendarPage = () => {
     const { t, i18n } = useTranslation();
+    const { labelFor: serviceLabel } = useBookableServices();
     const user = useSession();
 
     const [appointments, setAppointments] = useState([]);
@@ -85,10 +87,9 @@ const CalendarPage = () => {
     }, [loadAppointments]);
 
     const events = useMemo(() => appointments.map((appointment) => {
-        const serviceKey = serviceLabelKey(appointment.serviceType);
         const parts = [
             personName(appointment.patient) || t('calendarPage.unknownPatient'),
-            serviceKey ? t(serviceKey) : appointment.serviceType,
+            serviceLabel(appointment.serviceType),
             personName(appointment.dentist) && `(${personName(appointment.dentist)})`,
         ].filter(Boolean);
         return {
@@ -99,7 +100,21 @@ const CalendarPage = () => {
             classNames: appointmentEventClasses(appointment.status),
             extendedProps: { appointment },
         };
-    }), [appointments, t]);
+    }), [appointments, t, serviceLabel]);
+
+    // Default 08:00-21:00 view, widened so an appointment outside it is never hidden.
+    const slotRange = useMemo(() => {
+        let minHour = 8;
+        let maxHour = 21;
+        appointments.forEach((appointment) => {
+            const start = toTime24h(appointment.startTime);
+            const end = toTime24h(appointment.endTime);
+            if (start) minHour = Math.min(minHour, Number(start.slice(0, 2)));
+            if (end) maxHour = Math.max(maxHour, Number(end.slice(0, 2)) + (end.slice(3) === '00' ? 0 : 1));
+        });
+        const pad = (hour) => `${String(Math.min(hour, 24)).padStart(2, '0')}:00:00`;
+        return { min: pad(minHour), max: maxHour >= 24 ? '24:00:00' : pad(maxHour) };
+    }, [appointments]);
 
     const handleDatesSet = useCallback((dateInfo) => {
         setRange((current) => {
@@ -129,7 +144,7 @@ const CalendarPage = () => {
     };
 
     const handleNewAppointment = () => {
-        const now = new Date();
+        const now = clinicNow();
         const nextHour = `${String(Math.min(now.getHours() + 1, 23)).padStart(2, '0')}:00`;
         const startTime = nextHour < CLINIC_OPEN || nextHour >= CLINIC_CLOSE ? CLINIC_OPEN : nextHour;
         openCreate(todayLocal(), startTime);
@@ -193,7 +208,7 @@ const CalendarPage = () => {
         <DashboardLayout title={t('calendarPage.title')}>
             <div className="mb-6 flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
                 <div>
-                    <h1 className="flex items-center gap-3 text-2xl font-semibold text-brand-dark sm:text-3xl">
+                    <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-brand-dark sm:text-3xl">
                         <span className="rounded-lg bg-brand-light p-2 text-brand" aria-hidden="true">
                             <CalendarIcon size={24} />
                         </span>
@@ -252,8 +267,8 @@ const CalendarPage = () => {
                         day: t('calendarPage.buttons.day'),
                     }}
                     locale={i18n.language}
-                    slotMinTime="08:00:00"
-                    slotMaxTime="21:00:00"
+                    slotMinTime={slotRange.min}
+                    slotMaxTime={slotRange.max}
                     businessHours={{ daysOfWeek: OPEN_DAYS, startTime: CLINIC_OPEN, endTime: CLINIC_CLOSE }}
                     allDaySlot={false}
                     height="auto"
@@ -262,6 +277,7 @@ const CalendarPage = () => {
                     eventClick={handleEventClick}
                     events={events}
                     nowIndicator
+                    now={clinicNow}
                     editable
                     eventDurationEditable
                     eventStartEditable

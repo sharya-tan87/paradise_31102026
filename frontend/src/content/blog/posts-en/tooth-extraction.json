@@ -1,0 +1,377 @@
+{
+  "slug": "tooth-extraction",
+  "title": "Tooth Extraction",
+  "excerpt": "Tooth extraction removes a tooth from its socket in the jawbone when it can no longer be treated or is likely to cause problems later. How simple or complex it is depends on the reason for removal and the position of the tooth.",
+  "metaDescription": "Is tooth extraction safe? Does it hurt? Who shouldn’t have one, the procedure step by step, wound care, stopping bleeding, pain relief and prices.",
+  "category": "surgery",
+  "publishedAt": "2026-12-03",
+  "coverImage": {
+    "src": "img/blog/tooth-extraction/image2.jpg",
+    "alt": "Illustration of a tooth extraction, showing forceps lifting a tooth out of its socket in the jawbone"
+  },
+  "blocks": [
+    {
+      "type": "paragraph",
+      "content": [
+        "Tooth extraction is a form of dental treatment in which a tooth that cannot be treated, or that may cause problems in the future, is removed from its socket in the jawbone. There are many possible reasons for an extraction, and the difficulty varies depending on that reason and on the position of the tooth being removed."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Is tooth extraction dangerous?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Tooth extraction is not dangerous when it is carried out by a qualified dentist. Pulling a tooth out yourself, however, can lead to risks such as infection and gum inflammation. The best approach is to have a dentist examine the tooth and recommend treatment. If an extraction is needed, having it done with modern, sterile instruments under an experienced dentist’s care is the safest way to keep the risks to a minimum."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Does tooth extraction hurt?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Before the extraction begins, the dentist gives you a local anesthetic, so you won’t feel pain during the procedure, although you may feel some pressure. Once the anesthetic wears off, there may be some soreness, which can be eased with pain relievers and a cold compress to bring down pain and swelling."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "What is the difference between an extraction and surgical tooth removal?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "A standard extraction is usually done on a tooth that has come through the gum normally. Surgical removal is for a tooth that cannot break through the gum as it should, or one that cannot be pulled out in the usual way, so it has to be removed surgically and the wound is stitched closed afterwards. Both are ways of protecting your oral health, and certainly the quickest solution, but they do mean accepting the loss of the tooth."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "What is a wisdom tooth?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "text": "Wisdom teeth",
+          "href": "/blog/wisdom-teeth"
+        },
+        " are the permanent teeth at the very back of the jaw. Some come through the gum normally, while others cannot erupt properly: they may be blocked by bone or gum tissue, or tilt over and press against the neighboring tooth."
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/tooth-extraction/image1.jpg",
+      "alt": "Cartoon of a wisdom tooth lying on its side beneath the gum and pushing against the neighboring molar"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Reasons for tooth extraction"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "There are several reasons a tooth may need to be extracted, including:"
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Extraction as part of orthodontic treatment"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "For anyone considering ",
+        {
+          "text": "orthodontic treatment",
+          "href": "/blog/orthodontics"
+        },
+        ", whether to change the look of the face or achieve a slimmer facial profile, crowded or crooked teeth may mean the dentist needs to plan which teeth to extract and how many. This creates space for the teeth to move into their new positions, helps prevent neighboring teeth from being pushed out of place in the future, and allows appliances such as metal braces to work more effectively."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Extraction due to other dental problems"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "For example, when decay has spread deep into the tooth and reached the pulp chamber, and the tooth can no longer be saved with root canal treatment and a ",
+        {
+          "text": "dental crown",
+          "href": "/blog/dental-crowns"
+        },
+        ", it may need to be extracted to stop the problem from spreading to the neighboring teeth."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Extraction due to gum disease"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Gum disease, such as periodontal disease, is caused by bacteria and other microbes building up on the teeth. Left untreated, it leads to swollen, irritated gums, tooth sensitivity and receding gums, and the infection may spread to the bone that holds the tooth in place. Eventually, the tooth may have to be extracted."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Extraction due to an accident"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "If an accident causes a severe blow to a tooth and it breaks, leaving too little tooth structure to be repaired with a ",
+        {
+          "text": "filling",
+          "href": "/blog/tooth-filling"
+        },
+        " or a crown, the tooth will need to be extracted instead."
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/tooth-extraction/image3.jpg",
+      "alt": "Illustration of a molar being extracted from its socket with dental forceps"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Who should not have a tooth extracted?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "People who may not be able to have a tooth extracted, or who should tell their dentist before treatment, fall into three main groups:"
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "People with diabetes"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "This includes anyone who cannot keep their blood sugar well controlled, such as people with diabetes, because the condition slows wound healing and makes infection more likely than usual. Patients with diabetes whose blood sugar is between 90 and 200 mg/dL can still have an extraction or minor oral surgery, but it is always best to tell your dentist about any medical conditions first, so precautions can be taken and everything is prepared before treatment."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Conditions that may flare up during dental treatment, such as:"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Epilepsy"
+        ],
+        [
+          "High blood pressure"
+        ],
+        [
+          "Asthma"
+        ],
+        [
+          "Heart disease, as it can cause shortness of breath, palpitations or chest pain during dental treatment"
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Conditions that cause easy bleeding or slow clotting, such as:"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Leukemia or a low platelet count"
+        ],
+        [
+          "A history of heart valve replacement surgery"
+        ],
+        [
+          "Taking certain medications, such as blood thinners"
+        ],
+        [
+          "Kidney disease, or a history of dialysis"
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "How to prepare for a tooth extraction"
+    },
+    {
+      "type": "list",
+      "ordered": true,
+      "items": [
+        [
+          "Look after your general health: get enough sleep and eat nutritious meals."
+        ],
+        [
+          "Give your dentist a full and accurate medical history. If you have any medical conditions, such as high blood pressure, diabetes or heart disease, let your dentist know so the treatment can be carried out safely."
+        ],
+        [
+          "Eat beforehand, as your mouth may feel too sore to eat after the extraction, and brush your teeth thoroughly after your meal."
+        ],
+        [
+          "Avoid wearing jewelry and makeup."
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Tooth extraction procedure"
+    },
+    {
+      "type": "list",
+      "ordered": true,
+      "items": [
+        [
+          "The dentist examines the tooth and decides whether it needs to be extracted. An X-ray may also be needed."
+        ],
+        [
+          "Your blood pressure is checked, because very high blood pressure can cause abnormally heavy bleeding, which can be dangerous. If your blood pressure turns out to be high, the extraction will need to be postponed."
+        ],
+        [
+          "Once it is confirmed that the tooth needs to come out, the dentist applies a numbing gel and then gives a local anesthetic injection. You may feel a slight pressure."
+        ],
+        [
+          "When the area is numb, the tooth is extracted. Once it is out, you bite on a piece of sterile gauze for about 30-60 minutes until the bleeding stops."
+        ],
+        [
+          "The dentist then explains in detail how to look after the area following the extraction."
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "What the wound looks like after an extraction"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "After an extraction, the wound is a hollow in the shape of the root that was removed. The blood in the socket begins to thicken into a clot, with platelets gathering to help stop the bleeding."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Caring for the wound after an extraction"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Right after the extraction there may still be some bleeding. Bite firmly on gauze to control it until the bleeding stops."
+        ],
+        [
+          "Hold an ice pack against the outside of your face over the extraction site for about 15-30 minutes to reduce pain and swelling."
+        ],
+        [
+          "Don’t push at or suck on the wound with your tongue, and don’t spit out saliva or blood, as this can make the bleeding worse."
+        ],
+        [
+          "Don’t use mouthwash for the first 6 hours after the extraction, and don’t rinse with anything for the first 12 hours. After 12 hours, you can rinse with salt water."
+        ],
+        [
+          "Avoid strongly flavored and spicy foods, and stick to soft foods for the first 2-3 days."
+        ],
+        [
+          "Avoid alcohol and smoking."
+        ],
+        [
+          "Take pain relievers as directed by your dentist."
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "How to stop bleeding after an extraction"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "If the extraction site is bleeding, bite firmly on gauze over it for about 30-60 minutes. If it is still bleeding after that, switch to a fresh piece and keep going until the bleeding stops. Avoid spitting out blood or saliva, as this can set off more bleeding."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Bleeding that won’t stop after an extraction"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Some oozing or bleeding is normal at first. Keep biting on the gauze for a full 2 hours, then take it out. If it is still bleeding, bite on gauze for another hour. If the bleeding still won’t stop, or keeps oozing without a break, come back to see your dentist right away so the cause can be found."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "How to relieve pain after an extraction"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Take pain relievers as recommended by your dentist."
+        ],
+        [
+          "Hold an ice pack against the outside of your cheek over the extraction site for about 10-20 minutes to help reduce pain and swelling."
+        ],
+        [
+          "Don’t pick at the extraction site with your fingers or a toothpick, and don’t push at it with your tongue, as this can make the wound more painful."
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Tooth extraction prices"
+    },
+    {
+      "type": "priceList",
+      "items": [
+        {
+          "label": "Simple extraction",
+          "price": "800–1,200 baht"
+        },
+        {
+          "label": "Complex extraction (curved roots, fractured roots or root removal)",
+          "price": "1,000–1,500 baht"
+        },
+        {
+          "label": "Wisdom tooth extraction (deeply positioned, with a risk of curved or fractured roots)",
+          "price": "2,500–5,000 baht"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/tooth-extraction/image4.jpg",
+      "alt": "Cartoon of a tooth being lifted out of a row of teeth with extraction forceps"
+    }
+  ]
+}

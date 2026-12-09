@@ -8,7 +8,11 @@ import ServicesPage from './pages/ServicesPage';
 import ContactPage from './pages/ContactPage';
 import BookingPage from './pages/BookingPage';
 import BookingSuccessPage from './pages/BookingSuccessPage';
+import BookingStatusPage from './pages/BookingStatusPage';
 import LoginPage from './pages/LoginPage';
+import RegisterPage from './pages/RegisterPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
 import UnauthorizedPage from './pages/UnauthorizedPage';
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
 import TermsPage from './pages/TermsPage';
@@ -31,6 +35,7 @@ const AnalyticsDashboard = lazy(() => import('./pages/AnalyticsDashboard'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const ExpensesPage = lazy(() => import('./pages/ExpensesPage'));
 const AdminToolsPage = lazy(() => import('./pages/AdminToolsPage'));
+const AuditLogPage = lazy(() => import('./pages/AuditLogPage'));
 const ServiceManagementPage = lazy(() => import('./pages/ServiceManagementPage'));
 const DentistAppointmentsPage = lazy(() => import('./pages/DentistAppointmentsPage'));
 
@@ -86,9 +91,13 @@ function App() {
                     <Route path="/blog/:slug" element={<BlogPostPage />} />
                     <Route path="/booking" element={<BookingPage />} />
                     <Route path="/booking/success" element={<BookingSuccessPage />} />
+                    <Route path="/booking/status" element={<BookingStatusPage />} />
                     <Route path="/privacy" element={<PrivacyPolicyPage />} />
                     <Route path="/terms" element={<TermsPage />} />
                     <Route path="/login" element={<LoginPage />} />
+                    <Route path="/register" element={<RegisterPage />} />
+                    <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                    <Route path="/reset-password" element={<ResetPasswordPage />} />
                     <Route path="/unauthorized" element={<UnauthorizedPage />} />
 
                     <Route path="/dashboard" element={<DashboardRedirect />} />
@@ -112,6 +121,7 @@ function App() {
                     <Route path="/dashboard/analytics" element={guarded(MANAGEMENT_ROLES, <AnalyticsDashboard />)} />
                     <Route path="/dashboard/reports" element={guarded(MANAGEMENT_ROLES, <ReportsPage />)} />
                     <Route path="/dashboard/admin/users" element={guarded(MANAGEMENT_ROLES, <AdminToolsPage />)} />
+                    <Route path="/dashboard/audit-log" element={guarded(['admin'], <AuditLogPage />)} />
 
                     <Route path="*" element={<NotFoundPage />} />
                 </Routes>

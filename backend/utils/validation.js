@@ -11,11 +11,14 @@
  *   parsePagination(query, { maxLimit, defaultLimit })
  *                      Returns { error, value: { page, limit, offset } }; error is null or an array of
  *                      { field, message } suitable for a 400 response's `details`.
- *   toDetails(joiError)            Converts a Joi error into [{ field, message }].
+ *   toDetails(joiError)            Converts a Joi error into [{ field, message, code, type, limit? }]:
+ *                      code is the field-level error code (utils/errorCodes.js), type the Joi rule,
+ *                      limit the rule's numeric limit (min/max rules only).
  *   sendValidationError(res, details, message?)
  *                      Sends the contract 400 body { success: false, message, details }.
  */
 const Joi = require('joi');
+const { codeForJoiDetail, limitForJoiDetail } = require('./errorCodes');
 
 const normalisePhone = (value) => String(value ?? '').replace(/\D/g, '');
 
@@ -55,11 +58,28 @@ const time24h = Joi.string()
     .custom((value, helpers) => (isTime24h(value) ? value : helpers.error('time.24h')))
     .messages({ 'time.24h': '{{#label}} must be a time in HH:mm (24-hour) format' });
 
-const toDetails = (joiError) =>
-    joiError.details.map((detail) => ({
-        field: detail.path.join('.'),
-        message: detail.message.replace(/"/g, '')
-    }));
+// Several rules of one field can fail with the same custom message (e.g. the password
+// policy's three patterns); each distinct field/message pair is reported once.
+const toDetails = (joiError) => {
+    const seen = new Set();
+    return joiError.details
+        .map((detail) => {
+            const limit = limitForJoiDetail(detail);
+            return {
+                field: detail.path.join('.'),
+                message: detail.message.replace(/"/g, ''),
+                code: codeForJoiDetail(detail),
+                type: detail.type,
+                ...(limit !== undefined ? { limit } : {})
+            };
+        })
+        .filter(({ field, message }) => {
+            const key = `${field}\u0000${message}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
+};
 
 const sendValidationError = (res, details, message = 'Validation failed') =>
     res.status(400).json({ success: false, message, details });

@@ -195,8 +195,84 @@ const verifyEmailService = async () => {
     }
 };
 
+/**
+ * Public base URL of the web app for links sent to users: scheme, host AND the SPA's base path
+ * (e.g. http://localhost:5173/paradise_31102026), without a trailing slash.
+ * APP_PUBLIC_URL, falling back to ADMIN_URL (already documented as including the base path),
+ * then FRONTEND_URL (origin only).
+ * @returns {string}
+ */
+const publicAppUrl = () => {
+    const base = process.env.APP_PUBLIC_URL || process.env.ADMIN_URL || process.env.FRONTEND_URL || 'http://localhost:5173';
+    return base.trim().replace(/\/+$/, '');
+};
+
+/** True when SMTP settings are present (an email can at least be attempted). */
+const isEmailConfigured = () => Boolean(process.env.SMTP_HOST && process.env.SMTP_USER);
+
+/**
+ * Send a bilingual (Thai + English) password reset email.
+ * The reset URL contains a secret token: it is never logged here.
+ * @param {Object} params
+ * @param {string} params.to - Recipient email
+ * @param {string} params.displayName - Name used in the greeting
+ * @param {string} params.resetUrl - Full reset link (contains the raw token)
+ * @param {number} params.expiresMinutes - Link lifetime shown to the user
+ * @param {string} [params.userId] - For logging only
+ * @returns {Promise<{ sent: boolean, configured: boolean }>}
+ */
+const sendPasswordResetEmail = async ({ to, displayName, resetUrl, expiresMinutes, userId }) => {
+    if (!isEmailConfigured()) {
+        logger.logNotification('email', false, { type: 'password_reset', userId, reason: 'Email service not configured' });
+        return { sent: false, configured: false };
+    }
+    const transport = initializeTransporter();
+
+    try {
+        const templateVars = {
+            displayName,
+            resetUrl,
+            expiresMinutes: String(expiresMinutes),
+            clinicName: clinic.name,
+            clinicAddress: clinic.address,
+            clinicPhone: clinic.phone,
+            clinicEmail: clinic.email
+        };
+        const html = renderTemplate('password-reset.html', templateVars);
+        const info = await transport.sendMail({
+            from: process.env.EMAIL_FROM || '"Paradise Dental" <noreply@paradisedental.com>',
+            to,
+            subject: `รีเซ็ตรหัสผ่าน / Reset your password - ${clinic.name}`,
+            html,
+            text: [
+                `เรียน คุณ${displayName}`,
+                '',
+                `เราได้รับคำขอให้ตั้งรหัสผ่านใหม่สำหรับบัญชีของคุณที่ ${clinic.name}`,
+                `เปิดลิงก์ด้านล่างเพื่อตั้งรหัสผ่านใหม่ (ใช้ได้ภายใน ${expiresMinutes} นาที และใช้ได้ครั้งเดียว):`,
+                resetUrl,
+                'หากคุณไม่ได้เป็นผู้ขอ ไม่ต้องดำเนินการใด ๆ',
+                '',
+                `Dear ${displayName},`,
+                '',
+                `We received a request to reset the password of your ${clinic.name} account.`,
+                `Open the link below to choose a new password (expires in ${expiresMinutes} minutes, single use):`,
+                resetUrl,
+                'If you did not ask for this, you can ignore this email.'
+            ].join('\n')
+        });
+        logger.logNotification('email', true, { type: 'password_reset', userId, messageId: info.messageId });
+        return { sent: true, configured: true };
+    } catch (error) {
+        logger.logNotification('email', false, { type: 'password_reset', userId, error: error.message, code: error.code });
+        return { sent: false, configured: true };
+    }
+};
+
 module.exports = {
     sendAppointmentNotificationEmail,
+    sendPasswordResetEmail,
+    publicAppUrl,
+    isEmailConfigured,
     verifyEmailService,
     initializeTransporter
 };

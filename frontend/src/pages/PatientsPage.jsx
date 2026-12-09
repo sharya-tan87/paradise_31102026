@@ -1,15 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Plus, Search, Edit, Trash2, Eye, User, Phone, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Eye, User, Phone, ChevronLeft, ChevronRight, Loader2, CheckCircle, CalendarX } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import DashboardLayout from '../components/DashboardLayout';
 import PatientForm from '../components/PatientForm';
 import ViewPatientModal from '../components/ViewPatientModal';
+import PatientEditForm from '../components/portal/PatientEditForm';
 import Modal from '../components/ui/Modal';
 import ErrorNotice from '../components/ui/ErrorNotice';
 import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, ICON_BUTTON, INPUT } from '../components/ui/styles';
-import { searchPatients, createPatient, updatePatient, deletePatient } from '../services/api';
-import { ageInYears, formatDate, personName } from '../components/clinical/format';
+import { searchPatients, createPatient, updatePatient, deletePatient, getPatientDeactivationImpact } from '../services/api';
+import { ageInYears, formatDate, patientTitle, personName } from '../components/clinical/format';
 
 const PAGE_SIZE = 20;
 
@@ -34,8 +35,12 @@ const PatientsPage = () => {
     const [actionLoading, setActionLoading] = useState(false);
     const [actionError, setActionError] = useState(null);
     const [pendingDuplicate, setPendingDuplicate] = useState(null);
+    // Upcoming appointments a deactivation would cancel: undefined while unknown (loading or failed)
+    const [upcomingCount, setUpcomingCount] = useState(undefined);
+    const [notice, setNotice] = useState('');
 
     const requestId = useRef(0);
+    const impactRequest = useRef(0);
 
     const fetchPatients = useCallback(async () => {
         const currentRequest = ++requestId.current;
@@ -72,11 +77,24 @@ const PatientsPage = () => {
         setQuery(searchInput.trim());
     };
 
+    const loadDeactivationImpact = async (hn) => {
+        const current = ++impactRequest.current;
+        setUpcomingCount(undefined);
+        try {
+            const response = await getPatientDeactivationImpact(hn);
+            if (current === impactRequest.current) setUpcomingCount(response?.data?.upcomingAppointments);
+        } catch {
+            // The dialog then warns without a number; deactivation itself still works
+        }
+    };
+
     const openModal = (type, patient = null) => {
         setSelectedPatient(patient);
         setActionError(null);
         setPendingDuplicate(null);
+        setNotice('');
         setModal(type);
+        if (type === 'delete' && patient) loadDeactivationImpact(patient.hn);
     };
     const closeModal = () => setModal(null);
 
@@ -108,8 +126,31 @@ const PatientsPage = () => {
         runAction(() => createPatient({ ...data, force: true }));
     };
 
-    const handleUpdate = (data) => runAction(() => updatePatient(selectedPatient.hn, data));
-    const handleDelete = () => runAction(() => deletePatient(selectedPatient.hn));
+    const handleUpdate = async (data) => {
+        const error = await runAction(() => updatePatient(selectedPatient.hn, data));
+        // 409 on an update means the chosen login account already belongs to another patient
+        if (error?.status === 409 && 'userId' in data) {
+            setActionError({ ...error, message: t('patientsPage.portalConflict') });
+        }
+    };
+    const handleDelete = async () => {
+        const patient = selectedPatient;
+        let response;
+        const error = await runAction(async () => {
+            response = await deletePatient(patient.hn);
+        });
+        if (error) return;
+        const cancelled = response?.data?.cancelledAppointments ?? 0;
+        setNotice(cancelled > 0
+            ? t('patientsPage.deactivated.withCancellations', { name: personName(patient), hn: patient.hn, count: cancelled })
+            : t('patientsPage.deactivated.noCancellations', { name: personName(patient), hn: patient.hn }));
+    };
+
+    const upcomingWarning = () => {
+        if (upcomingCount === undefined) return t('patientsPage.modal.upcomingUnknown');
+        if (upcomingCount === 0) return t('patientsPage.modal.upcomingNone');
+        return t('patientsPage.modal.upcomingCount', { count: upcomingCount });
+    };
 
     const ageAndGender = (patient) => {
         const age = ageInYears(patient.dateOfBirth);
@@ -162,7 +203,7 @@ const PatientsPage = () => {
         content = (
             <div className="rounded-xl border border-dashed border-brand-light bg-white p-12 text-center">
                 <User className="mx-auto mb-4 h-12 w-12 text-brand" aria-hidden="true" />
-                <h2 className="text-lg font-semibold text-brand-dark">{t('patientsPage.noData')}</h2>
+                <h2 className="text-lg font-medium text-brand-dark">{t('patientsPage.noData')}</h2>
                 <p className="mt-1 text-body">{t('patientsPage.noDataDesc')}</p>
             </div>
         );
@@ -173,21 +214,21 @@ const PatientsPage = () => {
                     <table className="w-full border-collapse text-left">
                         <thead>
                             <tr className="border-b border-brand-light bg-brand-light text-sm text-brand-dark">
-                                <th scope="col" className="px-6 py-4 font-semibold">{t('patientsPage.table.hn')}</th>
-                                <th scope="col" className="px-6 py-4 font-semibold">{t('patientsPage.table.name')}</th>
-                                <th scope="col" className="px-6 py-4 font-semibold">{t('patientsPage.table.ageGender')}</th>
-                                <th scope="col" className="px-6 py-4 font-semibold">{t('patientsPage.table.contact')}</th>
-                                <th scope="col" className="px-6 py-4 font-semibold">{t('patientsPage.table.registered')}</th>
-                                <th scope="col" className="px-6 py-4 text-right font-semibold">{t('patientsPage.table.actions')}</th>
+                                <th scope="col" className="px-6 py-4 font-medium">{t('patientsPage.table.hn')}</th>
+                                <th scope="col" className="px-6 py-4 font-medium">{t('patientsPage.table.name')}</th>
+                                <th scope="col" className="px-6 py-4 font-medium">{t('patientsPage.table.ageGender')}</th>
+                                <th scope="col" className="px-6 py-4 font-medium">{t('patientsPage.table.contact')}</th>
+                                <th scope="col" className="px-6 py-4 font-medium">{t('patientsPage.table.registered')}</th>
+                                <th scope="col" className="px-6 py-4 text-right font-medium">{t('patientsPage.table.actions')}</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-brand-light">
                             {patients.map((patient) => (
                                 <tr key={patient.hn} className="transition-colors hover:bg-brand-light/20">
                                     <td className="px-6 py-4">
-                                        <span className="rounded bg-brand-light px-2 py-1 font-mono text-sm font-medium text-brand-dark">{patient.hn}</span>
+                                        <span className="whitespace-nowrap rounded bg-brand-light px-2 py-1 tabular-nums text-sm font-medium text-brand-dark">{patient.hn}</span>
                                     </td>
-                                    <td className="px-6 py-4 font-medium text-body">{patient.title} {personName(patient)}</td>
+                                    <td className="px-6 py-4 font-medium text-body">{patientTitle(patient.title, t)} {personName(patient)}</td>
                                     <td className="px-6 py-4 text-sm text-body">{ageAndGender(patient)}</td>
                                     <td className="px-6 py-4 text-sm text-body">
                                         <span className="block">{patient.phone}</span>
@@ -206,8 +247,8 @@ const PatientsPage = () => {
                 <ul className="space-y-4 md:hidden">
                     {patients.map((patient) => (
                         <li key={patient.hn} className={`${CARD} p-5`}>
-                            <span className="mb-2 inline-block rounded bg-brand-light px-2 py-0.5 text-xs font-semibold text-brand-dark">{patient.hn}</span>
-                            <h2 className="text-lg font-semibold text-brand-dark">{patient.title} {personName(patient)}</h2>
+                            <span className="mb-2 inline-block rounded bg-brand-light px-2 py-0.5 text-xs font-medium text-brand-dark">{patient.hn}</span>
+                            <h2 className="text-lg font-medium text-brand-dark">{patientTitle(patient.title, t)} {personName(patient)}</h2>
                             <p className="text-sm text-body">{ageAndGender(patient)}</p>
                             <p className="my-4 flex items-center gap-2 rounded-lg border border-brand-light p-3 text-sm text-body">
                                 <Phone className="h-4 w-4 text-brand" aria-hidden="true" />
@@ -249,7 +290,7 @@ const PatientsPage = () => {
         <DashboardLayout title={t('patientsPage.title')}>
             <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-center">
                 <div>
-                    <h1 className="flex items-center gap-3 text-2xl font-semibold text-brand-dark sm:text-3xl">
+                    <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-brand-dark sm:text-3xl">
                         {t('patientsPage.title')}
                         <span className="rounded-full bg-brand-light px-2 py-0.5 text-sm font-normal text-brand-dark">{totalRecords}</span>
                     </h1>
@@ -276,6 +317,13 @@ const PatientsPage = () => {
                 </div>
                 <button type="submit" className={BUTTON_SECONDARY}>{t('patientsPage.search')}</button>
             </form>
+
+            {notice && (
+                <div role="status" className="mb-6 flex items-center gap-3 rounded-lg border border-status-success bg-white p-4 text-status-success">
+                    <CheckCircle size={20} className="shrink-0" aria-hidden="true" />
+                    {notice}
+                </div>
+            )}
 
             <ErrorNotice error={loadError} title={t('patientsPage.loadFailed')} onRetry={fetchPatients} />
             {content}
@@ -305,7 +353,7 @@ const PatientsPage = () => {
                 error={actionError}
                 size="xl"
             >
-                <PatientForm key={selectedPatient?.hn} initialData={selectedPatient} onSubmit={handleUpdate} onCancel={closeModal} isLoading={actionLoading} />
+                <PatientEditForm key={selectedPatient?.hn} patient={selectedPatient} onSubmit={handleUpdate} onCancel={closeModal} isLoading={actionLoading} />
             </Modal>
 
             <ViewPatientModal isOpen={modal === 'view'} onClose={closeModal} patient={selectedPatient} />
@@ -330,9 +378,16 @@ const PatientsPage = () => {
             >
                 <p className="text-body">
                     {t('patientsPage.modal.deleteConfirm')}{' '}
-                    <span className="font-semibold text-brand-dark">{personName(selectedPatient)}</span> ({selectedPatient?.hn})?{' '}
+                    <span className="font-medium text-brand-dark">{personName(selectedPatient)}</span> ({selectedPatient?.hn})?{' '}
                     {t('patientsPage.modal.deleteWarning')}
                 </p>
+                <div className="mt-4 flex gap-3 rounded-lg border border-status-warning bg-white p-3 text-sm text-body">
+                    <CalendarX size={20} className="shrink-0 text-status-warning" aria-hidden="true" />
+                    <div>
+                        <p className="font-medium text-brand-dark" data-testid="deactivate-upcoming">{upcomingWarning()}</p>
+                        <p className="mt-1">{t('patientsPage.modal.noRestore')}</p>
+                    </div>
+                </div>
             </Modal>
         </DashboardLayout>
     );

@@ -19,7 +19,7 @@ const authorizeRole = (allowedRoles) => {
 
     return (req, res, next) => {
         if (!req.user) {
-            return res.status(401).json({ success: false, message: 'Authentication required' });
+            return res.status(401).json({ success: false, code: 'AUTH_REQUIRED', message: 'Authentication required' });
         }
 
         if (allowed.has(req.user.role)) {
@@ -36,6 +36,7 @@ const authorizeRole = (allowedRoles) => {
 
         return res.status(403).json({
             success: false,
+            code: 'ACCESS_DENIED',
             message: 'Access denied. Insufficient permissions.'
         });
     };

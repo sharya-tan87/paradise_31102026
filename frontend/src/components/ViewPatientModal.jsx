@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Tab, TabGroup, TabList, TabPanel, TabPanels } from '@headlessui/react';
-import { User, Phone, Mail, MapPin, Calendar, Heart, AlertCircle, Pill, FileText, Banknote, Loader2 } from 'lucide-react';
+import { User, Phone, Mail, MapPin, Calendar, Heart, AlertCircle, Pill, FileText, Banknote, Loader2, KeyRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Modal from './ui/Modal';
 import ErrorNotice from './ui/ErrorNotice';
@@ -8,8 +8,9 @@ import StatusBadge from './StatusBadge';
 import { BUTTON_SECONDARY } from './ui/styles';
 import { getTreatments, getInvoices } from '../services/api';
 import useSession from '../utils/useSession';
-import { ageInYears, formatCurrency, formatDate, personName } from './clinical/format';
+import { ageInYears, formatCurrency, formatDate, patientTitle, personName } from './clinical/format';
 import { PROCEDURE_CODES } from '../config/procedureCodes';
+import PortalAccountValue from './portal/PortalAccountValue';
 
 const asList = (response) => (Array.isArray(response) ? response : response?.data || []);
 
@@ -102,8 +103,8 @@ const ViewPatientDialog = ({ onClose, patient }) => {
 
     const title = (
         <span className="flex flex-wrap items-center gap-3">
-            {patient.title} {personName(patient)}
-            <span className="rounded-full bg-brand-light px-2.5 py-1 text-xs font-semibold tracking-wider text-brand-dark">{patient.hn}</span>
+            {patientTitle(patient.title, t)} {personName(patient)}
+            <span className="rounded-full bg-brand-light px-2.5 py-1 text-xs font-medium tracking-wide text-brand-dark">{patient.hn}</span>
         </span>
     );
 
@@ -130,15 +131,16 @@ const ViewPatientDialog = ({ onClose, patient }) => {
                     <TabPanel className="space-y-6">
                         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                             <section className="rounded-xl border border-brand-light p-5">
-                                <h3 className="mb-4 text-sm font-semibold uppercase tracking-wider text-brand">{t('viewPatient.contactInfo')}</h3>
+                                <h3 className="mb-4 text-sm font-medium uppercase tracking-wide text-brand">{t('viewPatient.contactInfo')}</h3>
                                 <dl className="space-y-4">
                                     <InfoRow icon={<Phone size={ICON_SIZE} />} label={t('patientForm.fields.phone')}>{patient.phone || na}</InfoRow>
                                     <InfoRow icon={<Mail size={ICON_SIZE} />} label={t('patientForm.fields.email')}>{patient.email || na}</InfoRow>
                                     <InfoRow icon={<MapPin size={ICON_SIZE} />} label={t('patientForm.fields.address')}>{patient.address || na}</InfoRow>
+                                    <InfoRow icon={<KeyRound size={ICON_SIZE} />} label={t('viewPatient.portalAccount')}><PortalAccountValue hn={hn} /></InfoRow>
                                 </dl>
                             </section>
                             <section className="rounded-xl border border-brand-light p-5">
-                                <h3 className="mb-4 text-sm font-semibold uppercase tracking-wider text-brand">{t('viewPatient.personalDetails')}</h3>
+                                <h3 className="mb-4 text-sm font-medium uppercase tracking-wide text-brand">{t('viewPatient.personalDetails')}</h3>
                                 <dl className="space-y-4">
                                     <InfoRow icon={<Calendar size={ICON_SIZE} />} label={t('patientForm.fields.dateOfBirth')}>
                                         {formatDate(patient.dateOfBirth, i18n.language, { year: 'numeric', month: 'long', day: 'numeric' })}
@@ -151,22 +153,22 @@ const ViewPatientDialog = ({ onClose, patient }) => {
                         </div>
 
                         <section className="rounded-xl border border-brand-light p-5">
-                            <h3 className="mb-4 text-sm font-semibold uppercase tracking-wider text-brand">{t('viewPatient.medicalProfile')}</h3>
+                            <h3 className="mb-4 text-sm font-medium uppercase tracking-wide text-brand">{t('viewPatient.medicalProfile')}</h3>
                             <dl className="grid grid-cols-1 gap-4 md:grid-cols-3">
                                 <div className={`rounded-lg border p-4 ${patient.allergies ? 'border-status-danger/50' : 'border-brand-light'}`}>
-                                    <dt className={`mb-2 flex items-center gap-2 text-sm font-semibold ${patient.allergies ? 'text-status-danger' : 'text-brand-dark'}`}>
+                                    <dt className={`mb-2 flex items-center gap-2 text-sm font-medium ${patient.allergies ? 'text-status-danger' : 'text-brand-dark'}`}>
                                         <AlertCircle size={ICON_SIZE} aria-hidden="true" /> {t('patientForm.fields.allergies')}
                                     </dt>
                                     <dd className="text-sm text-body">{patient.allergies || t('viewPatient.noAllergies')}</dd>
                                 </div>
                                 <div className="rounded-lg border border-brand-light p-4">
-                                    <dt className="mb-2 flex items-center gap-2 text-sm font-semibold text-brand-dark">
+                                    <dt className="mb-2 flex items-center gap-2 text-sm font-medium text-brand-dark">
                                         <Heart size={ICON_SIZE} className="text-brand" aria-hidden="true" /> {t('patientForm.fields.medicalHistory')}
                                     </dt>
                                     <dd className="text-sm text-body">{patient.medicalHistory || t('viewPatient.noHistory')}</dd>
                                 </div>
                                 <div className="rounded-lg border border-brand-light p-4">
-                                    <dt className="mb-2 flex items-center gap-2 text-sm font-semibold text-brand-dark">
+                                    <dt className="mb-2 flex items-center gap-2 text-sm font-medium text-brand-dark">
                                         <Pill size={ICON_SIZE} className="text-brand" aria-hidden="true" /> {t('patientForm.fields.currentMedications')}
                                     </dt>
                                     <dd className="text-sm text-body">{patient.currentMedications || t('viewPatient.noMedications')}</dd>
@@ -194,7 +196,7 @@ const ViewPatientDialog = ({ onClose, patient }) => {
                                 </div>
                                 {canBill && (
                                     <div className="sm:text-right">
-                                        <p className="text-lg font-semibold text-brand-dark">{formatCurrency(treatment.estimatedCost, i18n.language)}</p>
+                                        <p className="text-lg font-medium text-brand-dark">{formatCurrency(treatment.estimatedCost, i18n.language)}</p>
                                         <p className="text-xs text-body">{t('viewPatient.estimatedCost')}</p>
                                     </div>
                                 )}
@@ -207,12 +209,12 @@ const ViewPatientDialog = ({ onClose, patient }) => {
                             {historyState(<Banknote className="h-10 w-10" />, t('viewPatient.noInvoices'), invoices, (invoice) => (
                                 <li key={invoice.id} className="flex flex-col justify-between gap-4 rounded-xl border border-brand-light p-4 sm:flex-row">
                                     <div>
-                                        <p className="font-semibold text-brand-dark">{t('viewPatient.invoiceNumber', { number: invoice.invoiceNumber })}</p>
+                                        <p className="font-medium text-brand-dark">{t('viewPatient.invoiceNumber', { number: invoice.invoiceNumber })}</p>
                                         <p className="text-sm text-body">{formatDate(invoice.invoiceDate, i18n.language)}</p>
                                     </div>
                                     <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:text-right">
                                         <dt className="text-body">{t('viewPatient.total')}</dt>
-                                        <dd className="font-semibold text-brand-dark">{formatCurrency(invoice.totalAmount, i18n.language)}</dd>
+                                        <dd className="font-medium text-brand-dark">{formatCurrency(invoice.totalAmount, i18n.language)}</dd>
                                         <dt className="text-body">{t('viewPatient.paid')}</dt>
                                         <dd className="text-body">{formatCurrency(invoice.amountPaid, i18n.language)}</dd>
                                         <dt className="text-body">{t('viewPatient.balance')}</dt>

@@ -34,6 +34,14 @@ module.exports = {
             }
         });
 
+        // Some older sync()-built tables used snake_case for the expiry column.
+        if (
+            await columnExists(queryInterface, 'token_blacklist', 'expires_at') &&
+            !(await columnExists(queryInterface, 'token_blacklist', 'expiresAt'))
+        ) {
+            await queryInterface.renameColumn('token_blacklist', 'expires_at', 'expiresAt');
+        }
+
         if (await columnExists(queryInterface, 'token_blacklist', 'token')) {
             await queryInterface.sequelize.query('DELETE FROM token_blacklist WHERE expiresAt < NOW()');
             await addColumnIfMissing(queryInterface, 'token_blacklist', 'tokenHash', {

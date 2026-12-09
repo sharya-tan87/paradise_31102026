@@ -16,7 +16,9 @@ const MAX_TEXT = 255;
 
 const emptyItem = { itemName: '', quantity: 0, reorderLevel: DEFAULT_REORDER_LEVEL, unitCost: '', supplier: '' };
 
-const buildSchema = (t) => {
+// The quantity is set only when an item is added (its starting stock). Afterwards it changes only
+// through stock movements (Stock in / Stock out / Adjust), which the server records in the history.
+const buildSchema = (t, isEditMode) => {
     const count = (requiredKey) => yup.number()
         .transform((value, original) => (original === '' ? undefined : value))
         .typeError(t(requiredKey))
@@ -30,7 +32,7 @@ const buildSchema = (t) => {
             .trim()
             .required(t('expenseInventory.inventoryForm.errors.nameRequired'))
             .max(MAX_TEXT, t('expenseInventory.inventoryForm.errors.tooLong', { max: MAX_TEXT })),
-        quantity: count('expenseInventory.inventoryForm.errors.quantityRequired'),
+        quantity: isEditMode ? yup.mixed().strip() : count('expenseInventory.inventoryForm.errors.quantityRequired'),
         reorderLevel: count('expenseInventory.inventoryForm.errors.reorderLevelRequired'),
         unitCost: yup.number()
             .transform((value, original) => (original === '' ? undefined : value))
@@ -46,7 +48,7 @@ const buildSchema = (t) => {
 const InventoryFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, error }) => {
     const { t } = useTranslation();
     const isEditMode = Boolean(initialData?.id);
-    const schema = useMemo(() => buildSchema(t), [t]);
+    const schema = useMemo(() => buildSchema(t, isEditMode), [t, isEditMode]);
 
     const { register, handleSubmit, reset, formState: { errors } } = useForm({
         resolver: yupResolver(schema),
@@ -64,8 +66,9 @@ const InventoryFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading,
         } : emptyItem);
     }, [isOpen, initialData, reset]);
 
-    const submit = ({ unitCost, supplier, ...rest }) => onSubmit({
+    const submit = ({ unitCost, supplier, quantity, ...rest }) => onSubmit({
         ...rest,
+        ...(isEditMode ? {} : { quantity }),
         unitCost: roundMoney(unitCost),
         supplier: supplier || null
     });
@@ -107,11 +110,26 @@ const InventoryFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading,
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <label htmlFor="inventory-quantity" className={LABEL}>{t('expenseInventory.inventoryForm.quantity')} *</label>
-                        <input type="number" inputMode="numeric" step="1" min="0" {...fieldProps('quantity')} className={inputClass('quantity')} />
-                        {renderError('quantity')}
-                    </div>
+                    {isEditMode ? (
+                        <div>
+                            <label htmlFor="inventory-quantity" className={LABEL}>{t('expenseInventory.inventoryForm.currentQuantity')}</label>
+                            <input
+                                id="inventory-quantity"
+                                type="text"
+                                readOnly
+                                value={Number(initialData.quantity ?? 0).toLocaleString()}
+                                aria-describedby="inventory-quantity-hint"
+                                className={`${INPUT} bg-brand-light/30 font-medium text-brand-dark`}
+                            />
+                            <p id="inventory-quantity-hint" className="mt-1 text-sm text-body">{t('expenseInventory.inventoryForm.quantityEditHint')}</p>
+                        </div>
+                    ) : (
+                        <div>
+                            <label htmlFor="inventory-quantity" className={LABEL}>{t('expenseInventory.inventoryForm.initialQuantity')} *</label>
+                            <input type="number" inputMode="numeric" step="1" min="0" {...fieldProps('quantity')} className={inputClass('quantity')} />
+                            {renderError('quantity')}
+                        </div>
+                    )}
                     <div>
                         <label htmlFor="inventory-reorderLevel" className={LABEL}>{t('expenseInventory.inventoryForm.reorderLevel')} *</label>
                         <input type="number" inputMode="numeric" step="1" min="0" {...fieldProps('reorderLevel')} className={inputClass('reorderLevel')} />
@@ -121,7 +139,7 @@ const InventoryFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading,
 
                 <div>
                     <label htmlFor="inventory-unitCost" className={LABEL}>{t('expenseInventory.inventoryForm.unitCost')} *</label>
-                    <input type="number" inputMode="decimal" step="0.01" min="0" {...fieldProps('unitCost')} className={`${inputClass('unitCost')} font-mono`} placeholder="0.00" />
+                    <input type="number" inputMode="decimal" step="0.01" min="0" {...fieldProps('unitCost')} className={`${inputClass('unitCost')} tabular-nums`} placeholder="0.00" />
                     {renderError('unitCost')}
                 </div>
 

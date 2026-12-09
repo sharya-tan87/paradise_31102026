@@ -1,0 +1,595 @@
+{
+  "slug": "dental-crowns",
+  "title": "Dental Crowns",
+  "excerpt": "A dental crown is a tooth-like cap that fits over the whole of a badly damaged tooth, much like putting a hat on it, to strengthen the tooth and restore its normal look.",
+  "metaDescription": "What are dental crowns and who needs them? Compare crown materials, the procedure, pros and cons, possible problems, aftercare, lifespan and crown prices.",
+  "category": "restorative",
+  "publishedAt": "2026-12-03",
+  "coverImage": {
+    "src": "img/blog/dental-crowns/image14.jpg",
+    "alt": "Illustration of a crown being placed over a prepared molar, with the text \"Restoring teeth with dental crowns\""
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "What Is a Dental Crown?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "A dental crown is a restoration made from material that looks like a normal tooth. It fits over and covers the whole of a badly damaged tooth, much like putting a hat on it. Its main purpose is to strengthen the tooth and restore its normal appearance."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Crowns can be used for teeth with deep decay, fractures or cracks. The dentist reshapes the damaged tooth to make it smaller, then fits the crown over it. From the outside, all the teeth look normally aligned, and the damage to that tooth is no longer visible."
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-crowns/image8.jpg",
+      "alt": "Example crown case comparing front teeth before treatment, with gaps and uneven color, and after treatment, with closed gaps and even white color"
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-crowns/image11.jpg",
+      "alt": "Example front-tooth crown case: above, a tooth reshaped and ready for a crown; below, the same tooth after the crown is fitted"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Who Needs a Dental Crown?"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "People with severe damage, such as cracked, broken or chipped teeth, who want the tooth restored to normal function and as natural a look as possible"
+        ],
+        [
+          "People with decay too deep to be treated with a filling"
+        ],
+        [
+          "People who have had root canal treatment, who may need a crown to protect the tooth and its root"
+        ],
+        [
+          "People with dental implants, which usually need a crown placed on top"
+        ],
+        [
+          "People with dental bridges, since crowns are also part of a bridge"
+        ],
+        [
+          "People with clearly discolored teeth"
+        ],
+        [
+          "People with large, noticeable fillings"
+        ],
+        [
+          "Children with decayed baby teeth that cannot be treated with a filling"
+        ],
+        [
+          "Children whose baby teeth are at high risk of decay, for example when the child cannot keep their teeth clean day to day"
+        ]
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-crowns/image9.jpg",
+      "alt": "Comparison of 3 types of crown, all-ceramic, full metal and porcelain-fused-to-metal, with photos of each in the mouth"
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-crowns/image10.jpg",
+      "alt": "Full metal crown, porcelain-fused-to-metal crown and all-ceramic crown, labeled with the English name of each type"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Which Crown Material Is Best?"
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "1. Full Metal Crown (FMC)"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Full metal crowns come in several types depending on the metal used, such as gold, white gold, nickel-chromium or palladium."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "text": "The strength of metal crowns",
+          "bold": true
+        },
+        " is that they are the most durable and robust of all crown types, with very little chance of cracking or chipping. They are ideal for molars, which take heavy chewing forces. The drawbacks are that their color doesn't match natural teeth, so it's easy to see that you're wearing a crown, and a lot of tooth structure has to be removed."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "2. All-Ceramic Crown (ACC)"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "All-ceramic crowns look the closest to natural teeth. They are highly aesthetic and can mimic a wide range of tooth shapes and shades, and they require less tooth reduction than metal crowns. They are popular for front teeth and for people with metal allergies."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "However, all-ceramic crowns are not suitable for people who grind their teeth at night or who have a deep overbite, as the crowns may wear, chip or crack."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "All-ceramic crowns come in 2 types:"
+      ]
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Glass-ceramic crowns: the most beautiful and natural-looking option, with moderate strength. Suitable for front teeth and premolars."
+        ],
+        [
+          "Zirconia crowns: designed and milled entirely by computer. They are stronger and more durable than glass-ceramic, but less aesthetic. Suitable for both molars and front teeth."
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "3. Porcelain-Fused-to-Metal Crown (PFM)"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "A porcelain-fused-to-metal crown has a metal framework for strength, covered with ceramic so that it looks like a natural tooth, although it looks less natural than an all-ceramic crown. It is suitable for molars and requires a moderate amount of tooth reduction, but the ceramic layer can crack or chip off."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "4. All-Resin Crown"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "All-resin crowns are made entirely of a plastic-like resin material. They are usually the cheapest type of crown and have moderate strength, but they break more easily than other types. For this reason they are mostly used as temporary crowns during treatment or while waiting for the final crown."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "5. Stainless Steel Crown (SSC)"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Stainless steel crowns are ready-made crowns made entirely of stainless steel. Their color is not very attractive and it's easy to see that a crown is in place, but the advantage is that they don't require multiple dental visits. That makes them well suited to children's baby teeth: when the permanent tooth comes through naturally, the crowned baby tooth falls out on its own."
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-crowns/image15.jpg",
+      "alt": "Table comparing full metal crowns, glass-ceramic and zirconia all-ceramic crowns, and porcelain-fused-to-metal crowns for strength and durability, aesthetics, amount of tooth reduction and suitable tooth position"
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-crowns/image6.jpg",
+      "alt": "Drawing of a crown being placed over a prepared tooth, explaining that a crown is a fixed artificial tooth that may be made of all metal, all ceramic, or both metal and ceramic"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "The Dental Crown Procedure"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Getting a crown may take 1-2 dental visits, depending on your teeth. The main steps may include:"
+      ]
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "The dentist takes X-rays to check your mouth, teeth and bone and see whether any treatment is needed before the crown is placed."
+        ],
+        [
+          "If treatment is needed, for example for decay, a risk of infection, inflammation inside the tooth, or a root canal that should be done first, the dentist will treat it as appropriate."
+        ],
+        [
+          "The dentist may reshape the top and sides of the tooth that will receive the crown so the crown fits properly. How much of the tooth is removed depends on the type of crown you choose."
+        ],
+        [
+          "Once the tooth is prepared, the dentist takes an impression and checks the shade of the surrounding teeth so a crown can be made to fit your tooth precisely. It may be made in a dental laboratory, which takes 2-3 weeks."
+        ],
+        [
+          "While you wait for the final crown, the dentist may fit a temporary crown to protect the prepared tooth. A temporary crown can be fairly noticeable, but you only wear it for a short time."
+        ],
+        [
+          "At the appointment to fit the final crown, the dentist removes the temporary crown and checks that the size and shade of the new crown match your other teeth. If everything is right, the dentist may give you a local anesthetic and then fit the crown."
+        ],
+        [
+          "In some cases, a crown can be made and fitted in a single appointment if the dentist has equipment that can produce crowns at the clinic."
+        ]
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-crowns/image7.jpg",
+      "alt": "Cartoon of a dental crown about to be placed over the reshaped original tooth"
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-crowns/image5.jpg",
+      "alt": "Before-and-after smile comparison: before treatment, uneven gum line and front teeth; after treatment, neat, even front teeth"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Advantages of Dental Crowns"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Convenient and fixed firmly to the tooth, so you don't have to worry about it coming loose while talking or eating"
+        ],
+        [
+          "Strengthens the tooth and prevents fractures in teeth with large cavities, including teeth that have had root canal treatment"
+        ],
+        [
+          "Crowns last a long time, around 5-15 years or more, depending on the material, how you use them and how you care for them"
+        ],
+        [
+          "More durable and long-lasting than ordinary filling materials"
+        ],
+        [
+          "Neighboring teeth don't need to be reshaped (except for a 3-unit bridge)"
+        ]
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "In short, a crown helps you use your mouth and teeth much more normally again."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Disadvantages of Dental Crowns"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "More tooth structure has to be removed than for a filling"
+        ],
+        [
+          "Some people may feel tooth sensitivity soon after getting a new crown; follow your dentist's advice"
+        ],
+        [
+          "Reshaping the tooth carries a risk of harming the dental pulp"
+        ],
+        [
+          "Chewing very hard things may damage the crown or make it come off"
+        ],
+        [
+          "Higher cost than a filling"
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Possible Problems After Getting a Crown"
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-crowns/image2.jpg",
+      "alt": "Infographic of 5 reasons you may need a crown: a large cavity, a broken tooth, a cracked tooth, a tooth with previous root canal treatment, and unattractive tooth color or shape"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Another factor to consider when getting a crown, and when caring for it, is the problems that may occur:"
+      ]
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          {
+            "text": "Chipped crown",
+            "bold": true
+          },
+          " Crowns made of porcelain or ceramic can crack or chip. A small chip can often be repaired without removing the crown, but if the chip is large, the dentist may decide to remove the crown and fit a new one."
+        ],
+        [
+          {
+            "text": "Loose crown",
+            "bold": true
+          },
+          " In some cases there may be too little cement holding the crown, or some of it may wash out. The crown then feels loose, which can let bacteria get underneath. If your crown feels loose, see your dentist right away."
+        ],
+        [
+          {
+            "text": "Crown falls off",
+            "bold": true
+          },
+          " This may be caused by too little cement, as well as by how the crown is used. If this happens, contact your dentist right away to have the crown re-cemented. Your dentist will explain how to care for the tooth until your appointment."
+        ],
+        [
+          {
+            "text": "Possible allergic reaction",
+            "bold": true
+          },
+          " Some crowns contain a mix of metals, and an allergy to the metal or porcelain is possible. This is very rare, but if you notice an allergic reaction, contact your dentist right away."
+        ],
+        [
+          {
+            "text": "A dark line may appear at the gum line",
+            "bold": true
+          },
+          " This usually occurs with porcelain-fused-to-metal crowns and is caused by the darker metal underneath. It is considered normal."
+        ]
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-crowns/image13.jpg",
+      "alt": "Cartoon comparing dental implants, crowns and veneers, with the text \"How are these 3 different?\""
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Does Getting a Crown Hurt?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "You may feel some pain or sensitivity during crown treatment, but the dentist uses local anesthetic to reduce discomfort. After treatment, your gums or nearby teeth may feel sore; take pain relief as your dentist advises."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "What's the Difference Between a Crown and a Veneer?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "A crown treats a badly damaged tooth: the whole tooth is reshaped to make it smaller, and the crown fits over it."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "A veneer is simply a ceramic layer on the surface of the tooth; in other words, it is only bonded on. It suits teeth with minor problems, such as uneven color, gaps or chips."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Caring for Your Dental Crown"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Caring for a crown is no different from caring for your natural teeth. You can look after it in the usual ways:"
+      ]
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Brush at least twice a day"
+        ],
+        [
+          "Floss every day, especially around the crown near the gum"
+        ],
+        [
+          "Avoid biting or chewing things that are too hard for certain types of crown"
+        ]
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "You should also check your crown regularly for problems such as looseness or cracks."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Caring for a Temporary Crown"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "If your crown takes more than 1 visit, the dentist may fit a temporary crown at the first visit to protect the prepared tooth. Temporary crowns are usually less durable and more likely to come off than the final crown, so take a little extra care:"
+      ]
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Chew carefully and avoid sticky or hard foods such as chewing gum, caramel and ice, so the stickiness doesn't pull the crown off or cause it to chip or crack"
+        ],
+        [
+          "Brush as usual but not too hard, especially if you are in the habit of brushing hard"
+        ],
+        [
+          "When flossing, avoid moving the floss up and down, as this may pull the crown off"
+        ],
+        [
+          "Try to chew less on the side with the temporary crown and use the other side instead. As with a final crown, if your temporary crown comes off before your next appointment, tell your dentist right away for advice, or to have the temporary crown re-cemented."
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "How Long Do Dental Crowns Last?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "On average, crowns last 5-15 years, depending on your daily habits and oral hygiene. Here are some habits that can shorten the life of a crown:"
+      ]
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Grinding your teeth at night"
+        ],
+        [
+          "Chewing ice"
+        ],
+        [
+          "Biting your nails"
+        ],
+        [
+          "Using your teeth to bite or tear things, such as opening cans or tearing open snack bags"
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Will My Crown Be Noticeable?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "That depends on the type of crown you choose. A crown shaded to match your other teeth blends in once fitted, and it's hard to tell you're wearing one."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "That's why crowns whose color can't be matched, such as metal crowns, are usually placed on molars, so they aren't seen when you smile or talk."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Temporary crowns, which are usually made of plastic-like material, may be more noticeable than other types, but you only wear them for a short time while waiting for the final crown."
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-crowns/image3.jpg",
+      "alt": "Several lower front teeth reshaped in preparation for crowns"
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-crowns/image1.jpg",
+      "alt": "Lower front teeth after crowns are fitted, with an even white color and neat alignment"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Dental Crown Prices"
+    },
+    {
+      "type": "priceList",
+      "items": [
+        {
+          "label": "Silver metal crown",
+          "price": "8,000 baht"
+        },
+        {
+          "label": "Porcelain-fused-to-metal crown",
+          "price": "12,000–14,000 baht"
+        },
+        {
+          "label": "Temporary crown",
+          "price": "1,000 baht"
+        },
+        {
+          "label": "Composite temporary crown",
+          "price": "4,000 baht"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Our Dentists and Working Hours"
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-crowns/image4.jpg",
+      "alt": "Photo of a female dentist with details of her education and training courses"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "text": "Dr. Kansiri Jituea-areekul (Dr. Gift)",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Working days: Wednesday and Friday"
+        ],
+        [
+          "Working hours: 10:00 to 16:30 / 10:00 to 17:00"
+        ]
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-crowns/image12.jpg",
+      "alt": "Photo of a female dentist with details of her education and training courses"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "text": "Dr. Saranya Wongsakulthiti (Dr. Prin)",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Working days: Tuesday and Thursday"
+        ],
+        [
+          "Working hours: 10:00 to 16:00"
+        ]
+      ]
+    }
+  ]
+}

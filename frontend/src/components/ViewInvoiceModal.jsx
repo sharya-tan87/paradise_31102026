@@ -28,24 +28,24 @@ const InvoiceDocument = ({ invoice, onViewReceipt }) => {
     return (
         <article className="text-body">
             <header className="text-center mb-8">
-                <h1 className="text-3xl font-bold text-brand-dark">{clinicName}</h1>
+                <h1 className="text-3xl font-semibold tracking-tight text-brand-dark">{clinicName}</h1>
                 <p className="mt-1">{clinicAddress}</p>
                 <p>{t('billingPage.invoice.phone', { phone: businessConfig.clinic.phone })}</p>
             </header>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-8">
                 <section>
-                    <h2 className="text-sm font-semibold text-brand mb-2">{t('billingPage.invoice.billTo')}</h2>
-                    <p className="font-semibold text-brand-dark">{invoice.patient?.firstName} {invoice.patient?.lastName}</p>
+                    <h2 className="text-sm font-medium text-brand mb-2">{t('billingPage.invoice.billTo')}</h2>
+                    <p className="font-medium text-brand-dark">{invoice.patient?.firstName} {invoice.patient?.lastName}</p>
                     <p className="text-sm">HN: {invoice.patientHN}</p>
                     {invoice.patient?.phone && <p className="text-sm">{t('billingPage.invoice.phone', { phone: invoice.patient.phone })}</p>}
                 </section>
                 <section className="sm:text-right">
-                    <h2 className="text-sm font-semibold text-brand mb-2">{t('billingPage.invoice.heading')}</h2>
-                    <p className="font-mono font-bold text-xl text-brand-dark">{invoice.invoiceNumber}</p>
+                    <h2 className="text-sm font-medium text-brand mb-2">{t('billingPage.invoice.heading')}</h2>
+                    <p className="tabular-nums font-medium text-xl text-brand-dark">{invoice.invoiceNumber}</p>
                     <p className="text-sm">{t('billingPage.invoice.date')}: {formatDate(invoice.invoiceDate, i18n.language)}</p>
                     {invoice.dueDate && <p className="text-sm">{t('billingPage.invoice.dueDate')}: {formatDate(invoice.dueDate, i18n.language)}</p>}
-                    <span className={`inline-block mt-2 px-3 py-1 rounded-full border bg-white text-xs font-semibold ${STATUS_TEXT_CLASS[invoice.paymentStatus] || 'border-brand-light'}`}>
+                    <span className={`inline-block mt-2 px-3 py-1 rounded-full border bg-white text-xs font-medium ${STATUS_TEXT_CLASS[invoice.paymentStatus] || 'border-brand-light'}`}>
                         {t(`billingPage.status.${invoice.paymentStatus}`, { defaultValue: invoice.paymentStatus })}
                     </span>
                 </section>
@@ -54,9 +54,9 @@ const InvoiceDocument = ({ invoice, onViewReceipt }) => {
             <table className="w-full mb-6 text-sm">
                 <thead>
                     <tr className="bg-brand-light text-brand-dark">
-                        <th scope="col" className="text-left p-3 font-semibold">{t('billingPage.invoice.description')}</th>
-                        <th scope="col" className="text-left p-3 font-semibold">{t('billingPage.invoice.itemDate')}</th>
-                        <th scope="col" className="text-right p-3 font-semibold">{t('billingPage.invoice.amount')}</th>
+                        <th scope="col" className="text-left p-3 font-medium">{t('billingPage.invoice.description')}</th>
+                        <th scope="col" className="text-left p-3 font-medium">{t('billingPage.invoice.itemDate')}</th>
+                        <th scope="col" className="text-right p-3 font-medium">{t('billingPage.invoice.amount')}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -64,7 +64,7 @@ const InvoiceDocument = ({ invoice, onViewReceipt }) => {
                         <tr key={item.treatmentId || idx} className="border-b border-brand-light">
                             <td className="p-3">{item.description}</td>
                             <td className="p-3">{formatDate(item.date, i18n.language)}</td>
-                            <td className="p-3 text-right font-mono">{formatTHB(item.cost)}</td>
+                            <td className="p-3 text-right tabular-nums">{formatTHB(item.cost)}</td>
                         </tr>
                     ))}
                 </tbody>
@@ -73,44 +73,44 @@ const InvoiceDocument = ({ invoice, onViewReceipt }) => {
             <dl className="ml-auto w-full sm:w-72 space-y-2">
                 <div className="flex justify-between">
                     <dt>{t('billingPage.invoice.subtotal')}</dt>
-                    <dd className="font-mono">{formatTHB(invoice.subtotal)}</dd>
+                    <dd className="tabular-nums">{formatTHB(invoice.subtotal)}</dd>
                 </div>
                 {discount > 0 && (
                     <div className="flex justify-between">
                         <dt>{t('billingPage.invoice.discount')}</dt>
-                        <dd className="font-mono">-{formatTHB(discount)}</dd>
+                        <dd className="tabular-nums">-{formatTHB(discount)}</dd>
                     </div>
                 )}
                 {invoice.vatIncluded && taxAmount > 0 && (
                     <div className="flex justify-between">
                         <dt>{t('billingPage.invoice.vat', { rate: VAT_PERCENT })}</dt>
-                        <dd className="font-mono">{formatTHB(taxAmount)}</dd>
+                        <dd className="tabular-nums">{formatTHB(taxAmount)}</dd>
                     </div>
                 )}
-                <div className="flex justify-between text-lg font-bold text-brand-dark pt-2 border-t-2 border-brand">
+                <div className="flex justify-between text-lg font-semibold text-brand-dark pt-2 border-t-2 border-brand">
                     <dt>{t('billingPage.invoice.total')}</dt>
-                    <dd className="font-mono">{formatTHB(totalAmount)}</dd>
+                    <dd className="tabular-nums">{formatTHB(totalAmount)}</dd>
                 </div>
                 <div className="flex justify-between">
                     <dt>{t('billingPage.invoice.paid')}</dt>
-                    <dd className="font-mono">{formatTHB(amountPaid)}</dd>
+                    <dd className="tabular-nums">{formatTHB(amountPaid)}</dd>
                 </div>
-                <div className="flex justify-between font-semibold text-brand-dark">
+                <div className="flex justify-between font-medium text-brand-dark">
                     <dt>{t('billingPage.invoice.balance')}</dt>
-                    <dd className="font-mono">{formatTHB(balance)}</dd>
+                    <dd className="tabular-nums">{formatTHB(balance)}</dd>
                 </div>
             </dl>
 
             {payments.length > 0 && (
                 <section className="mt-8" aria-labelledby="invoice-payments-heading">
-                    <h2 id="invoice-payments-heading" className="text-sm font-semibold text-brand mb-2">{t('billingPage.invoice.payments')}</h2>
+                    <h2 id="invoice-payments-heading" className="text-sm font-medium text-brand mb-2">{t('billingPage.invoice.payments')}</h2>
                     <table className="w-full text-sm">
                         <thead>
                             <tr className="border-b border-brand-light text-brand-dark">
-                                <th scope="col" className="text-left py-2 font-semibold">{t('billingPage.invoice.itemDate')}</th>
-                                <th scope="col" className="text-left py-2 font-semibold">{t('billingPage.payment.method')}</th>
-                                <th scope="col" className="text-left py-2 font-semibold">{t('billingPage.invoice.receivedBy')}</th>
-                                <th scope="col" className="text-right py-2 font-semibold">{t('billingPage.invoice.amount')}</th>
+                                <th scope="col" className="text-left py-2 font-medium">{t('billingPage.invoice.itemDate')}</th>
+                                <th scope="col" className="text-left py-2 font-medium">{t('billingPage.payment.method')}</th>
+                                <th scope="col" className="text-left py-2 font-medium">{t('billingPage.invoice.receivedBy')}</th>
+                                <th scope="col" className="text-right py-2 font-medium">{t('billingPage.invoice.amount')}</th>
                                 {onViewReceipt && <th scope="col" className="py-2"><span className="sr-only">{t('billingPage.actions.receipt')}</span></th>}
                             </tr>
                         </thead>
@@ -120,7 +120,7 @@ const InvoiceDocument = ({ invoice, onViewReceipt }) => {
                                     <td className="py-2">{formatDate(payment.paymentDate, i18n.language)}</td>
                                     <td className="py-2">{t(`billingPage.paymentMethods.${payment.paymentMethod}`, { defaultValue: payment.paymentMethod })}</td>
                                     <td className="py-2">{personName(payment.receiver) || '-'}</td>
-                                    <td className="py-2 text-right font-mono">{formatTHB(payment.amount)}</td>
+                                    <td className="py-2 text-right tabular-nums">{formatTHB(payment.amount)}</td>
                                     {onViewReceipt && (
                                         <td className="py-1 text-right">
                                             <button

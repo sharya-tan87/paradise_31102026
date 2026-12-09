@@ -65,6 +65,13 @@ module.exports = {
         await addIndexIfMissing(queryInterface, 'refresh_tokens', ['userId']);
         await addIndexIfMissing(queryInterface, 'refresh_tokens', ['expiresAt']);
         await removeForeignKeysOn(queryInterface, 'refresh_tokens', 'userId');
+        // A sync()-built table can hold userId as utf8mb4_unicode_ci while
+        // Users.id is CHAR(36) BINARY (utf8mb4_bin); MySQL rejects a foreign
+        // key across differing collations, so align the column type first.
+        await queryInterface.changeColumn('refresh_tokens', 'userId', {
+            type: Sequelize.UUID,
+            allowNull: false
+        });
         await queryInterface.addConstraint('refresh_tokens', {
             type: 'foreign key',
             name: 'refresh_tokens_user_id_fk',

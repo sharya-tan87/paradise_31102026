@@ -1,0 +1,337 @@
+{
+  "slug": "dental-implants",
+  "title": "Dental Implants",
+  "excerpt": "A dental implant is a root-shaped post made of titanium, a material the human body accepts well. It is placed in the jawbone to support replacement teeth, either fixed or removable.",
+  "metaDescription": "Dental implants are titanium, root-shaped posts placed in the jawbone. Learn the parts, benefits, who is and isn’t suitable, preparation, aftercare and FAQs.",
+  "category": "restorative",
+  "publishedAt": "2026-12-03",
+  "coverImage": {
+    "src": "img/blog/dental-implants/image5.jpg",
+    "alt": "3D model of full upper and lower dentures, each arch supported by four dental implants"
+  },
+  "blocks": [
+    {
+      "type": "paragraph",
+      "content": [
+        "A dental implant is a material shaped like a tooth root and made of titanium, which the human body tolerates very well. It is placed in the jawbone to support replacement teeth, whether fixed or removable."
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-implants/image4.jpg",
+      "alt": "3D model of three dental implant sets, showing the threaded implant post, the connecting abutment and the crown assembled together"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Parts of a dental implant"
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-implants/image2.jpg",
+      "alt": "Diagram of the parts of a dental implant: the crown or bridge, the abutment, and the implant fixture"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          {
+            "text": "Implant Body (Fixture)",
+            "bold": true
+          },
+          ": the screw- or bolt-like part of the implant that is set into the jawbone. It bonds with the bone and works like a natural tooth root."
+        ],
+        [
+          {
+            "text": "Implant Abutment",
+            "bold": true
+          },
+          ": the connecting piece between the implant body and the prosthetic component, made of titanium or ceramic. It stands in for the body of the tooth."
+        ],
+        [
+          {
+            "text": "Prosthetic Component",
+            "bold": true
+          },
+          ": the replacement tooth itself, such as a crown, a bridge or a removable denture, attached to the implant abutment with dental cement or a screw."
+        ]
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-implants/image6.jpg",
+      "alt": "English-language illustration of the four stages of a dental implant: placing the implant in the bone, the bone bonding to the implant, attaching the abutment, and fitting a ceramic crown"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Benefits of dental implants"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Greater confidence and a better quality of life"
+        ],
+        [
+          "Natural-looking replacement teeth that function as closely as possible to natural teeth"
+        ],
+        [
+          "No need to grind down the neighboring teeth"
+        ],
+        [
+          "Effective chewing"
+        ],
+        [
+          "No effect on speech, compared with other types of replacement teeth"
+        ],
+        [
+          "Makes removable dentures more comfortable, with a firmer, more secure fit"
+        ],
+        [
+          "Helps prevent the loss of neighboring teeth and bone"
+        ],
+        [
+          "The most natural-looking, attractive result"
+        ],
+        [
+          "Supports good oral health"
+        ],
+        [
+          "Durable and permanent"
+        ],
+        [
+          "When combined with a removable denture, no more dentures shifting while you talk or eat"
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Types of prosthetic components"
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-implants/image7.png",
+      "alt": "Two models of the lower jaw: the first with a single implant replacing one tooth, the second with two implants supporting a three-tooth bridge"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Dentists can use dental implants to replace missing teeth in several ways, beginning with replacing a single tooth:"
+      ]
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "When only 1 or 2 teeth are missing, there are two fixed options: a dental implant or a dental bridge. An implant is considered the most successful option and has several advantages over a bridge. The neighboring teeth don’t need to be ground down, and it is easier to clean. A bridge is made of crowns joined together, so if one tooth has a problem the whole bridge has to be removed, and on weak teeth a bridge can damage the anchor teeth that hold it in place."
+        ],
+        [
+          "Replacing several teeth: when single teeth are missing in several places, each gap can be filled with an implant supporting a crown. When several teeth in a row are missing, the dentist can place implants to support a bridge. This reduces the number of implants needed, and also works in areas where it isn’t possible to place as many implants as there are missing teeth."
+        ],
+        [
+          "When many teeth are missing, implants can help a removable denture fit more firmly, so there is no need for denture clasps, and the artificial gum section can be made shorter."
+        ],
+        [
+          "Replacing a full arch: when all the teeth are missing, implants can support either a fixed or a removable set of teeth. For a fixed option, the dentist places 4, 6 or 8 implants per jaw; for a removable option, 2-4 implants are placed. The method and complexity vary between the two."
+        ]
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-implants/image1.jpg",
+      "alt": "3D model of a dental implant placed between two natural teeth, showing the implant post, abutment and crown as separate pieces"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Who should and shouldn’t have dental implants"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Anyone who has lost a permanent tooth can be treated with dental implants, with no upper age limit. However, implants should not be placed in children under 18, as their jawbones are still growing. Pregnant women should wait until after giving birth. Patients with certain medical conditions, such as uncontrolled diabetes, cancer requiring radiation therapy to the face and jaw, severe periodontitis, leukemia or hyperthyroidism, should receive further treatment before having implants placed."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "For patients taking immunosuppressants or who smoke heavily, the chances of successful treatment are affected. Patients with schizophrenia, severe arthritis, or problems controlling their muscles who cannot look after their own oral health should not have dental implants."
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-implants/image8.jpg",
+      "alt": "A smile with neat, even teeth, with a dental implant placed where one lower tooth is missing"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "When does a dentist recommend dental implants?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "The key factors are that the patient wants the most natural-looking replacement teeth, wants to smile and speak with confidence, wants to chew well, or needs to replace remaining teeth that are weak and unsuitable as anchors for other types of replacement teeth. Implants can also help a great deal where removable dentures have not worked well. Today, when teeth are missing, a dental implant is considered the best option for replacing 1-2 teeth, and implants also make removable dentures work better. In short, implants can help in almost every kind of tooth replacement."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Preparing for dental implant treatment"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Patients considering dental implants need a thorough examination and assessment by a specialist dentist, to avoid problems later on that may be very difficult to correct. The dentist also needs the knowledge and experience to choose the right implant for each patient, and a good understanding of how the bite works and of the prosthetic steps involved. Patients with medical conditions or who take regular medication should tell their dentist, and most importantly, should keep up good oral hygiene before treatment."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "How long implants last and how to care for them"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Dental implants are made of titanium, which is extremely durable, so how long they last depends on how well the patient looks after their oral health. Implants cannot decay, but the gums around them can become inflamed if they are not well cared for. Caring for an implant is just like caring for natural teeth: brushing, flossing and regular dental check-ups. If you do all of this well, your implant can last a lifetime."
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/dental-implants/image3.jpg",
+      "alt": "A gloved hand holding a dental mirror and probe, pointing at a model of teeth with an implant set in the bone"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Frequently asked questions about dental implants"
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Who are dental implants suitable for?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Dental implants are suitable for people who have lost teeth for any reason, whether through an accident, decay that has reached the nerve, or a cracked, chipped or broken tooth, and who don’t want a removable denture or don’t want their teeth ground down for a bridge. An implant with a fixed replacement tooth offers chewing ability that is as close as possible to natural teeth, and it is easy to keep clean without needing to be taken out."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Which medical conditions or diseases rule out dental implants?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Dental implants are not suitable for anyone under 18, because the jawbone is still growing, which can affect implant placement."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "People with the following health conditions should also not have dental implants:"
+      ]
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Women who are pregnant should wait until after giving birth"
+        ],
+        [
+          "People with uncontrolled diabetes, as they are at higher risk of slow healing, inflammation and infection"
+        ],
+        [
+          "People with osteoporosis or weak bones, as the implant cannot be placed securely"
+        ],
+        [
+          "People with severe gum disease, which must be fully treated before implant placement"
+        ],
+        [
+          "People with psychiatric conditions or problems controlling their muscles, to the point that they cannot properly look after their own oral health"
+        ],
+        [
+          "People with leukemia or hyperthyroidism, or who are currently taking immunosuppressants"
+        ],
+        [
+          "People with cancer requiring radiation therapy to the face and jaw"
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Does getting a dental implant hurt?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "“Do dental implants hurt?” is one of the questions we hear most, because many people find the idea of implant surgery frightening. In reality, it is not as painful as you might think. The procedure is done under local anesthetic, and once the anesthetic wears off, the discomfort is about the same as, or less than, a tooth extraction. It can be relieved with the pain medication your dentist prescribes."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "How should I keep my mouth clean after surgery?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "For the first 2-3 days after surgery, avoid brushing your teeth, and rinse gently with salt water after every meal, in the morning and before bed to prevent inflammation and infection. After that, you can go back to brushing and flossing as usual, but brush gently and take care not to touch the surgical wound."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "What can I eat after surgery?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "After implant surgery, soft foods are recommended, such as rice porridge, chicken soup, clear broth, mashed potatoes, wonton soup or steamed egg custard. Avoid very spicy or very sour food, very hot or very cold food, and anything sticky, as these may irritate the surgical wound."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Do dental implants have side effects?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Although dental implant treatment is safe, side effects can occur, as with any surgery. Examples include infection at the implant site, injury to surrounding structures, nerve injury, sinusitis, or the bone failing to bond with the implant."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "However, having your implant placed by an experienced dentist, with a proper assessment and a well-planned treatment, helps reduce the chance of these risks."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "How long do dental implants last?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "With proper care of your teeth and mouth, and by avoiding foods or habits that can damage the implant, your dental implant may last a lifetime."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "That said, anyone with dental implants should see their dentist every 6 months to have their fixed replacement teeth cleaned and to check the condition of the implant, the gums and the bone around it."
+      ]
+    }
+  ]
+}

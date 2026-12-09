@@ -15,6 +15,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { getPublicServices } from '../services/api';
+import usePageTitle from '../utils/usePageTitle';
 
 const CATEGORY_ICONS = {
     general: ShieldCheck,
@@ -45,6 +46,7 @@ const toServiceList = (response) => {
 
 const ServicesPage = () => {
     const { t, i18n } = useTranslation();
+    usePageTitle(t('header.services'));
     const [apiServices, setApiServices] = useState(null);
     const [loading, setLoading] = useState(true);
 
@@ -106,12 +108,12 @@ const ServicesPage = () => {
 
                             {/* Content - Shows first on mobile, second on desktop (RIGHT) */}
                             <div className="text-center lg:text-left space-y-8 animate-fade-in-up order-1 lg:order-2">
-                                <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight leading-[1.35] text-gradient-brand">
+                                <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight leading-[1.35] text-brand-dark">
                                     {t('services.hero.title_part1')} <br />
                                     {t('services.hero.title_part2')}
                                 </h1>
 
-                                <p className="text-xl text-text-secondary leading-relaxed max-w-2xl mx-auto lg:mx-0 font-light">
+                                <p className="text-xl text-text-secondary leading-relaxed max-w-2xl mx-auto lg:mx-0">
                                     {t('services.hero.description')}
                                 </p>
 
@@ -125,7 +127,7 @@ const ServicesPage = () => {
                                     </Link>
                                     <a
                                         href="#list"
-                                        className="group bg-white text-brand border-2 border-brand px-10 py-4 rounded-full font-semibold text-lg hover:bg-brand-light/10 hover:-translate-y-1 transition-all duration-300 whitespace-nowrap"
+                                        className="group bg-white text-brand border-2 border-brand px-10 py-4 rounded-full font-medium text-lg hover:bg-brand-light/10 hover:-translate-y-1 transition-all duration-300 whitespace-nowrap"
                                     >
                                         {t('services.hero.cta_secondary')}
                                     </a>
@@ -158,19 +160,19 @@ const ServicesPage = () => {
                             <div role="status" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10 lg:gap-12">
                                 <span className="sr-only">{t('app.loading')}</span>
                                 {[0, 1, 2].map((index) => (
-                                    <div key={index} aria-hidden="true" className="h-72 rounded-2xl border border-brand-light bg-brand-light/30 motion-safe:animate-pulse-slow" />
+                                    <div key={index} aria-hidden="true" className="h-72 rounded-xl border border-brand-light bg-brand-light/30 motion-safe:animate-pulse-slow" />
                                 ))}
                             </div>
                         ) : (
                             <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10 lg:gap-12">
                                 {services.map((service) => (
-                                    <li key={service.id} className="bg-white rounded-2xl border border-brand-light shadow-lg p-8 hover:shadow-2xl motion-safe:hover:-translate-y-2 transition-all duration-300 flex flex-col items-center">
+                                    <li key={service.id} className="bg-white rounded-xl border border-brand-light shadow-soft p-8 hover:shadow-lg motion-safe:hover:-translate-y-2 transition-all duration-300 flex flex-col items-center">
                                         <div className="flex justify-center mb-6">
                                             <div className="h-20 w-20 rounded-full bg-brand-light/50 flex items-center justify-center">
                                                 <service.icon className="h-10 w-10 text-brand" aria-hidden="true" />
                                             </div>
                                         </div>
-                                        <h3 className="text-xl font-bold text-gradient-brand mb-4 text-center">
+                                        <h3 className="text-xl font-medium text-brand-dark mb-4 text-center">
                                             {service.title}
                                         </h3>
                                         {service.description && (

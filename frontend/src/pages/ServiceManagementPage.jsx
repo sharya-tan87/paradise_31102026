@@ -29,7 +29,15 @@ const EMPTY_FILTERS = { search: '', category: 'all' };
 const FORM_ID = 'service-form';
 const MAX_PRICE = 99999999.99; // DECIMAL(10, 2)
 
-const toError = (error, fallback) => ({ message: error.message || fallback, details: error.details });
+// Server error codes the manager can act on, shown in the UI language instead of the API's English text.
+const ERROR_CODE_KEYS = {
+    SERVICE_NAME_TAKEN: 'serviceManagement.error.nameTaken',
+    SERVICE_IN_USE: 'serviceManagement.error.inUse'
+};
+
+const toError = (error, fallback, t) => (ERROR_CODE_KEYS[error.code]
+    ? { message: t(ERROR_CODE_KEYS[error.code]) }
+    : { message: error.message || fallback, details: error.details });
 
 const optionalNumber = (value, original) => (original === '' || original === null ? null : value);
 
@@ -165,7 +173,7 @@ const ServiceFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, e
                     </div>
                     <div>
                         <label htmlFor="service-basePrice" className={LABEL}>{t('serviceManagement.form.basePrice')}</label>
-                        <input type="number" inputMode="decimal" min="0" step="0.01" {...fieldProps('basePrice')} className={`${inputClass('basePrice')} font-mono`} placeholder="0.00" />
+                        <input type="number" inputMode="decimal" min="0" step="0.01" {...fieldProps('basePrice')} className={`${inputClass('basePrice')} tabular-nums`} placeholder="0.00" />
                         {renderError('basePrice')}
                     </div>
                     <div>
@@ -184,7 +192,7 @@ const ServiceFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, e
                     <div className="flex items-center md:pt-6">
                         <label className="flex items-center gap-3 cursor-pointer min-h-[44px]">
                             <input type="checkbox" {...register('active')} className="h-5 w-5 rounded border-brand-light text-brand focus:ring-brand" />
-                            <span className="text-sm font-semibold text-body">{t('serviceManagement.form.active')}</span>
+                            <span className="text-sm font-medium text-body">{t('serviceManagement.form.active')}</span>
                         </label>
                     </div>
                 </div>
@@ -209,6 +217,7 @@ const ServiceManagementPage = () => {
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState(null);
 
+    const [togglingId, setTogglingId] = useState(null);
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [deleteError, setDeleteError] = useState(null);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -270,19 +279,24 @@ const ServiceManagementPage = () => {
             closeForm();
             fetchServices();
         } catch (error) {
-            setSaveError(toError(error, t('serviceManagement.error.saveFailed')));
+            setSaveError(toError(error, t('serviceManagement.error.saveFailed'), t));
         } finally {
             setIsSaving(false);
         }
     };
 
     const handleToggleStatus = async (service) => {
+        // One request at a time per service: a double click would otherwise toggle it straight back
+        if (togglingId) return;
+        setTogglingId(service.id);
         try {
             await toggleServiceStatus(service.id);
             setNotice({ type: 'success', text: service.active ? t('serviceManagement.success.disabled') : t('serviceManagement.success.enabled') });
             fetchServices();
         } catch (error) {
             setNotice({ type: 'error', text: error.message || t('serviceManagement.error.toggleFailed') });
+        } finally {
+            setTogglingId(null);
         }
     };
 
@@ -300,20 +314,20 @@ const ServiceManagementPage = () => {
             setDeleteTarget(null);
             fetchServices();
         } catch (error) {
-            setDeleteError(toError(error, t('serviceManagement.error.deleteFailed')));
+            setDeleteError(toError(error, t('serviceManagement.error.deleteFailed'), t));
         } finally {
             setIsDeleting(false);
         }
     };
 
     const renderCategory = (category) => (
-        <span className="inline-block px-2 py-1 rounded-full border border-brand-light text-brand-dark text-xs font-semibold">
+        <span className="inline-block px-2 py-1 rounded-full border border-brand-light text-brand-dark text-xs font-medium">
             {t(`serviceManagement.category.${category}`, { defaultValue: category })}
         </span>
     );
 
     const renderStatus = (service) => (
-        <span className={`flex items-center gap-1.5 text-sm font-semibold ${service.active ? 'text-status-success' : 'text-status-danger'}`}>
+        <span className={`flex items-center gap-1.5 text-sm font-medium ${service.active ? 'text-status-success' : 'text-status-danger'}`}>
             {service.active ? <CheckCircle size={16} aria-hidden="true" /> : <XCircle size={16} aria-hidden="true" />}
             {service.active ? t('serviceManagement.status.active') : t('serviceManagement.status.inactive')}
         </span>
@@ -327,8 +341,18 @@ const ServiceManagementPage = () => {
                 <button type="button" onClick={() => openForm(service)} className={ICON_BUTTON} aria-label={`${t('serviceManagement.actions.edit')}: ${name}`} title={t('serviceManagement.actions.edit')}>
                     <Edit size={18} aria-hidden="true" />
                 </button>
-                <button type="button" onClick={() => handleToggleStatus(service)} className={ICON_BUTTON} aria-label={`${toggleLabel}: ${name}`} title={toggleLabel}>
-                    {service.active ? <ToggleRight size={18} aria-hidden="true" /> : <ToggleLeft size={18} aria-hidden="true" />}
+                <button
+                    type="button"
+                    onClick={() => handleToggleStatus(service)}
+                    disabled={Boolean(togglingId)}
+                    aria-busy={togglingId === service.id}
+                    className={ICON_BUTTON}
+                    aria-label={`${toggleLabel}: ${name}`}
+                    title={toggleLabel}
+                >
+                    {togglingId === service.id
+                        ? <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+                        : service.active ? <ToggleRight size={18} aria-hidden="true" /> : <ToggleLeft size={18} aria-hidden="true" />}
                 </button>
                 <button type="button" onClick={() => requestDelete(service)} className={ICON_BUTTON} aria-label={`${t('serviceManagement.actions.delete')}: ${name}`} title={t('serviceManagement.actions.delete')}>
                     <Trash2 size={18} aria-hidden="true" />
@@ -341,7 +365,7 @@ const ServiceManagementPage = () => {
         <DashboardLayout title={t('serviceManagement.title')}>
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
                 <div>
-                    <h1 className="text-3xl font-bold text-brand-dark flex items-center gap-3">
+                    <h1 className="text-3xl font-semibold tracking-tight text-brand-dark flex items-center gap-3">
                         <Stethoscope className="text-brand" aria-hidden="true" />
                         {t('serviceManagement.title')}
                     </h1>
@@ -408,7 +432,7 @@ const ServiceManagementPage = () => {
             ) : services.length === 0 ? (
                 <div className="bg-white rounded-xl border border-dashed border-brand-light p-12 text-center">
                     <Stethoscope className="h-12 w-12 text-brand mx-auto mb-4" aria-hidden="true" />
-                    <h2 className="text-lg font-semibold text-brand-dark">{t('serviceManagement.noServices')}</h2>
+                    <h2 className="text-lg font-medium text-brand-dark">{t('serviceManagement.noServices')}</h2>
                     <p className="text-body mt-1">{t('serviceManagement.noServicesDesc')}</p>
                 </div>
             ) : (
@@ -417,25 +441,25 @@ const ServiceManagementPage = () => {
                         <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr className="bg-brand-light text-brand-dark text-sm">
-                                    <th scope="col" className="px-6 py-4 font-semibold">{t('serviceManagement.table.name')}</th>
-                                    <th scope="col" className="px-6 py-4 font-semibold">{t('serviceManagement.table.category')}</th>
-                                    <th scope="col" className="px-6 py-4 font-semibold">{t('serviceManagement.table.price')}</th>
-                                    <th scope="col" className="px-6 py-4 font-semibold">{t('serviceManagement.table.duration')}</th>
-                                    <th scope="col" className="px-6 py-4 font-semibold">{t('serviceManagement.table.status')}</th>
-                                    {canEdit && <th scope="col" className="px-6 py-4 font-semibold text-right">{t('serviceManagement.table.actions')}</th>}
+                                    <th scope="col" className="px-6 py-4 font-medium">{t('serviceManagement.table.name')}</th>
+                                    <th scope="col" className="px-6 py-4 font-medium">{t('serviceManagement.table.category')}</th>
+                                    <th scope="col" className="px-6 py-4 font-medium">{t('serviceManagement.table.price')}</th>
+                                    <th scope="col" className="px-6 py-4 font-medium">{t('serviceManagement.table.duration')}</th>
+                                    <th scope="col" className="px-6 py-4 font-medium">{t('serviceManagement.table.status')}</th>
+                                    {canEdit && <th scope="col" className="px-6 py-4 font-medium text-right">{t('serviceManagement.table.actions')}</th>}
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-brand-light">
                                 {services.map((service) => (
                                     <tr key={service.id} className="hover:bg-brand-light/30 transition-colors">
                                         <td className="px-6 py-4">
-                                            <div className="font-semibold text-body">{localized(service, 'name')}</div>
-                                            {service.description && (
+                                            <div className="font-medium text-body">{localized(service, 'name')}</div>
+                                            {localized(service, 'description') && (
                                                 <div className="text-sm text-body/80 truncate max-w-xs">{localized(service, 'description')}</div>
                                             )}
                                         </td>
                                         <td className="px-6 py-4">{renderCategory(service.category)}</td>
-                                        <td className="px-6 py-4 text-body font-mono">{formatPrice(service.basePrice)}</td>
+                                        <td className="px-6 py-4 text-body tabular-nums">{formatPrice(service.basePrice)}</td>
                                         <td className="px-6 py-4 text-body">
                                             <span className="flex items-center gap-1">
                                                 <Clock size={14} className="text-brand" aria-hidden="true" />
@@ -455,8 +479,8 @@ const ServiceManagementPage = () => {
                             <li key={service.id} className={`${CARD} p-5`}>
                                 <div className="flex justify-between items-start gap-3 mb-3">
                                     <div className="min-w-0">
-                                        <h2 className="font-semibold text-brand-dark break-words">{localized(service, 'name')}</h2>
-                                        <p className="text-sm text-body font-mono">{formatPrice(service.basePrice)} · {service.duration} {t('serviceManagement.minutes')}</p>
+                                        <h2 className="font-medium text-brand-dark break-words">{localized(service, 'name')}</h2>
+                                        <p className="text-sm text-body tabular-nums">{formatPrice(service.basePrice)} · {service.duration} {t('serviceManagement.minutes')}</p>
                                     </div>
                                     {renderCategory(service.category)}
                                 </div>

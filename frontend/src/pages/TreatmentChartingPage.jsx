@@ -11,7 +11,7 @@ import { searchPatients, getTreatments, createTreatment, updateTreatment, getCal
 import useSession from '../utils/useSession';
 import { todayLocal } from '../utils/date';
 import { ageInYears, formatCurrency, formatDate, personName, toTime24h } from '../components/clinical/format';
-import { serviceLabelKey } from '../components/clinical/appointments';
+import useBookableServices from '../utils/useBookableServices';
 import { PROCEDURE_CODES } from '../config/procedureCodes';
 
 const QUEUE_STATUSES = ['scheduled', 'confirmed', 'in-progress'];
@@ -22,6 +22,7 @@ const procedureLabel = (code) => PROCEDURE_CODES.find((procedure) => procedure.c
 
 const TreatmentChartingPage = () => {
     const { t, i18n } = useTranslation();
+    const { labelFor: serviceLabel } = useBookableServices();
     const location = useLocation();
     const navigate = useNavigate();
     const user = useSession();
@@ -188,7 +189,7 @@ const TreatmentChartingPage = () => {
 
     return (
         <DashboardLayout title={t('treatmentCharting.title')}>
-            <h1 className="mb-6 flex items-center gap-3 text-2xl font-semibold text-brand-dark sm:text-3xl">
+            <h1 className="mb-6 flex items-center gap-3 text-2xl font-semibold tracking-tight text-brand-dark sm:text-3xl">
                 <Stethoscope className="text-brand" aria-hidden="true" />
                 {t('treatmentCharting.title')}
             </h1>
@@ -200,11 +201,11 @@ const TreatmentChartingPage = () => {
                             <Users className="h-5 w-5" />
                         </span>
                         <div>
-                            <h2 id="todays-queue-heading" className="font-semibold text-brand-dark">{t('treatmentCharting.todaysQueue')}</h2>
+                            <h2 id="todays-queue-heading" className="font-medium text-brand-dark">{t('treatmentCharting.todaysQueue')}</h2>
                             <p className="text-sm text-body">{t('treatmentCharting.todaysQueueDesc')}</p>
                         </div>
                     </div>
-                    <span className="rounded-full bg-brand-light px-3 py-1 text-sm font-semibold text-brand-dark">
+                    <span className="rounded-full bg-brand-light px-3 py-1 text-sm font-medium text-brand-dark">
                         {t('treatmentCharting.patientCount', { count: todaysQueue.length })}
                     </span>
                 </div>
@@ -224,7 +225,6 @@ const TreatmentChartingPage = () => {
                     <ul className="flex gap-3 overflow-x-auto pb-2">
                         {todaysQueue.map((appointment) => {
                             const isSelected = selectedPatient?.hn === appointment.patient?.hn;
-                            const serviceKey = serviceLabelKey(appointment.serviceType);
                             return (
                                 <li key={appointment.id} className="shrink-0">
                                     <button
@@ -238,10 +238,10 @@ const TreatmentChartingPage = () => {
                                                 <User className="h-4 w-4" />
                                             </span>
                                             <span className="min-w-0 flex-1">
-                                                <span className="block truncate font-semibold text-brand-dark">
+                                                <span className="block truncate font-medium text-brand-dark">
                                                     {personName(appointment.patient) || t('treatmentCharting.unknownPatient')}
                                                 </span>
-                                                <span className="block font-mono text-xs text-body">HN: {appointment.patient?.hn || '-'}</span>
+                                                <span className="block tabular-nums text-xs text-body">HN: {appointment.patient?.hn || '-'}</span>
                                             </span>
                                         </span>
                                         <span className="flex items-center justify-between gap-2 text-xs text-body">
@@ -254,7 +254,7 @@ const TreatmentChartingPage = () => {
                                         {appointment.serviceType && (
                                             <span className="mt-2 flex items-center gap-1 text-xs text-body">
                                                 <Stethoscope className="h-3 w-3 text-brand" aria-hidden="true" />
-                                                <span className="truncate">{serviceKey ? t(serviceKey) : appointment.serviceType}</span>
+                                                <span className="truncate">{serviceLabel(appointment.serviceType)}</span>
                                             </span>
                                         )}
                                     </button>
@@ -298,7 +298,7 @@ const TreatmentChartingPage = () => {
                                         className="flex min-h-[44px] w-full items-center justify-between p-4 text-left transition-colors hover:bg-brand-light/40"
                                     >
                                         <span>
-                                            <span className="block font-semibold text-brand-dark">{personName(patient)}</span>
+                                            <span className="block font-medium text-brand-dark">{personName(patient)}</span>
                                             <span className="block text-sm text-body">{patient.hn} • {patient.phone}</span>
                                         </span>
                                         <ChevronRight className="text-brand" aria-hidden="true" />
@@ -322,7 +322,7 @@ const TreatmentChartingPage = () => {
                                     <User className="h-8 w-8 text-brand" />
                                 </span>
                                 <div>
-                                    <h2 className="text-xl font-semibold text-brand-dark">{personName(selectedPatient)}</h2>
+                                    <h2 className="text-xl font-medium text-brand-dark">{personName(selectedPatient)}</h2>
                                     <dl className="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-sm text-body">
                                         <div><dt className="sr-only">HN</dt><dd className="rounded bg-brand-light px-2 font-medium text-brand-dark">{selectedPatient.hn}</dd></div>
                                         <div className="flex gap-1"><dt>{t('treatmentCharting.age')}:</dt><dd>{age ?? '-'}</dd></div>
@@ -331,12 +331,12 @@ const TreatmentChartingPage = () => {
                                     </dl>
                                     <dl className="mt-3 max-w-lg space-y-1 text-sm text-body">
                                         <div>
-                                            <dt className="inline font-semibold">{t('treatmentCharting.medicalHistory')}: </dt>
+                                            <dt className="inline font-medium">{t('treatmentCharting.medicalHistory')}: </dt>
                                             <dd className="inline">{selectedPatient.medicalHistory || t('treatmentCharting.none')}</dd>
                                         </div>
                                         <div>
-                                            <dt className="inline font-semibold">{t('treatmentCharting.allergies')}: </dt>
-                                            <dd className={`inline ${selectedPatient.allergies ? 'font-semibold text-status-danger' : ''}`}>
+                                            <dt className="inline font-medium">{t('treatmentCharting.allergies')}: </dt>
+                                            <dd className={`inline ${selectedPatient.allergies ? 'font-medium text-status-danger' : ''}`}>
                                                 {selectedPatient.allergies || t('treatmentCharting.none')}
                                             </dd>
                                         </div>
@@ -352,7 +352,7 @@ const TreatmentChartingPage = () => {
                         {canBill && (
                             <div className="flex flex-col justify-center rounded-xl bg-brand-dark p-6 text-white shadow-soft">
                                 <h3 className="mb-1 font-medium">{t('treatmentCharting.totalValue')}</h3>
-                                <p className="text-3xl font-semibold">{formatCurrency(totalCost, i18n.language)}</p>
+                                <p className="text-3xl font-semibold tracking-tight">{formatCurrency(totalCost, i18n.language)}</p>
                                 <p className="mt-2 text-sm">{t('treatmentCharting.totalValueDesc')}</p>
                                 <button
                                     type="button"
@@ -368,7 +368,7 @@ const TreatmentChartingPage = () => {
 
                     <section className={`${CARD} overflow-hidden`} aria-labelledby="treatment-history-heading">
                         <div className="border-b border-brand-light p-6">
-                            <h3 id="treatment-history-heading" className="text-lg font-semibold text-brand-dark">{t('treatmentCharting.history')}</h3>
+                            <h3 id="treatment-history-heading" className="text-lg font-medium text-brand-dark">{t('treatmentCharting.history')}</h3>
                         </div>
                         <div className="px-6 pt-4">
                             <ErrorNotice error={treatmentsError} title={t('treatmentCharting.errors.historyFailed')} onRetry={() => fetchTreatments(selectedPatient.hn)} />
@@ -387,13 +387,13 @@ const TreatmentChartingPage = () => {
                                     <table className="w-full border-collapse text-left">
                                         <thead className="bg-brand-light text-sm text-brand-dark">
                                             <tr>
-                                                <th scope="col" className="px-6 py-4 font-semibold">{t('treatmentCharting.table.date')}</th>
-                                                <th scope="col" className="px-6 py-4 font-semibold">{t('treatmentCharting.table.procedures')}</th>
-                                                <th scope="col" className="px-6 py-4 font-semibold">{t('treatmentCharting.table.teeth')}</th>
-                                                <th scope="col" className="px-6 py-4 font-semibold">{t('treatmentCharting.table.dentist')}</th>
-                                                <th scope="col" className="px-6 py-4 font-semibold">{t('treatmentCharting.table.status')}</th>
-                                                {canBill && <th scope="col" className="px-6 py-4 text-right font-semibold">{t('treatmentCharting.table.cost')}</th>}
-                                                <th scope="col" className="px-6 py-4 text-right font-semibold">{t('treatmentCharting.table.actions')}</th>
+                                                <th scope="col" className="px-6 py-4 font-medium">{t('treatmentCharting.table.date')}</th>
+                                                <th scope="col" className="px-6 py-4 font-medium">{t('treatmentCharting.table.procedures')}</th>
+                                                <th scope="col" className="px-6 py-4 font-medium">{t('treatmentCharting.table.teeth')}</th>
+                                                <th scope="col" className="px-6 py-4 font-medium">{t('treatmentCharting.table.dentist')}</th>
+                                                <th scope="col" className="px-6 py-4 font-medium">{t('treatmentCharting.table.status')}</th>
+                                                {canBill && <th scope="col" className="px-6 py-4 text-right font-medium">{t('treatmentCharting.table.cost')}</th>}
+                                                <th scope="col" className="px-6 py-4 text-right font-medium">{t('treatmentCharting.table.actions')}</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-brand-light">
@@ -415,7 +415,7 @@ const TreatmentChartingPage = () => {
                                     {treatments.map((treatment) => (
                                         <li key={treatment.id} className="rounded-xl border border-brand-light p-4">
                                             <div className="mb-2 flex items-center justify-between gap-2">
-                                                <span className="text-sm font-semibold text-brand-dark">{formatDate(treatment.treatmentDate, i18n.language)}</span>
+                                                <span className="text-sm font-medium text-brand-dark">{formatDate(treatment.treatmentDate, i18n.language)}</span>
                                                 <StatusBadge status={treatment.status} type="treatment" />
                                             </div>
                                             <div className="mb-2">{procedureChips(treatment)}</div>
@@ -442,7 +442,7 @@ const TreatmentChartingPage = () => {
             ) : (
                 <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-brand-light bg-white py-20">
                     <User className="mb-4 h-16 w-16 text-brand" aria-hidden="true" />
-                    <h3 className="text-lg font-semibold text-brand-dark">{t('treatmentCharting.noPatientSelected')}</h3>
+                    <h3 className="text-lg font-medium text-brand-dark">{t('treatmentCharting.noPatientSelected')}</h3>
                     <p className="mt-2 max-w-sm text-center text-body">{t('treatmentCharting.noPatientDesc')}</p>
                 </div>
             )}

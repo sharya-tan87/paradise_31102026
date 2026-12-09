@@ -49,10 +49,10 @@ module.exports = (sequelize, DataTypes) => {
             comment: 'Preferred appointment time slot'
         },
         serviceType: {
-            type: DataTypes.STRING(50),
+            type: DataTypes.STRING(100),
             allowNull: false,
             field: 'service_type',
-            comment: 'Type of dental service requested'
+            comment: 'Requested service: a services.name at booking time, or a legacy fixed type'
         },
         notes: {
             type: DataTypes.TEXT,

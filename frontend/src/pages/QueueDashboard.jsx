@@ -11,13 +11,14 @@ import ErrorNotice from '../components/ui/ErrorNotice';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, ICON_BUTTON, INPUT } from '../components/ui/styles';
 import { getAppointmentRequests } from '../services/api';
 import { formatDate, personName, toTime24h } from '../components/clinical/format';
-import { serviceLabelKey } from '../components/clinical/appointments';
+import useBookableServices from '../utils/useBookableServices';
 import { REQUEST_STATUSES } from '../components/clinical/status';
 
 const PAGE_SIZE = 10;
 
 const QueueDashboard = () => {
     const { t, i18n } = useTranslation();
+    const { labelFor: labelForService } = useBookableServices();
     const navigate = useNavigate();
 
     const [requests, setRequests] = useState([]);
@@ -64,10 +65,7 @@ const QueueDashboard = () => {
         navigate('/dashboard/treatments', { state: patientHN ? { patientHN } : { searchTerm: request.name } });
     };
 
-    const serviceLabel = (request) => {
-        const key = serviceLabelKey(request.serviceType);
-        return key ? t(key) : request.serviceType;
-    };
+    const serviceLabel = (request) => labelForService(request.serviceType);
 
     const preferredDate = (request) => formatDate(request.preferredDate, i18n.language);
     const preferredTime = (request) => toTime24h(request.preferredTime) || request.preferredTime;
@@ -117,31 +115,31 @@ const QueueDashboard = () => {
                         <table className="w-full border-collapse text-left">
                             <thead>
                                 <tr className="border-b border-brand-light bg-brand-light text-sm text-brand-dark">
-                                    <th scope="col" className="px-6 py-4 font-semibold">{t('queueDashboard.table.requestId')}</th>
-                                    <th scope="col" className="px-6 py-4 font-semibold">{t('queueDashboard.table.patient')}</th>
-                                    <th scope="col" className="px-6 py-4 font-semibold">{t('queueDashboard.table.contact')}</th>
-                                    <th scope="col" className="px-6 py-4 font-semibold">{t('queueDashboard.table.date')}</th>
-                                    <th scope="col" className="px-6 py-4 font-semibold">{t('queueDashboard.table.service')}</th>
-                                    <th scope="col" className="px-6 py-4 font-semibold">{t('queueDashboard.table.dentist')}</th>
-                                    <th scope="col" className="px-6 py-4 font-semibold">{t('queueDashboard.table.status')}</th>
-                                    <th scope="col" className="px-6 py-4 text-right font-semibold">{t('queueDashboard.table.actions')}</th>
+                                    <th scope="col" className="px-4 py-4 font-medium">{t('queueDashboard.table.requestId')}</th>
+                                    <th scope="col" className="px-4 py-4 font-medium">{t('queueDashboard.table.patient')}</th>
+                                    <th scope="col" className="px-4 py-4 font-medium">{t('queueDashboard.table.contact')}</th>
+                                    <th scope="col" className="px-4 py-4 font-medium">{t('queueDashboard.table.date')}</th>
+                                    <th scope="col" className="px-4 py-4 font-medium">{t('queueDashboard.table.service')}</th>
+                                    <th scope="col" className="px-4 py-4 font-medium">{t('queueDashboard.table.dentist')}</th>
+                                    <th scope="col" className="px-4 py-4 font-medium">{t('queueDashboard.table.status')}</th>
+                                    <th scope="col" className="px-4 py-4 text-right font-medium">{t('queueDashboard.table.actions')}</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-brand-light">
                                 {requests.map((request) => (
                                     <tr key={request.id} className="transition-colors hover:bg-brand-light/20">
-                                        <td className="px-6 py-4 text-sm font-medium text-body">{request.requestId}</td>
-                                        <td className="px-6 py-4 text-sm text-body">{request.name}</td>
-                                        <td className="px-6 py-4 text-sm text-body">
+                                        <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-body">{request.requestId}</td>
+                                        <td className="px-4 py-4 text-sm text-body">{request.name}</td>
+                                        <td className="px-4 py-4 text-sm text-body">
                                             <span className="block">{request.phone}</span>
                                             <span className="block text-xs">{request.email}</span>
                                         </td>
-                                        <td className="px-6 py-4 text-sm text-body">
+                                        <td className="px-4 py-4 text-sm text-body">
                                             <span className="block">{preferredDate(request)}</span>
                                             <span className="block text-xs">{preferredTime(request)}</span>
                                         </td>
-                                        <td className="px-6 py-4 text-sm text-body">{serviceLabel(request)}</td>
-                                        <td className="px-6 py-4 text-sm">
+                                        <td className="px-4 py-4 text-sm text-body">{serviceLabel(request)}</td>
+                                        <td className="px-4 py-4 text-sm">
                                             {request.appointment?.dentist ? (
                                                 <span className="inline-flex items-center gap-1 rounded-full bg-brand-light px-2.5 py-1 text-xs font-medium text-brand-dark">
                                                     <Stethoscope size={14} className="text-brand" aria-hidden="true" />
@@ -151,8 +149,8 @@ const QueueDashboard = () => {
                                                 <span className="text-xs text-body">-</span>
                                             )}
                                         </td>
-                                        <td className="px-6 py-4"><StatusBadge status={request.status} /></td>
-                                        <td className="px-6 py-4">{desktopActions(request)}</td>
+                                        <td className="px-4 py-4"><StatusBadge status={request.status} /></td>
+                                        <td className="px-4 py-4">{desktopActions(request)}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -165,8 +163,8 @@ const QueueDashboard = () => {
                         <li key={request.id} className={`${CARD} p-5`}>
                             <div className="mb-4 flex items-start justify-between gap-3">
                                 <div>
-                                    <span className="mb-2 inline-block rounded-full bg-brand-light px-2 py-0.5 text-xs font-semibold text-brand-dark">{request.requestId}</span>
-                                    <h2 className="font-semibold text-brand-dark">{request.name}</h2>
+                                    <span className="mb-2 inline-block rounded-full bg-brand-light px-2 py-0.5 text-xs font-medium text-brand-dark">{request.requestId}</span>
+                                    <h2 className="font-medium text-brand-dark">{request.name}</h2>
                                 </div>
                                 <StatusBadge status={request.status} />
                             </div>
@@ -223,7 +221,7 @@ const QueueDashboard = () => {
         <DashboardLayout title={t('queueDashboard.title')}>
             <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
-                    <h1 className="text-2xl font-semibold text-brand-dark sm:text-3xl">{t('queueDashboard.header')}</h1>
+                    <h1 className="text-2xl font-semibold tracking-tight text-brand-dark sm:text-3xl">{t('queueDashboard.header')}</h1>
                     <p className="mt-1 text-body">{t('queueDashboard.subtitle')}</p>
                 </div>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">

@@ -1,0 +1,302 @@
+{
+  "slug": "post-and-core",
+  "title": "Post and Core",
+  "excerpt": "A post and core is a supporting post placed inside a tooth that has had root canal treatment. Think of it like driving foundation piles before building a house: the crown is then fixed onto the post, protecting what remains of the tooth from breaking or cracking.",
+  "metaDescription": "A post and core anchors a crown in a root-canal-treated tooth and helps prevent fractures. Learn the types, the procedure, prices and common questions.",
+  "category": "restorative",
+  "publishedAt": "2026-12-03",
+  "coverImage": {
+    "src": "img/blog/post-and-core/image7.jpg",
+    "alt": "Cross-section illustration of a root-canal-treated tooth with a post inside the root for added strength and a crown fitted on top"
+  },
+  "blocks": [
+    {
+      "type": "paragraph",
+      "content": [
+        "A post and core is a supporting post placed inside a tooth that has had root canal treatment. Think of it like driving foundation piles before building a house: the crown is then fixed onto the post, protecting what remains of the tooth from breaking or cracking."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "In some cases, once root canal treatment is finished, your dentist may recommend a post before the crown is made. This is because so little tooth structure is left that it isn't strong enough to hold a crown on its own. To prepare the tooth for the post, the dentist drills a channel into the (already root-canal-treated) root."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Once the post is ready, it is bonded to the tooth with a dental cement made specifically for use in the mouth. The post is then shaped so the crown can grip it securely, and the crown is made after that."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "What types of posts are there?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Placing a post as a core or rod inside the root strengthens the tooth and rebuilds the tooth structure that has been lost, so the crown holds more firmly. There are 2 types:"
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "1. Prefabricated post (fiber post)"
+    },
+    {
+      "type": "image",
+      "src": "img/blog/post-and-core/image3.jpg",
+      "alt": "Four-step sequence of restoring a broken front tooth: the tooth before treatment, a white fiber post placed in the root, the core build-up, and the tooth after the crown is fitted"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Usually made of fiber, this type of post can be completed in a single visit, so you don't need to come back several times. Its advantages are convenience, speed, a color that isn't opaque, and a lower chance of root fracture than a metal post."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Fiber posts come in small, medium and large sizes, chosen to suit each patient's root, which differs from person to person."
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/post-and-core/image4.jpg",
+      "alt": "Prefabricated fiber posts in three sizes, marked with yellow, red and blue rings"
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "2. Metal post"
+    },
+    {
+      "type": "image",
+      "src": "img/blog/post-and-core/image2.jpg",
+      "alt": "Before and after: top, a metal post in the root of a front tooth; bottom, the same tooth after a crown has been placed over the post"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "This post is made of metal. Once the dentist has prepared the tooth, an impression is taken and sent to the lab to make the post, and you are booked for a second visit to have it fixed in place. It suits people with very little tooth structure left, or cases where a prefabricated post can't be used. It takes 2 visits to complete. The color isn't as attractive (it doesn't match natural teeth), but it will be covered by a crown anyway."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "How a post is placed"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Once root canal treatment is finished, placing a post may involve the following steps:"
+      ]
+    },
+    {
+      "type": "list",
+      "ordered": true,
+      "items": [
+        [
+          "The dentist assesses the tooth and its X-rays to decide whether root canal treatment combined with a post is appropriate."
+        ],
+        [
+          "If it is suitable, the dentist gives a local anesthetic so you don't feel pain."
+        ],
+        [
+          "Once the anesthetic takes effect, the dentist shapes the top of the tooth to prepare it for a crown and prepares the inside of the root for the post."
+        ],
+        [
+          "The dentist takes an impression of the root so the post can be made in a dental lab."
+        ],
+        [
+          "In the meantime, the dentist fits a temporary post and a temporary crown."
+        ],
+        [
+          "When the permanent post is ready, you return to have the permanent post and crown fitted, which sit more closely within the root canal."
+        ]
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/post-and-core/image6.jpg",
+      "alt": "Before and after: top, several upper front teeth with little tooth structure left; bottom, the same teeth after metal posts and cores were placed in preparation for crowns"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Post and core prices"
+    },
+    {
+      "type": "priceList",
+      "items": [
+        {
+          "label": "Fiber post",
+          "price": "4,000 baht"
+        },
+        {
+          "label": "Metal post",
+          "price": "4,000-4,500 baht"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Benefits of a post"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "It strengthens the tooth and bonds the core material firmly enough to withstand chewing forces, preventing the little remaining tooth structure from breaking easily, especially in teeth that take a lot of chewing pressure."
+        ],
+        [
+          "It helps hold the crown in place so it doesn't come loose or break easily."
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Who needs a post?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "As mentioned above, a post is one of the steps for people who have had root canal treatment, but not everyone who has a root canal needs a post. You may need one if:"
+      ]
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "More than half of the tooth structure has been lost after root canal treatment"
+        ],
+        [
+          "The tooth is deeply damaged but not so badly that it has to be extracted"
+        ],
+        [
+          "Decay has gone too far to be treated with a filling alone"
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Frequently asked questions about posts"
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Can I have braces after getting a post?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "If the post is followed by a temporary crown, you can have orthodontic treatment as usual, because a post doesn't affect how teeth move. If you plan to have braces after root canal treatment or a post, let your dentist know before treatment begins."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Does getting a post hurt?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "You may feel some discomfort, but the dentist gives a local anesthetic, so there's no need to worry too much about pain."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "How is a post different from a dental implant?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Many people confuse posts with dental implants because both seem to support a tooth. In fact, they are quite different:"
+      ]
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          {
+            "text": "Post:",
+            "bold": true
+          },
+          " strengthens the root of a tooth so you can keep your own tooth."
+        ],
+        [
+          {
+            "text": "Dental implant:",
+            "bold": true
+          },
+          " a metal post or framework placed in the jawbone beneath the gum to replace a natural tooth that has been extracted."
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Your dentists"
+    },
+    {
+      "type": "image",
+      "src": "img/blog/post-and-core/image1.jpg",
+      "alt": "Female dentist profile with details of her education and training in prosthodontics, dental implants and orthodontics"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "text": "Dr. Kansiri Jituea-areekul (Dr. Gift)",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Working days: Wednesday and Friday"
+        ],
+        [
+          "Working hours: 10:00 to 16:00"
+        ]
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/post-and-core/image5.jpg",
+      "alt": "Female dentist profile with details of her education in prosthodontics and her orthodontic training"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "text": "Dr. Saranya Wongsakulthiti (Dr. Prin)",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Schedule: Tuesday and Thursday"
+        ],
+        [
+          "Working hours: 10:00 to 16:00"
+        ]
+      ]
+    }
+  ]
+}

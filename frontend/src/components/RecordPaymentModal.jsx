@@ -93,19 +93,19 @@ const RecordPaymentModal = ({ isOpen, onClose, invoice, onSuccess }) => {
                     <dl className="p-4 rounded-lg border border-brand-light space-y-2 text-body">
                         <div className="flex justify-between gap-4">
                             <dt>{t('billingPage.payment.patient')}</dt>
-                            <dd className="font-semibold text-right">{invoice.patient?.firstName} {invoice.patient?.lastName}</dd>
+                            <dd className="font-medium text-right">{invoice.patient?.firstName} {invoice.patient?.lastName}</dd>
                         </div>
                         <div className="flex justify-between gap-4">
                             <dt>{t('billingPage.invoice.total')}</dt>
-                            <dd className="font-mono">{formatTHB(totalAmount)}</dd>
+                            <dd className="tabular-nums">{formatTHB(totalAmount)}</dd>
                         </div>
                         <div className="flex justify-between gap-4">
                             <dt>{t('billingPage.invoice.paid')}</dt>
-                            <dd className="font-mono">{formatTHB(amountPaid)}</dd>
+                            <dd className="tabular-nums">{formatTHB(amountPaid)}</dd>
                         </div>
-                        <div className="flex justify-between gap-4 pt-2 border-t border-brand-light font-semibold text-brand-dark">
+                        <div className="flex justify-between gap-4 pt-2 border-t border-brand-light font-medium text-brand-dark">
                             <dt>{t('billingPage.invoice.balance')}</dt>
-                            <dd className="font-mono">{formatTHB(balance)}</dd>
+                            <dd className="tabular-nums">{formatTHB(balance)}</dd>
                         </div>
                     </dl>
 
@@ -125,7 +125,7 @@ const RecordPaymentModal = ({ isOpen, onClose, invoice, onSuccess }) => {
                                     aria-invalid={Boolean(errors.amount)}
                                     aria-describedby={errors.amount ? 'payment-amount-error' : undefined}
                                     {...register('amount')}
-                                    className={`${INPUT} font-mono ${errors.amount ? INPUT_INVALID : ''}`}
+                                    className={`${INPUT} tabular-nums ${errors.amount ? INPUT_INVALID : ''}`}
                                 />
                                 {errors.amount && <p id="payment-amount-error" className={FIELD_ERROR}>{errors.amount.message}</p>}
                             </div>

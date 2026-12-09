@@ -5,7 +5,7 @@ import Modal from './ui/Modal';
 import StatusBadge from './StatusBadge';
 import { BUTTON_SECONDARY } from './ui/styles';
 import { formatDate, formatDateTime, personName, toTime24h } from './clinical/format';
-import { serviceLabelKey } from './clinical/appointments';
+import useBookableServices from '../utils/useBookableServices';
 
 const ICON_CLASS = 'mt-0.5 h-5 w-5 shrink-0 text-brand';
 
@@ -14,7 +14,7 @@ const Detail = ({ icon, label, children }) => (
         {icon}
         <div>
             <dt className="text-xs text-body">{label}</dt>
-            <dd className="text-sm font-medium text-brand-dark">{children}</dd>
+            <dd className="text-sm text-brand-dark">{children}</dd>
         </div>
     </div>
 );
@@ -22,9 +22,9 @@ const Detail = ({ icon, label, children }) => (
 /** Read-only details of an appointment request from the queue. */
 const ViewDetailsModal = ({ isOpen, onClose, request }) => {
     const { t, i18n } = useTranslation();
+    const { labelFor: serviceLabel } = useBookableServices();
     if (!request) return null;
 
-    const serviceKey = serviceLabelKey(request.serviceType);
     const dentist = request.appointment?.dentist;
 
     return (
@@ -41,7 +41,7 @@ const ViewDetailsModal = ({ isOpen, onClose, request }) => {
                 </div>
 
                 <section>
-                    <h3 className="mb-4 border-b border-brand-light pb-2 text-sm font-semibold uppercase tracking-wider text-brand-dark">
+                    <h3 className="mb-4 border-b border-brand-light pb-2 text-sm font-medium uppercase tracking-wide text-brand-dark">
                         {t('viewDetails.patientInfo')}
                     </h3>
                     <dl className="grid grid-cols-1 gap-4">
@@ -52,7 +52,7 @@ const ViewDetailsModal = ({ isOpen, onClose, request }) => {
                 </section>
 
                 <section>
-                    <h3 className="mb-4 border-b border-brand-light pb-2 text-sm font-semibold uppercase tracking-wider text-brand-dark">
+                    <h3 className="mb-4 border-b border-brand-light pb-2 text-sm font-medium uppercase tracking-wide text-brand-dark">
                         {t('viewDetails.preferences')}
                     </h3>
                     <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -63,7 +63,7 @@ const ViewDetailsModal = ({ isOpen, onClose, request }) => {
                             {toTime24h(request.preferredTime) || request.preferredTime || '-'}
                         </Detail>
                         <Detail icon={<FileText className={ICON_CLASS} aria-hidden="true" />} label={t('viewDetails.serviceType')}>
-                            {serviceKey ? t(serviceKey) : request.serviceType}
+                            {serviceLabel(request.serviceType)}
                         </Detail>
                         {dentist && (
                             <Detail icon={<Stethoscope className={ICON_CLASS} aria-hidden="true" />} label={t('viewDetails.dentist')}>
@@ -75,7 +75,7 @@ const ViewDetailsModal = ({ isOpen, onClose, request }) => {
 
                 {request.notes && (
                     <section>
-                        <h3 className="mb-4 border-b border-brand-light pb-2 text-sm font-semibold uppercase tracking-wider text-brand-dark">
+                        <h3 className="mb-4 border-b border-brand-light pb-2 text-sm font-medium uppercase tracking-wide text-brand-dark">
                             {t('viewDetails.notes')}
                         </h3>
                         <p className="whitespace-pre-line rounded-lg border border-brand-light bg-brand-light/30 p-4 text-sm text-body">{request.notes}</p>

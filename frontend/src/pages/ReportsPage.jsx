@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import {
-    FileText, Download, Calendar, FileSpreadsheet, File, Loader2, DollarSign, TrendingUp, AlertCircle
+    FileText, Download, Calendar, FileSpreadsheet, File, Loader2, DollarSign, TrendingUp, AlertCircle, CheckCircle
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import DashboardLayout from '../components/DashboardLayout';
 import { BUTTON_PRIMARY, CARD, FIELD_ERROR, INPUT, INPUT_INVALID, LABEL } from '../components/ui/styles';
 import api from '../services/api';
-import { toLocalDateString, todayLocal } from '../utils/date';
+import { clinicNow, toLocalDateString, todayLocal } from '../utils/date';
 
 const REPORT_DEFINITIONS = [
     { id: 'p-and-l', icon: <DollarSign className="h-5 w-5 text-brand" aria-hidden="true" /> },
@@ -20,7 +20,7 @@ const FORMATS = [
 ];
 
 const oneMonthAgo = () => {
-    const date = new Date();
+    const date = clinicNow();
     date.setMonth(date.getMonth() - 1);
     return toLocalDateString(date);
 };
@@ -42,13 +42,14 @@ const optionClass = (selected) => `flex items-center gap-3 p-4 rounded-xl border
     }`;
 
 const ReportsPage = () => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const [selectedReport, setSelectedReport] = useState('p-and-l');
     const [startDate, setStartDate] = useState(oneMonthAgo);
     const [endDate, setEndDate] = useState(todayLocal);
     const [format, setFormat] = useState('pdf');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [downloaded, setDownloaded] = useState('');
 
     const rangeError = startDate && endDate && startDate > endDate ? t('reportsPage.errors.dateRange') : '';
     const missingDates = !startDate || !endDate;
@@ -58,12 +59,16 @@ const ReportsPage = () => {
         if (rangeError || missingDates) return;
         setLoading(true);
         setError('');
+        setDownloaded('');
         try {
             const response = await api.get(`/reports/${selectedReport}`, {
-                params: { startDate, endDate, format },
+                // The file is written in the language the manager is using (the API defaults to Thai).
+                params: { startDate, endDate, format, lang: i18n.language?.startsWith('en') ? 'en' : 'th' },
                 responseType: 'blob'
             });
-            saveBlob(response.data, `${selectedReport}_${startDate}_${endDate}.${format}`);
+            const filename = `${selectedReport}_${startDate}_${endDate}.${format}`;
+            saveBlob(response.data, filename);
+            setDownloaded(filename);
         } catch (err) {
             setError(err.message || t('reportsPage.errors.generateFailed'));
         } finally {
@@ -77,7 +82,7 @@ const ReportsPage = () => {
         <DashboardLayout title={t('reportsPage.title')}>
             <div className="flex flex-col h-full">
                 <div className="mb-8">
-                    <h1 className="text-3xl font-bold text-brand-dark flex items-center gap-3">
+                    <h1 className="text-3xl font-semibold tracking-tight text-brand-dark flex items-center gap-3">
                         <FileText className="text-brand" aria-hidden="true" />
                         {t('reportsPage.title')}
                     </h1>
@@ -86,7 +91,7 @@ const ReportsPage = () => {
 
                 <form onSubmit={handleGenerateReport} className={`${CARD} p-6 space-y-6`} noValidate>
                     <fieldset>
-                        <legend className="block text-sm font-semibold text-brand-dark mb-3">{t('reportsPage.selectType')}</legend>
+                        <legend className="block text-sm font-medium text-brand-dark mb-3">{t('reportsPage.selectType')}</legend>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             {REPORT_DEFINITIONS.map(({ id, icon }) => {
                                 const selected = selectedReport === id;
@@ -102,7 +107,7 @@ const ReportsPage = () => {
                                         />
                                         <span className="flex items-center gap-3">
                                             <span className="p-2 rounded-lg bg-brand-light">{icon}</span>
-                                            <span className="font-semibold text-brand-dark">{t(`reportsPage.types.${id}.name`)}</span>
+                                            <span className="font-medium text-brand-dark">{t(`reportsPage.types.${id}.name`)}</span>
                                         </span>
                                         <span className="text-sm text-body">{t(`reportsPage.types.${id}.desc`)}</span>
                                     </label>
@@ -148,7 +153,7 @@ const ReportsPage = () => {
                     </div>
 
                     <fieldset>
-                        <legend className="block text-sm font-semibold text-brand-dark mb-3">{t('reportsPage.exportFormat')}</legend>
+                        <legend className="block text-sm font-medium text-brand-dark mb-3">{t('reportsPage.exportFormat')}</legend>
                         <div className="flex flex-wrap gap-4">
                             {FORMATS.map(({ id, label, icon }) => (
                                 <label key={id} className={optionClass(format === id)}>
@@ -161,11 +166,18 @@ const ReportsPage = () => {
                                         className="h-4 w-4 text-brand focus:ring-brand"
                                     />
                                     {icon}
-                                    <span className="font-semibold text-brand-dark">{label}</span>
+                                    <span className="font-medium text-brand-dark">{label}</span>
                                 </label>
                             ))}
                         </div>
                     </fieldset>
+
+                    {downloaded && (
+                        <div role="status" className="p-4 rounded-lg border border-status-success bg-white text-status-success flex items-center gap-3">
+                            <CheckCircle size={20} aria-hidden="true" />
+                            {t('reportsPage.downloaded', { filename: downloaded })}
+                        </div>
+                    )}
 
                     {error && (
                         <div role="alert" className="p-4 rounded-lg border border-status-danger bg-white text-status-danger flex items-center gap-3">
@@ -183,7 +195,7 @@ const ReportsPage = () => {
                 </form>
 
                 <section className="mt-8 bg-brand-light/40 rounded-xl p-6 border border-brand-light">
-                    <h2 className="font-semibold text-brand-dark mb-2">{t('reportsPage.about', { name: selectedReportName })}</h2>
+                    <h2 className="font-medium text-brand-dark mb-2">{t('reportsPage.about', { name: selectedReportName })}</h2>
                     <p className="text-body text-sm">{t(`reportsPage.descriptions.${selectedReport}`)}</p>
                 </section>
             </div>

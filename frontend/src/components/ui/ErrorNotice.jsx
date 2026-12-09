@@ -20,7 +20,7 @@ const ErrorNotice = ({ error, title, onRetry, onDismiss }) => {
         <div role="alert" className="mb-6 flex items-start gap-3 rounded-xl border border-status-danger/40 bg-white p-4 text-status-danger">
             <AlertCircle size={22} className="mt-0.5 shrink-0" aria-hidden="true" />
             <div className="flex-1">
-                {title && <p className="font-semibold">{title}</p>}
+                {title && <p className="font-medium">{title}</p>}
                 {message && <p className={title ? 'text-sm' : 'font-medium'}>{message}</p>}
                 {details.length > 0 && (
                     <ul className="mt-1 list-disc pl-5 text-sm">

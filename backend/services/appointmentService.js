@@ -1,7 +1,8 @@
 /**
  * Appointment scheduling rules shared by the calendar and the request-confirmation flow:
- * the end must be after the start, an assigned dentist must be an active dentist, and a dentist
- * cannot hold two overlapping active appointments.
+ * the end must be after the start, an assigned dentist must be an active dentist, neither a dentist
+ * nor a patient can hold two overlapping active appointments, and the status only moves along
+ * STATUS_TRANSITIONS.
  *
  * Callers pass a transaction: the dentist's user row is locked while checking for overlaps, which
  * serialises concurrent bookings for the same dentist.
@@ -18,7 +19,28 @@ const USER_PUBLIC_ATTRIBUTES = ['id', 'username', 'firstName', 'lastName', 'role
 /** Statuses that occupy the dentist's time. */
 const BLOCKING_STATUSES = ['scheduled', 'confirmed', 'in-progress', 'completed'];
 
-const SCHEDULE_FIELDS = ['appointmentDate', 'startTime', 'endTime', 'dentistId', 'status'];
+/**
+ * Allowed status changes (same status is always allowed). A visit moves forward
+ * scheduled -> confirmed (checked in) -> in-progress -> completed; a step can be undone, a
+ * cancelled or missed appointment can only be re-booked, and a completed one can only be re-opened.
+ */
+const STATUS_TRANSITIONS = {
+    scheduled: ['confirmed', 'in-progress', 'completed', 'cancelled', 'no-show'],
+    confirmed: ['scheduled', 'in-progress', 'completed', 'cancelled', 'no-show'],
+    'in-progress': ['scheduled', 'confirmed', 'completed', 'cancelled'],
+    completed: ['in-progress'],
+    cancelled: ['scheduled', 'confirmed'],
+    'no-show': ['scheduled', 'confirmed', 'cancelled']
+};
+
+const assertStatusTransition = (from, to) => {
+    if (from === to || (STATUS_TRANSITIONS[from] || []).includes(to)) {
+        return;
+    }
+    throw conflict(`An appointment that is ${from} cannot be changed to ${to}`, 'APPOINTMENT_STATUS_TRANSITION_INVALID');
+};
+
+const SCHEDULE_FIELDS = ['patientHN', 'appointmentDate', 'startTime', 'endTime', 'dentistId', 'status'];
 
 const appointmentIncludes = () => [
     { model: Patient, as: 'patient', attributes: ['hn', 'firstName', 'lastName', 'phone'] },
@@ -82,13 +104,39 @@ const assertNoOverlap = async ({ id, dentistId, appointmentDate, startTime, endT
     }
 };
 
+/** A patient cannot be booked into two overlapping appointments, whoever the dentists are. */
+const assertPatientFree = async ({ id, patientHN, appointmentDate, startTime, endTime }, transaction) => {
+    const where = {
+        patientHN,
+        appointmentDate,
+        active: true,
+        status: { [Op.in]: BLOCKING_STATUSES },
+        startTime: { [Op.lt]: endTime },
+        endTime: { [Op.gt]: startTime }
+    };
+    if (id) {
+        where.id = { [Op.ne]: id };
+    }
+    const clash = await Appointment.findOne({ where, attributes: ['id', 'startTime', 'endTime'], transaction });
+    if (clash) {
+        throw conflict(
+            `The patient already has an appointment from ${hhmm(clash.startTime)} to ${hhmm(clash.endTime)} on this date`,
+            'APPOINTMENT_PATIENT_BUSY'
+        );
+    }
+};
+
 const validateSchedule = async (appointment, transaction) => {
     assertTimeOrder(appointment.startTime, appointment.endTime);
+    const blocking = BLOCKING_STATUSES.includes(appointment.status);
+    if (blocking) {
+        await assertPatientFree(appointment, transaction);
+    }
     if (!appointment.dentistId) {
         return;
     }
     await assertActiveDentist(appointment.dentistId, { transaction, lock: true });
-    if (BLOCKING_STATUSES.includes(appointment.status)) {
+    if (blocking) {
         await assertNoOverlap(appointment, transaction);
     }
 };
@@ -115,9 +163,13 @@ const updateAppointment = async (appointment, changes, { userId, transaction }) 
     if (changes.patientHN && changes.patientHN !== appointment.patientHN) {
         await assertPatientExists(changes.patientHN, transaction);
     }
+    if (changes.status) {
+        assertStatusTransition(appointment.status, changes.status);
+    }
     if (SCHEDULE_FIELDS.some((field) => field in changes)) {
         const merged = {
             id: appointment.id,
+            patientHN: appointment.patientHN,
             appointmentDate: appointment.appointmentDate,
             startTime: hhmm(appointment.startTime),
             endTime: hhmm(appointment.endTime),
@@ -133,6 +185,7 @@ const updateAppointment = async (appointment, changes, { userId, transaction }) 
 module.exports = {
     USER_PUBLIC_ATTRIBUTES,
     BLOCKING_STATUSES,
+    STATUS_TRANSITIONS,
     appointmentIncludes,
     assertActiveDentist,
     createAppointment,

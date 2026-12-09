@@ -5,6 +5,8 @@ const { Op } = require('sequelize');
 const { User, TokenBlacklist, RefreshToken, sequelize } = require('../models');
 const { security } = require('../config/business');
 const logger = require('../utils/logger');
+const { recordAudit } = require('../services/auditService');
+const { isDatabaseUnavailable, DATABASE_UNAVAILABLE_BODY } = require('../utils/errorCodes');
 
 // Single source of truth for token lifetimes. The refresh token's DB expiry is
 // taken from the signed token itself, so the two can never disagree.
@@ -120,15 +122,21 @@ exports.login = async (req, res) => {
 
         if (!user || !user.active) {
             logger.warn('Login failed: unknown or deactivated account', { ip: req.ip });
+            // An unknown username is not stored: it may be a mistyped password.
+            recordAudit(req, user
+                ? { action: 'LOGIN_FAILURE', entityType: 'user', entityId: user.id, actor: user, metadata: { reason: 'inactive' } }
+                : { action: 'LOGIN_FAILURE', entityType: 'user', actor: null, metadata: { reason: 'unknown_user' } });
             return sendError(res, 401, INVALID_CREDENTIALS);
         }
         if (isLocked(user)) {
             logger.warn('Login rejected: account locked', { userId: user.id, ip: req.ip });
+            recordAudit(req, { action: 'LOGIN_FAILURE', entityType: 'user', entityId: user.id, actor: user, metadata: { reason: 'locked' } });
             return sendError(res, 401, INVALID_CREDENTIALS);
         }
         if (!passwordMatches) {
             await recordFailedAttempt(user.id);
             logger.warn('Login failed: wrong password', { userId: user.id, ip: req.ip });
+            recordAudit(req, { action: 'LOGIN_FAILURE', entityType: 'user', entityId: user.id, actor: user, metadata: { reason: 'wrong_password' } });
             return sendError(res, 401, INVALID_CREDENTIALS);
         }
 
@@ -138,10 +146,14 @@ exports.login = async (req, res) => {
 
         const tokens = await issueTokenPair(user);
         logger.info('User logged in', { userId: user.id });
+        recordAudit(req, { action: 'LOGIN_SUCCESS', entityType: 'user', entityId: user.id, actor: user });
 
         return res.status(200).json({ success: true, ...tokens, user: toPublicUser(user) });
     } catch (error) {
         logger.error('Login error', { error: error.message, stack: error.stack });
+        if (isDatabaseUnavailable(error)) {
+            return res.status(503).json({ ...DATABASE_UNAVAILABLE_BODY });
+        }
         return sendError(res, 500, SERVER_ERROR);
     }
 };
@@ -223,6 +235,7 @@ exports.logout = async (req, res) => {
             await RefreshToken.revokeUserToken(req.user.userId, refreshToken);
         }
         logger.info('User logged out', { userId: req.user.userId });
+        recordAudit(req, { action: 'LOGOUT', entityType: 'user', entityId: req.user.userId });
         return res.status(200).json({ success: true, message: 'Logged out successfully' });
     } catch (error) {
         logger.error('Logout error', { error: error.message, stack: error.stack });
@@ -239,6 +252,7 @@ exports.logoutAll = async (req, res) => {
         await TokenBlacklist.blacklist(req.token, req.tokenExpiresAt);
         const revokedCount = await RefreshToken.revokeAllUserTokens(req.user.userId);
         logger.info('User logged out from all devices', { userId: req.user.userId, revokedCount });
+        recordAudit(req, { action: 'LOGOUT_ALL', entityType: 'user', entityId: req.user.userId, metadata: { revokedSessions: revokedCount } });
         return res.status(200).json({
             success: true,
             message: 'Logged out from all devices successfully',
@@ -254,3 +268,7 @@ exports.logoutAll = async (req, res) => {
  * GET /api/auth/me
  */
 exports.me = (req, res) => res.status(200).json({ success: true, user: req.user });
+
+// Shared with controllers/accountController.js (self-registration answers like login).
+exports.issueTokenPair = issueTokenPair;
+exports.toPublicUser = toPublicUser;

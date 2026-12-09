@@ -3,7 +3,7 @@ import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { Save, Loader2, User, Award, GraduationCap, Stethoscope, Plus, Trash2, Clock, BadgeCheck, Camera, FileText } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Modal from './ui/Modal';
-import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, ICON_BUTTON, INPUT, LABEL } from './ui/styles';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, ICON_BUTTON, INPUT, INPUT_INVALID, LABEL } from './ui/styles';
 import { getDentistProfileByUserId, upsertDentistProfile, getServices, getSpecializations } from '../services/api';
 import { IMAGE_ACCEPT, assetUrl, imageFileError, localeFor } from './clinical/format';
 import { CLINIC_CLOSE, CLINIC_OPEN } from './clinical/appointments';
@@ -52,7 +52,7 @@ const toggleValue = (values = [], value) =>
 const Section = ({ icon, title, action = null, children }) => (
     <section className="rounded-xl border border-brand-light p-4">
         <div className="mb-4 flex items-center justify-between gap-3">
-            <h3 className="flex items-center gap-2 font-semibold text-brand-dark">
+            <h3 className="flex items-center gap-2 font-medium text-brand-dark">
                 <span className="text-brand" aria-hidden="true">{icon}</span>
                 {title}
             </h3>
@@ -77,7 +77,7 @@ const DentistProfileDialog = ({ onClose, onSaved, userId, userName }) => {
     const [previewUrl, setPreviewUrl] = useState(null);
     const [imageError, setImageError] = useState(null);
 
-    const { register, handleSubmit, reset, control, setValue, formState: { isSubmitting } } = useForm({
+    const { register, handleSubmit, reset, control, setValue, getValues, formState: { errors, isSubmitting } } = useForm({
         defaultValues: DEFAULT_VALUES,
     });
     const { fields: certFields, append: appendCert, remove: removeCert } = useFieldArray({ control, name: 'certificates' });
@@ -351,7 +351,21 @@ const DentistProfileDialog = ({ onClose, onSaved, userId, userName }) => {
                             </div>
                             <div>
                                 <label htmlFor={fieldId('end')} className={LABEL}>{t('dentistProfile.form.endTime')}</label>
-                                <input id={fieldId('end')} type="time" {...register('workingHours.end')} className={INPUT} />
+                                <input
+                                    id={fieldId('end')}
+                                    type="time"
+                                    {...register('workingHours.end', {
+                                        // Same rule as the server: the day must end after it starts ("HH:mm" compares as text)
+                                        validate: (end) => !end || !getValues('workingHours.start') || end > getValues('workingHours.start')
+                                            || t('dentistProfile.errors.hoursOrder'),
+                                    })}
+                                    aria-invalid={Boolean(errors.workingHours?.end)}
+                                    aria-describedby={errors.workingHours?.end ? fieldId('end-error') : undefined}
+                                    className={`${INPUT} ${errors.workingHours?.end ? INPUT_INVALID : ''}`}
+                                />
+                                {errors.workingHours?.end && (
+                                    <p id={fieldId('end-error')} className={FIELD_ERROR}>{errors.workingHours.end.message}</p>
+                                )}
                             </div>
                         </div>
                     </Section>

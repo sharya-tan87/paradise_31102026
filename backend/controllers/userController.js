@@ -5,12 +5,15 @@ const { detectImageType, storeImage, removeStoredImage } = require('../middlewar
 const { passwordSchema } = require('../utils/passwordGenerator');
 const { toDetails, sendValidationError } = require('../utils/validation');
 const logger = require('../utils/logger');
+const { recordAudit } = require('../services/auditService');
 
 const PROFILE_IMAGE_FOLDER = 'profiles';
 
 const STAFF_DIRECTORY_ROLES = ['manager', 'admin'];
 const DIRECTORY_ATTRIBUTES = ['id', 'username', 'email', 'role', 'firstName', 'lastName', 'active', 'created_at'];
 const DENTIST_OPTION_ATTRIBUTES = ['id', 'username', 'firstName', 'lastName'];
+const PORTAL_LINK_ROLES = ['staff', 'dentist'];
+const PORTAL_ACCOUNT_ATTRIBUTES = ['id', 'username', 'firstName', 'lastName', 'email'];
 const PROFILE_ATTRIBUTES = ['id', 'username', 'email', 'role', 'firstName', 'lastName', 'imagePath', 'created_at'];
 
 const listQuerySchema = Joi.object({
@@ -54,11 +57,22 @@ const listUsers = async (req, res) => {
     if (details) return sendValidationError(res, details);
 
     const fullDirectory = STAFF_DIRECTORY_ROLES.includes(req.user.role);
-    if (!fullDirectory && value.role !== undefined && value.role !== 'dentist') {
+    // Staff and dentists register patients, so they may pick a patient's portal account to link.
+    const portalAccounts = !fullDirectory && value.role === 'patient' && PORTAL_LINK_ROLES.includes(req.user.role);
+    if (!fullDirectory && !portalAccounts && value.role !== undefined && value.role !== 'dentist') {
         return sendError(res, 403, 'You may only list dentists');
     }
 
     try {
+        if (portalAccounts) {
+            const accounts = await User.findAll({
+                where: { role: 'patient', active: true },
+                attributes: PORTAL_ACCOUNT_ATTRIBUTES,
+                order: [['username', 'ASC']]
+            });
+            return res.status(200).json({ success: true, data: accounts });
+        }
+
         const users = fullDirectory
             ? await User.findAll({
                 where: value.role ? { role: value.role } : {},
@@ -145,6 +159,7 @@ const updateUserProfile = async (req, res) => {
         }
 
         const previousImagePath = user.imagePath;
+        const before = { username: user.username, email: user.email, imagePath: user.imagePath };
         await sequelize.transaction(async (transaction) => {
             await user.update(updates, { transaction });
             if (changingPassword) {
@@ -152,6 +167,15 @@ const updateUserProfile = async (req, res) => {
             }
         });
         committed = true;
+
+        const profileFields = Object.keys(updates)
+            .filter((field) => field !== 'password_hash' && updates[field] !== before[field]);
+        if (profileFields.length > 0) {
+            recordAudit(req, { action: 'UPDATE', entityType: 'user', entityId: user.id, before, after: updates, fields: profileFields });
+        }
+        if (changingPassword) {
+            recordAudit(req, { action: 'PASSWORD_CHANGE', entityType: 'user', entityId: user.id });
+        }
 
         if (newImagePath && previousImagePath) {
             await removeProfileImage(previousImagePath);

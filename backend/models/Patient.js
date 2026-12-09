@@ -44,6 +44,11 @@ function encryptedAttribute(field, allowNull, afterSet) {
 
 module.exports = (sequelize) => {
     class Patient extends Model {
+        static associate(models) {
+            Patient.belongsTo(models.User, { foreignKey: 'userId', as: 'portalUser', onDelete: 'SET NULL' });
+            models.User.hasOne(Patient, { foreignKey: 'userId', as: 'patientRecord', onDelete: 'SET NULL' });
+        }
+
         /**
          * Keyed hash of the phone normalised to digits only, for exact-match
          * lookup: `Patient.findAll({ where: { phoneHash: Patient.hashPhone(q) } })`.
@@ -145,6 +150,17 @@ module.exports = (sequelize) => {
         active: {
             type: DataTypes.BOOLEAN,
             defaultValue: true
+        },
+        // Patient-portal login allowed to see this record (role `patient`, at most one record per
+        // user). Set by staff through PATCH /api/patients/:hn; null when the patient has no account.
+        userId: {
+            type: DataTypes.UUID,
+            allowNull: true,
+            unique: 'patients_user_id_unique',
+            references: {
+                model: 'Users',
+                key: 'id'
+            }
         }
     }, {
         sequelize,

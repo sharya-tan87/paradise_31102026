@@ -4,7 +4,9 @@ const {
     listInventory,
     createItem,
     updateItem,
-    deleteItem
+    deleteItem,
+    recordMovement,
+    listMovements
 } = require('../controllers/inventoryController');
 const authenticate = require('../middleware/authenticate');
 const authorizeRole = require('../middleware/authorizeRole');
@@ -22,5 +24,11 @@ router.patch('/:id', updateItem);
 
 // DELETE /api/inventory/:id
 router.delete('/:id', deleteItem);
+
+// Stock in / out / count adjustment, and an item's movement history
+// POST /api/inventory/:id/movements
+router.post('/:id/movements', recordMovement);
+// GET /api/inventory/:id/movements?page=&limit=
+router.get('/:id/movements', listMovements);
 
 module.exports = router;

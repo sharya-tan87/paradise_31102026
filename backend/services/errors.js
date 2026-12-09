@@ -4,12 +4,15 @@
  */
 const logger = require('../utils/logger');
 const { toDetails } = require('../utils/validation');
+const { isDatabaseUnavailable, DATABASE_UNAVAILABLE_BODY } = require('../utils/errorCodes');
 
 class ServiceError extends Error {
     /**
      * @param {number} status HTTP status to respond with (400, 403, 404, 409 ...)
      * @param {string} message Human readable, safe to show to the client
      * @param {{ details?: Array<{field: string, message: string}>, code?: string }} [extra]
+     *   code: machine-readable error code (utils/errorCodes.js); when omitted it is derived
+     *   from the message by middleware/errorCodes.js
      */
     constructor(status, message, { details, code } = {}) {
         super(message);
@@ -20,10 +23,10 @@ class ServiceError extends Error {
     }
 }
 
-const badRequest = (message, details) => new ServiceError(400, message, { details });
-const forbidden = (message) => new ServiceError(403, message);
-const notFound = (message) => new ServiceError(404, message);
-const conflict = (message) => new ServiceError(409, message);
+const badRequest = (message, details, code) => new ServiceError(400, message, { details, code });
+const forbidden = (message, code) => new ServiceError(403, message, { code });
+const notFound = (message, code) => new ServiceError(404, message, { code });
+const conflict = (message, code) => new ServiceError(409, message, { code });
 
 /**
  * Validates `data` against a Joi schema (all errors reported) and returns the converted value,
@@ -38,8 +41,9 @@ const validateInput = (schema, data, options = {}) => {
 };
 
 /**
- * Responds with the error's status and message for a ServiceError; anything else is logged and
- * answered with a generic 500 so no internal detail reaches the client.
+ * Responds with the error's status and message for a ServiceError; an unreachable database is
+ * answered with 503 DATABASE_UNAVAILABLE; anything else is logged and answered with a generic 500
+ * so no internal detail reaches the client.
  */
 const sendError = (res, error, fallbackMessage, logContext = {}) => {
     if (error instanceof ServiceError) {
@@ -47,6 +51,10 @@ const sendError = (res, error, fallbackMessage, logContext = {}) => {
         if (error.code) body.code = error.code;
         if (error.details) body.details = error.details;
         return res.status(error.status).json(body);
+    }
+    if (isDatabaseUnavailable(error)) {
+        logger.error(fallbackMessage, { ...logContext, error: error.message, databaseUnavailable: true });
+        return res.status(503).json({ ...DATABASE_UNAVAILABLE_BODY });
     }
     logger.error(fallbackMessage, { ...logContext, error: error.message, stack: error.stack });
     return res.status(500).json({ success: false, message: fallbackMessage });

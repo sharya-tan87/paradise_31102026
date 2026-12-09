@@ -8,8 +8,8 @@ import Modal from './ui/Modal';
 import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, ICON_BUTTON, INPUT, INPUT_INVALID, LABEL } from './ui/styles';
 import { searchPatients, getDentists } from '../services/api';
 import { personName, toDateOnly, toTime24h } from './clinical/format';
-import { SERVICE_TYPES } from './clinical/appointments';
-import { APPOINTMENT_STATUSES, getStatusDefinition } from './clinical/status';
+import useBookableServices from '../utils/useBookableServices';
+import { APPOINTMENT_STATUSES, getStatusDefinition, nextAppointmentStatuses } from './clinical/status';
 
 const FORM_ID = 'appointment-form';
 const SEARCH_MIN_LENGTH = 2;
@@ -67,6 +67,14 @@ const AppointmentFormDialog = ({ onClose, onSubmit, onDelete, initialData, isEdi
     const [confirmingDelete, setConfirmingDelete] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
 
+    // An appointment keeps the service it was booked with even when that service is no longer
+    // offered (renamed, deactivated, or an old fixed type), so it is always one of the options.
+    const { options: serviceOptions, labelFor: serviceLabelFor } = useBookableServices();
+    const initialService = initialData?.serviceType || '';
+    const serviceChoices = initialService && !serviceOptions.some((service) => service.value === initialService)
+        ? [{ value: initialService, label: serviceLabelFor(initialService) }, ...serviceOptions]
+        : serviceOptions;
+
     const schema = useMemo(() => yup.object({
         patientHN: yup.string().required(t('appointmentForm.errors.patientRequired')),
         appointmentDate: yup.string().required(t('appointmentForm.errors.dateRequired')),
@@ -83,7 +91,7 @@ const AppointmentFormDialog = ({ onClose, onSubmit, onDelete, initialData, isEdi
         notes: yup.string().max(1000, t('appointmentForm.errors.notesTooLong')),
     }), [t]);
 
-    const { register, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm({
+    const { register, handleSubmit, setValue, getValues, formState: { errors, isSubmitting } } = useForm({
         resolver: yupResolver(schema),
         defaultValues: toFormValues(initialData, fixedDentistId),
     });
@@ -101,6 +109,14 @@ const AppointmentFormDialog = ({ onClose, onSubmit, onDelete, initialData, isEdi
             cancelled = true;
         };
     }, []);
+
+    // The <select> mounts before its dentist options arrive, so the browser drops the preset value;
+    // re-apply it once the options exist (otherwise saving an edit would silently clear the dentist).
+    useEffect(() => {
+        if (dentists.length === 0) return;
+        const current = getValues('dentistId');
+        if (current) setValue('dentistId', current);
+    }, [dentists, getValues, setValue]);
 
     const query = searchQuery.trim();
     const canSearch = !selectedPatient && query.length >= SEARCH_MIN_LENGTH;
@@ -229,7 +245,7 @@ const AppointmentFormDialog = ({ onClose, onSubmit, onDelete, initialData, isEdi
                                     <User size={18} />
                                 </span>
                                 <div>
-                                    <p className="font-semibold text-brand-dark">{personName(selectedPatient)}</p>
+                                    <p className="font-medium text-brand-dark">{personName(selectedPatient)}</p>
                                     <p className="text-sm text-body">HN: {selectedPatient.hn}</p>
                                 </div>
                             </div>
@@ -331,8 +347,8 @@ const AppointmentFormDialog = ({ onClose, onSubmit, onDelete, initialData, isEdi
                             aria-describedby={describedBy('serviceType')}
                         >
                             <option value="">{t('appointmentForm.selectServicePlaceholder')}</option>
-                            {SERVICE_TYPES.map((service) => (
-                                <option key={service.value} value={service.value}>{t(service.labelKey)}</option>
+                            {serviceChoices.map((service) => (
+                                <option key={service.value} value={service.value}>{service.label}</option>
                             ))}
                         </select>
                         {fieldError('serviceType')}
@@ -364,7 +380,7 @@ const AppointmentFormDialog = ({ onClose, onSubmit, onDelete, initialData, isEdi
                     <div>
                         <label htmlFor={fieldId('status')} className={LABEL}>{t('appointmentForm.statusLabel')}</label>
                         <select id={fieldId('status')} {...register('status')} className={inputClass('status')}>
-                            {APPOINTMENT_STATUSES.map((status) => (
+                            {nextAppointmentStatuses(initialData?.status).map((status) => (
                                 <option key={status} value={status}>{t(getStatusDefinition('appointment', status).labelKey)}</option>
                             ))}
                         </select>

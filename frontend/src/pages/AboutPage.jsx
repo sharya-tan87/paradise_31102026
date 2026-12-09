@@ -1,6 +1,7 @@
 import React from 'react';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
+import TeamSection from '../components/TeamSection';
 import {
     ShieldCheck,
     FlaskConical,
@@ -10,9 +11,11 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import usePageTitle from '../utils/usePageTitle';
 
 const AboutPage = () => {
     const { t } = useTranslation();
+    usePageTitle(t('header.about'));
 
     return (
         <div className="min-h-screen bg-white font-prompt flex flex-col overflow-x-hidden">
@@ -40,13 +43,13 @@ const AboutPage = () => {
 
                             {/* Content - Shows first on mobile, second on desktop (RIGHT) */}
                             <div className="text-center lg:text-left space-y-8 animate-fade-in-up order-1 lg:order-2">
-                                <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight leading-[1.4] text-gradient-brand py-2">
+                                <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight leading-[1.4] text-brand-dark py-2">
                                     {t('about.hero.title_part1')} <br />
                                     {t('about.hero.title_part2')} <br />
                                     {t('about.hero.title_part3')}
                                 </h1>
 
-                                <p className="text-xl text-text-secondary leading-relaxed max-w-2xl mx-auto lg:mx-0 font-light">
+                                <p className="text-xl text-text-secondary leading-relaxed max-w-2xl mx-auto lg:mx-0">
                                     {t('about.hero.description')}
                                 </p>
 
@@ -60,7 +63,7 @@ const AboutPage = () => {
                                     </a>
                                     <a
                                         href="#team"
-                                        className="group bg-white text-brand border-2 border-brand px-10 py-4 rounded-full font-semibold text-lg hover:bg-brand-light/10 hover:-translate-y-1 transition-all duration-300 whitespace-nowrap"
+                                        className="group bg-white text-brand border-2 border-brand px-10 py-4 rounded-full font-medium text-lg hover:bg-brand-light/10 hover:-translate-y-1 transition-all duration-300 whitespace-nowrap"
                                     >
                                         {t('about.hero.cta_secondary')}
                                     </a>
@@ -96,7 +99,7 @@ const AboutPage = () => {
                     <div className="max-w-6xl mx-auto px-6 sm:px-8 lg:px-12 relative z-10">
                         {/* Section Header */}
                         <div className="text-center mb-16">
-                            <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold text-gradient-brand mb-6">
+                            <h2 className="text-3xl md:text-4xl lg:text-5xl font-semibold tracking-tight leading-tight text-brand-dark mb-6">
                                 {t('about.vision.label')}
                             </h2>
                             <div className="w-20 h-1.5 bg-brand mx-auto rounded-full mb-8"></div>
@@ -106,16 +109,16 @@ const AboutPage = () => {
                         <div className="space-y-12">
                             {/* Main Vision Statement */}
                             <div className="text-center">
-                                <h3 className="text-2xl md:text-3xl font-bold text-gradient-brand mb-6 leading-tight">
+                                <h3 className="text-2xl md:text-3xl font-medium tracking-tight text-brand-dark mb-6 leading-tight">
                                     {t('about.vision.title')}
                                 </h3>
-                                <p className="text-xl md:text-2xl text-brand mb-8 font-semibold leading-relaxed">
+                                <p className="text-xl md:text-2xl text-brand mb-8 font-medium leading-relaxed">
                                     {t('about.vision.subtitle')}
                                 </p>
                             </div>
 
                             {/* Vision Description */}
-                            <div className="bg-white rounded-2xl border border-brand-light shadow-lg p-8 md:p-12">
+                            <div className="bg-white rounded-xl border border-brand-light shadow-lg p-8 md:p-12">
                                 <div className="prose prose-lg max-w-none text-center">
                                     <p className="text-lg text-text-secondary leading-relaxed mb-6">
                                         {t('about.vision.description')}
@@ -156,46 +159,15 @@ const AboutPage = () => {
                     </div>
                 </section>
 
-                {/* Team Section */}
-                <section id="team" className="py-24 md:py-32 lg:py-40 bg-white">
-                    <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
-                        <div className="text-center mb-20">
-                            <h2 className="text-3xl md:text-4xl font-bold text-gradient-brand mb-6">
-                                {t('about.team.title')}
-                            </h2>
-                            <p className="text-lg text-text-secondary">
-                                {t('about.team.subtitle')}
-                            </p>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-12">
-                            {/* Team Members */}
-                            {[1, 2, 3, 4].map((id) => (
-                                <div key={id} className="bg-white rounded-xl border border-primary-100 shadow-soft p-6 text-center hover:shadow-lg transition-all duration-300">
-                                    <div className="w-32 h-32 rounded-full bg-primary-100 flex items-center justify-center mx-auto mb-6 text-2xl font-bold text-brand-dark border-4 border-white shadow-sm">
-                                        {['SP', 'EC', 'KS', 'DT'][id - 1]}
-                                    </div>
-                                    <h3 className="text-xl font-semibold text-gradient-brand font-prompt mb-1">
-                                        {t(`about.team.member${id}.name`)}
-                                    </h3>
-                                    <p className="text-brand-DEFAULT font-medium font-prompt mb-4 text-sm uppercase tracking-wide">
-                                        {t(`about.team.member${id}.role`)}
-                                    </p>
-                                    <p className="text-text-secondary font-prompt text-sm leading-relaxed">
-                                        {t(`about.team.member${id}.bio`)}
-                                    </p>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </section>
+                {/* Team Section - doctors from the API */}
+                <TeamSection variant="about" id="team" />
 
                 {/* Our Standard Section */}
                 <section id="standard" className="py-24 md:py-32 lg:py-40 bg-gradient-to-b from-white to-brand-light/20">
                     <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
                         {/* Section Header */}
                         <div className="text-center mb-16">
-                            <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold text-gradient-brand mb-4">
+                            <h2 className="text-3xl md:text-4xl lg:text-5xl font-semibold tracking-tight leading-tight text-brand-dark mb-4">
                                 {t('about.standards.title')}
                             </h2>
                             <p className="text-lg text-text-secondary max-w-2xl mx-auto">
@@ -206,13 +178,13 @@ const AboutPage = () => {
                         {/* Standards Cards - 3 Column Grid */}
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-10 mb-16">
                             {/* Standard 1: Sterilization */}
-                            <div className="bg-white rounded-2xl border border-brand-light shadow-lg p-8 hover:shadow-2xl hover:-translate-y-2 transition-all duration-300">
+                            <div className="bg-white rounded-xl border border-brand-light shadow-lg p-8 hover:shadow-2xl hover:-translate-y-2 transition-all duration-300">
                                 <div className="flex justify-center mb-6">
                                     <div className="h-20 w-20 rounded-full bg-brand-light/50 flex items-center justify-center">
                                         <ShieldCheck className="h-10 w-10 text-brand" />
                                     </div>
                                 </div>
-                                <h3 className="text-xl font-bold text-gradient-brand mb-4 text-center">
+                                <h3 className="text-xl font-medium text-brand-dark mb-4 text-center">
                                     {t('about.standards.sterilization.title')}
                                 </h3>
                                 <p className="text-text-secondary text-center leading-relaxed">
@@ -221,13 +193,13 @@ const AboutPage = () => {
                             </div>
 
                             {/* Standard 2: Technology */}
-                            <div className="bg-white rounded-2xl border border-brand-light shadow-lg p-8 hover:shadow-2xl hover:-translate-y-2 transition-all duration-300">
+                            <div className="bg-white rounded-xl border border-brand-light shadow-lg p-8 hover:shadow-2xl hover:-translate-y-2 transition-all duration-300">
                                 <div className="flex justify-center mb-6">
                                     <div className="h-20 w-20 rounded-full bg-brand-light/50 flex items-center justify-center">
                                         <FlaskConical className="h-10 w-10 text-brand" />
                                     </div>
                                 </div>
-                                <h3 className="text-xl font-bold text-gradient-brand mb-4 text-center">
+                                <h3 className="text-xl font-medium text-brand-dark mb-4 text-center">
                                     {t('about.standards.technology.title')}
                                 </h3>
                                 <p className="text-text-secondary text-center leading-relaxed">
@@ -236,13 +208,13 @@ const AboutPage = () => {
                             </div>
 
                             {/* Standard 3: Service */}
-                            <div className="bg-white rounded-2xl border border-brand-light shadow-lg p-8 hover:shadow-2xl hover:-translate-y-2 transition-all duration-300">
+                            <div className="bg-white rounded-xl border border-brand-light shadow-lg p-8 hover:shadow-2xl hover:-translate-y-2 transition-all duration-300">
                                 <div className="flex justify-center mb-6">
                                     <div className="h-20 w-20 rounded-full bg-brand-light/50 flex items-center justify-center">
                                         <Heart className="h-10 w-10 text-brand" />
                                     </div>
                                 </div>
-                                <h3 className="text-xl font-bold text-gradient-brand mb-4 text-center">
+                                <h3 className="text-xl font-medium text-brand-dark mb-4 text-center">
                                     {t('about.standards.service.title')}
                                 </h3>
                                 <p className="text-text-secondary text-center leading-relaxed">
@@ -252,8 +224,8 @@ const AboutPage = () => {
                         </div>
 
                         {/* CTA Section */}
-                        <div className="bg-gradient-to-r from-brand to-brand-dark rounded-2xl p-10 md:p-12 text-center shadow-2xl">
-                            <h3 className="text-2xl md:text-3xl font-bold text-white mb-4">
+                        <div className="bg-gradient-to-r from-brand to-brand-dark rounded-xl p-10 md:p-12 text-center shadow-2xl">
+                            <h3 className="text-2xl md:text-3xl font-medium tracking-tight leading-tight text-white mb-4">
                                 {t('about.standards.cta.title')}
                             </h3>
                             <p className="text-white/90 text-lg mb-8 max-w-2xl mx-auto">
@@ -261,7 +233,7 @@ const AboutPage = () => {
                             </p>
                             <Link
                                 to="/booking"
-                                className="inline-flex items-center gap-3 bg-white text-brand px-10 py-4 rounded-full font-semibold text-lg hover:bg-brand-light transition-all duration-300 shadow-lg hover:shadow-xl hover:-translate-y-1"
+                                className="inline-flex items-center gap-3 bg-white text-brand px-10 py-4 rounded-full font-medium text-lg hover:bg-brand-light transition-all duration-300 shadow-lg hover:shadow-xl hover:-translate-y-1"
                             >
                                 <Calendar className="h-6 w-6" />
                                 <span>{t('about.standards.cta.button')}</span>

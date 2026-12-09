@@ -3,23 +3,26 @@ import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
-import { Calendar, Clock, User, Phone, Mail, FileText, Loader2, AlertCircle } from 'lucide-react';
+import { Calendar, Clock, User, Phone, Mail, FileText, Loader2, AlertCircle, Stethoscope } from 'lucide-react';
 import { submitAppointmentRequest } from '../services/api';
 import businessConfig, { getBookableTimeSlots, isClinicClosedOn } from '../config/business';
-import { toLocalDateString } from '../utils/date';
+import { clinicNow, toLocalDateString } from '../utils/date';
 import { formatThaiPhone, isValidThaiPhone, toPhoneDigits } from '../utils/phone';
+import useBookableServices from '../utils/useBookableServices';
+import useSession from '../utils/useSession';
+import usePageTitle from '../utils/usePageTitle';
+import useBookingPrefill from '../components/portal/useBookingPrefill';
 
 const FORM_FIELDS = ['name', 'phone', 'email', 'preferredDate', 'preferredTime', 'serviceType', 'notes'];
 const TIME_SLOTS = getBookableTimeSlots();
-const SERVICE_VALUES = businessConfig.booking.serviceTypes.map((service) => service.value);
 
 const getBookingDateRange = () => {
-    const min = new Date();
+    const min = clinicNow();
     min.setDate(min.getDate() + businessConfig.booking.minAdvanceDays);
-    const max = new Date();
+    const max = clinicNow();
     max.setMonth(max.getMonth() + businessConfig.booking.maxAdvanceMonths);
     return { min: toLocalDateString(min), max: toLocalDateString(max) };
 };
@@ -27,7 +30,7 @@ const getBookingDateRange = () => {
 const inputClass = (hasError) =>
     `w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-brand-light focus:border-brand outline-none transition-all bg-white ${hasError ? 'border-status-danger' : 'border-brand-light'}`;
 
-const labelClass = 'text-text-secondary font-semibold mb-2 flex items-center gap-2';
+const labelClass = 'text-text-secondary font-medium mb-2 flex items-center gap-2';
 
 const FieldError = ({ id, error }) =>
     error ? <p id={id} role="alert" className="text-status-danger text-sm mt-1">{error.message}</p> : null;
@@ -35,10 +38,14 @@ const FieldError = ({ id, error }) =>
 const BookingPage = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const isPatient = useSession()?.role === 'patient';
+    usePageTitle(t('header.bookAppointment'));
     const [submitError, setSubmitError] = useState(null);
     const [apiErrors, setApiErrors] = useState([]);
 
     const dateRange = getBookingDateRange();
+    const { options: serviceOptions, loading: servicesLoading } = useBookableServices();
+    const serviceValues = useMemo(() => serviceOptions.map((service) => service.value), [serviceOptions]);
 
     const schema = useMemo(() => yup.object({
         name: yup.string().trim()
@@ -67,16 +74,21 @@ const BookingPage = () => {
 
         serviceType: yup.string()
             .required(t('booking.errors.required'))
-            .oneOf(SERVICE_VALUES, t('booking.errors.serviceInvalid')),
+            .oneOf(serviceValues, t('booking.errors.serviceInvalid')),
 
         notes: yup.string()
             .max(businessConfig.booking.notesMaxLength, t('booking.errors.notesMax', { max: businessConfig.booking.notesMaxLength }))
-    }), [t, dateRange.min, dateRange.max]);
+    }), [t, dateRange.min, dateRange.max, serviceValues]);
 
-    const { register, handleSubmit, setError, formState: { errors, isSubmitting, isValid } } = useForm({
+    // Errors appear once a field is left (then update live), and pressing submit shows every
+    // remaining error and focuses the first one, so the button never sits disabled unexplained.
+    const { register, handleSubmit, setError, getValues, setValue, formState: { errors, isSubmitting } } = useForm({
         resolver: yupResolver(schema),
-        mode: 'onChange'
+        mode: 'onTouched'
     });
+
+    // A signed-in patient starts with their name and contact details filled in
+    useBookingPrefill(isPatient, { getValues, setValue });
 
     const onSubmit = async (data) => {
         setSubmitError(null);
@@ -122,11 +134,17 @@ const BookingPage = () => {
             <main className="flex-grow py-12 px-4 sm:px-6 lg:px-8 bg-white">
                 <div className="max-w-2xl mx-auto">
                     <div className="text-center mb-10">
-                        <h1 className="text-3xl md:text-4xl font-bold text-gradient-brand mb-4">
+                        <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-brand-dark mb-4">
                             {t('booking.title')}
                         </h1>
                         <p className="text-lg text-text-secondary max-w-xl mx-auto">
                             {t('booking.subtitle')}
+                        </p>
+                        <p className="mt-3 text-sm text-text-secondary">
+                            {t('bookingStatus.links.fromBookingPrompt')}{' '}
+                            <Link to="/booking/status" className="inline-flex items-center min-h-[44px] rounded-md font-medium text-brand hover:text-brand-dark transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+                                {t('bookingStatus.links.fromBooking')}
+                            </Link>
                         </p>
                     </div>
 
@@ -138,12 +156,12 @@ const BookingPage = () => {
                                 <div role="alert" className="mb-6 bg-white border border-status-danger rounded-lg p-4 flex items-start">
                                     <AlertCircle className="h-5 w-5 text-status-danger mt-0.5 mr-3 flex-shrink-0" aria-hidden="true" />
                                     <div>
-                                        <h2 className="text-sm font-semibold text-status-danger">{t('booking.errors.submitTitle')}</h2>
+                                        <h2 className="text-sm font-medium text-status-danger">{t('booking.errors.submitTitle')}</h2>
                                         <p className="mt-1 text-sm text-body">{submitError}</p>
                                         {apiErrors.length > 0 && (
                                             <ul className="mt-2 list-disc list-inside">
                                                 {apiErrors.map((detail, index) => (
-                                                    <li key={index} className="text-sm text-body">{detail.field}: {detail.message}</li>
+                                                    <li key={index} className="text-sm text-body">{detail.message}</li>
                                                 ))}
                                             </ul>
                                         )}
@@ -257,19 +275,22 @@ const BookingPage = () => {
                                 </div>
 
                                 <div>
-                                    <label htmlFor="serviceType" className="block text-text-secondary font-semibold mb-2">
+                                    <label htmlFor="serviceType" className={labelClass}>
+                                        <Stethoscope className="w-4 h-4 text-brand" aria-hidden="true" />
                                         {t('booking.form.service')} <span className="text-status-danger" aria-hidden="true">*</span>
                                     </label>
                                     <select
                                         id="serviceType"
                                         {...register('serviceType')}
+                                        disabled={servicesLoading}
+                                        aria-busy={servicesLoading ? 'true' : undefined}
                                         aria-invalid={errors.serviceType ? 'true' : 'false'}
                                         aria-describedby={errors.serviceType ? 'serviceType-error' : undefined}
-                                        className={inputClass(errors.serviceType)}
+                                        className={`${inputClass(errors.serviceType)} min-h-[44px] disabled:cursor-wait`}
                                     >
-                                        <option value="">{t('booking.form.servicePlaceholder')}</option>
-                                        {businessConfig.booking.serviceTypes.map((service) => (
-                                            <option key={service.value} value={service.value}>{t(service.labelKey)}</option>
+                                        <option value="">{servicesLoading ? t('booking.form.servicesLoading') : t('booking.form.servicePlaceholder')}</option>
+                                        {serviceOptions.map((service) => (
+                                            <option key={service.value} value={service.value}>{service.label}</option>
                                         ))}
                                     </select>
                                     <FieldError id="serviceType-error" error={errors.serviceType} />
@@ -294,7 +315,7 @@ const BookingPage = () => {
 
                                 <button
                                     type="submit"
-                                    disabled={!isValid || isSubmitting}
+                                    disabled={isSubmitting}
                                     className="w-full bg-brand text-white font-prompt font-semibold py-4 px-6 rounded-lg hover:bg-brand-dark transition-all duration-300 shadow-lg shadow-brand/20 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                                 >
                                     {isSubmitting ? (

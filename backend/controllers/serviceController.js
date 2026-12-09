@@ -1,6 +1,7 @@
 const Joi = require('joi');
 const { Service, DentistService, Sequelize } = require('../models');
 const logger = require('../utils/logger');
+const { recordAudit, snapshot } = require('../services/auditService');
 const { validateInput, conflict, notFound, sendError } = require('../services/errors');
 
 const { Op } = Sequelize;
@@ -16,7 +17,14 @@ const CATEGORIES = [
 ];
 const CATEGORY_VALUES = CATEGORIES.map((category) => category.value);
 
-const PUBLIC_ATTRIBUTES = ['id', 'name', 'nameTh', 'description', 'descriptionTh', 'category', 'basePrice', 'duration', 'sortOrder'];
+// What the public website and booking forms may see: names, descriptions, category and length.
+// Prices and internal fields (active flag, sort order, timestamps) are not published.
+const PUBLIC_ATTRIBUTES = ['id', 'name', 'nameTh', 'description', 'descriptionTh', 'category', 'duration'];
+
+// Joi's .precision(2) silently rounds when values are converted (10.999 would be stored as 11.00);
+// a price finer than one satang is rejected instead, so the stored price is always what was typed.
+const price = Joi.number().min(0).max(99999999.99)
+    .custom((value, helpers) => (Math.round(value * 100) / 100 === value ? value : helpers.error('number.precision', { limit: 2 })));
 
 const fields = {
     name: Joi.string().trim().min(1).max(100),
@@ -24,7 +32,7 @@ const fields = {
     description: Joi.string().trim().max(2000).allow(null, ''),
     descriptionTh: Joi.string().trim().max(2000).allow(null, ''),
     category: Joi.string().valid(...CATEGORY_VALUES),
-    basePrice: Joi.number().min(0).max(99999999.99).precision(2).allow(null),
+    basePrice: price.allow(null),
     duration: Joi.number().integer().min(5).max(480),
     active: Joi.boolean(),
     sortOrder: Joi.number().integer().min(0).max(10000)
@@ -111,6 +119,7 @@ exports.createService = async (req, res) => {
         const service = await Service.create(value);
 
         logger.info('Service created', { id: service.id, userId: req.user.userId });
+        recordAudit(req, { action: 'CREATE', entityType: 'service', entityId: service.id, after: service });
         res.status(201).json(service);
     } catch (error) {
         sendError(res, error, 'Failed to create service');
@@ -125,9 +134,11 @@ exports.updateService = async (req, res) => {
             await assertUniqueName(changes.name, service.id);
         }
 
+        const before = snapshot(service);
         await service.update(changes);
 
         logger.info('Service updated', { id: service.id, userId: req.user.userId, fields: Object.keys(changes) });
+        recordAudit(req, { action: 'UPDATE', entityType: 'service', entityId: service.id, before, after: service });
         res.json(service);
     } catch (error) {
         sendError(res, error, 'Failed to update service', { id: req.params.id });
@@ -146,6 +157,7 @@ exports.deleteService = async (req, res) => {
         await service.destroy();
 
         logger.info('Service deleted', { id: service.id, userId: req.user.userId });
+        recordAudit(req, { action: 'DELETE', entityType: 'service', entityId: service.id, before: service, fields: ['name', 'category'] });
         res.json({ success: true, message: 'Service deleted successfully' });
     } catch (error) {
         sendError(res, error, 'Failed to delete service', { id: req.params.id });
@@ -158,6 +170,7 @@ exports.toggleServiceStatus = async (req, res) => {
         await service.update({ active: !service.active });
 
         logger.info('Service status toggled', { id: service.id, active: service.active, userId: req.user.userId });
+        recordAudit(req, { action: 'STATUS_TOGGLE', entityType: 'service', entityId: service.id, before: { active: !service.active }, after: { active: service.active } });
         res.json(service);
     } catch (error) {
         sendError(res, error, 'Failed to toggle service status', { id: req.params.id });

@@ -3,7 +3,9 @@ const { Op, fn, col } = require('sequelize');
 const { Patient, Appointment, Payment } = require('../models');
 const { toDetails, sendValidationError } = require('../utils/validation');
 const { toBaht } = require('../utils/money');
-const { nowInClinic, monthRange, clinicUtcOffset, startOfClinicDay } = require('../utils/clinicTime');
+const {
+    nowInClinic, monthRange, monthKeysBetween, clinicUtcOffset, startOfClinicDay
+} = require('../utils/clinicTime');
 const { sendError } = require('../services/errors');
 
 // Months before the current one that each dashboard range starts at ('thisYear' is handled apart).
@@ -24,6 +26,20 @@ const dashboardPeriod = (dateRange, today) => {
     return { startDate, endDate: today };
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const toUtcDate = (date) => new Date(`${date}T00:00:00Z`);
+const addDays = (date, days) => new Date(toUtcDate(date).getTime() + days * DAY_MS).toISOString().slice(0, 10);
+
+/**
+ * The period of equal length (in days) that ends the day before `period` starts; KPI trends
+ * compare against it. E.g. 1-6 Dec -> 25-30 Nov.
+ */
+const precedingPeriod = ({ startDate, endDate }) => {
+    const days = Math.round((toUtcDate(endDate) - toUtcDate(startDate)) / DAY_MS) + 1;
+    const previousEnd = addDays(startDate, -1);
+    return { startDate: addDays(previousEnd, -(days - 1)), endDate: previousEnd, days };
+};
+
 const monthLabel = (monthKey) => {
     const [year, month] = monthKey.split('-');
     return `${MONTH_NAMES[Number(month) - 1]} ${year.slice(2)}`;
@@ -35,13 +51,26 @@ const collectedRevenue = async (startDate, endDate) => {
     return toBaht(total);
 };
 
-const monthlyRevenue = async ({ startDate, endDate }) => {
-    const rows = await Payment.summariseByMonth(startDate, endDate);
-    return rows.map((row) => ({ month: monthLabel(row.month), revenue: toBaht(row.total) }));
+/**
+ * One chart point per calendar month of the period. Months without any rows are included with
+ * `emptyValue`, so a quiet month shows as zero instead of silently disappearing from the axis.
+ */
+const fillMonths = ({ startDate, endDate }, rows, valueKey, emptyValue = 0) => {
+    const byMonth = new Map(rows.map((row) => [row.month, row[valueKey]]));
+    return monthKeysBetween(startDate, endDate).map((key) => ({
+        month: monthLabel(key),
+        [valueKey]: byMonth.has(key) ? byMonth.get(key) : emptyValue
+    }));
+};
+
+const monthlyRevenue = async (period) => {
+    const rows = await Payment.summariseByMonth(period.startDate, period.endDate);
+    return fillMonths(period, rows.map((row) => ({ month: row.month, revenue: toBaht(row.total) })), 'revenue');
 };
 
 // created_at is stored in UTC; group it by the clinic-local month it falls in.
-const patientGrowth = async ({ startDate }) => {
+const patientGrowth = async (period) => {
+    const { startDate } = period;
     const monthKey = fn('DATE_FORMAT', fn('CONVERT_TZ', col('created_at'), '+00:00', clinicUtcOffset()), '%Y-%m');
     const rows = await Patient.findAll({
         attributes: [[monthKey, 'month'], [fn('COUNT', col('id')), 'count']],
@@ -50,7 +79,7 @@ const patientGrowth = async ({ startDate }) => {
         order: [[monthKey, 'ASC']],
         raw: true
     });
-    return rows.map((row) => ({ month: monthLabel(row.month), count: Number(row.count) }));
+    return fillMonths(period, rows.map((row) => ({ month: row.month, count: Number(row.count) })), 'count');
 };
 
 const appointmentStats = async ({ startDate, endDate }) => {
@@ -70,9 +99,23 @@ const appointmentStats = async ({ startDate, endDate }) => {
     const booked = countOf(BOOKED_STATUSES);
     const completed = countOf(['completed']);
     const fillRate = booked > 0 ? Math.round((completed / booked) * 1000) / 10 : 0;
-    return { statusBreakdown, fillRate };
+    return { statusBreakdown, fillRate, booked };
 };
 
+const appointmentCount = ({ startDate, endDate }) => Appointment.count({
+    where: {
+        appointmentDate: { [Op.between]: [startDate, endDate] },
+        active: true
+    }
+});
+
+/**
+ * GET /api/analytics/dashboard?dateRange=thisMonth|3months|6months|thisYear (default 6months)
+ *
+ * Revenue, appointment count and completion rate cover the selected period (which ends today);
+ * `comparison` holds the same figures for the preceding period of equal length. Active patients
+ * is a current headcount, not a period figure.
+ */
 exports.getDashboardMetrics = async (req, res) => {
     const { error, value } = dashboardQuerySchema.validate(req.query, { abortEarly: false });
     if (error) {
@@ -82,28 +125,37 @@ exports.getDashboardMetrics = async (req, res) => {
     try {
         const today = nowInClinic().date;
         const period = dashboardPeriod(value.dateRange, today);
-        const currentMonth = monthRange(today);
+        const previous = precedingPeriod(period);
 
-        const [totalRevenue, activePatients, appointmentsThisMonth, stats, revenueByMonth, growth] = await Promise.all([
-            collectedRevenue(currentMonth.start, currentMonth.end),
+        const [
+            totalRevenue, activePatients, appointments, stats, revenueByMonth, growth,
+            previousRevenue, previousAppointments, previousStats
+        ] = await Promise.all([
+            collectedRevenue(period.startDate, period.endDate),
             Patient.count({ where: { active: true } }),
-            Appointment.count({
-                where: {
-                    appointmentDate: { [Op.between]: [currentMonth.start, currentMonth.end] },
-                    active: true
-                }
-            }),
+            appointmentCount(period),
             appointmentStats(period),
             monthlyRevenue(period),
-            patientGrowth(period)
+            patientGrowth(period),
+            collectedRevenue(previous.startDate, previous.endDate),
+            appointmentCount(previous),
+            appointmentStats(previous)
         ]);
 
         return res.json({
+            period: { dateRange: value.dateRange, ...period },
+            previousPeriod: { startDate: previous.startDate, endDate: previous.endDate },
             kpis: {
                 totalRevenue,
                 activePatients,
-                appointmentsThisMonth,
+                appointments,
                 fillRate: stats.fillRate
+            },
+            comparison: {
+                totalRevenue: previousRevenue,
+                appointments: previousAppointments,
+                // No booked appointments then: there is no rate to compare against.
+                fillRate: previousStats.booked > 0 ? previousStats.fillRate : null
             },
             charts: {
                 monthlyRevenue: revenueByMonth,
@@ -124,6 +176,8 @@ const pickNextAppointment = (appointments, currentTime) =>
     appointments.find((a) => WAITING_STATUSES.includes(a.status) && a.startTime.slice(0, 5) >= currentTime)
     || appointments.find((a) => a.status === 'in-progress')
     || appointments.find((a) => WAITING_STATUSES.includes(a.status));
+
+exports.fillMonths = fillMonths;
 
 exports.getDentistMetrics = async (req, res) => {
     try {

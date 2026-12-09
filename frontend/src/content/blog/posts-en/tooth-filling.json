@@ -1,0 +1,347 @@
+{
+  "slug": "tooth-filling",
+  "title": "Tooth Filling",
+  "excerpt": "A tooth filling uses a restorative material to seal a cavity caused by tooth decay, closing the gap so bacteria and food debris can't get in and damage the tooth further, and restoring the tooth to normal function.",
+  "metaDescription": "What is a tooth filling? Learn about filling materials, how to prepare, the step-by-step procedure, filling prices, aftercare and common questions.",
+  "category": "restorative",
+  "publishedAt": "2026-12-03",
+  "coverImage": {
+    "src": "img/blog/tooth-filling/image1.jpg",
+    "alt": "Illustration of a cross-section of a molar with decay that has spread through the enamel into the dentin, close to the dental pulp"
+  },
+  "blocks": [
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "What Is a Tooth Filling?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "text": "A tooth filling",
+          "bold": true
+        },
+        " uses a restorative material to seal a hole or cavity caused by tooth decay, closing it off so bacteria and food debris can't get in and cause further damage to the tooth."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "text": "A filling",
+          "bold": true
+        },
+        " restores a tooth that has lost some of its structure, bringing it back to normal function. The dentist removes the decay and shapes the tooth into a suitable cavity, then fills it with a filling material. Each tooth normally has five surfaces, so a single filling can cover more than one surface, depending on where tooth structure has been lost."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "If the decay has reached the dental pulp, the tooth is already aching, or the tooth has died, it can no longer be filled. It will need root canal treatment or an extraction; otherwise you may develop toothache or an abscess at the root tip. Likewise, if a tooth is badly broken, a filling may not be strong enough and could crack under chewing forces, so the tooth will need to be restored with a crown instead."
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/tooth-filling/image2.png",
+      "alt": "Comparison of a molar filled with amalgam (a metal-colored material) and a molar filled with composite (a tooth-colored material)"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Filling Materials"
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Amalgam"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Amalgam has long been the most widely used and easiest-to-use filling material because it is quick and inexpensive. It is an alloy of mercury, silver, tin and other metals. It lasts around 10–15 years, is silver-gray in color, and is soft, flowable and easy to shape when placed. It is durable, but it is not chosen for front teeth."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "text": "The advantages of metal fillings",
+          "bold": true
+        },
+        " are that they last more than 10 years, are strong, withstand chewing forces well, and cost less than tooth-colored fillings."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "However, metal fillings require removing more tooth structure, because the material needs more space to be held in place. They don't match the color of natural teeth and can turn the surrounding tooth structure gray. Although uncommon, some people may also be allergic to the mercury in amalgam."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Composite Resin"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "A tooth-colored material that suits people with decay in their front teeth. It looks natural and is strong and durable."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "text": "Composite resin",
+          "bold": true
+        },
+        " is a filling material designed to mimic natural teeth. It is made of two main components: a matrix phase made up of monomers, and a filler phase that adds strength to the material."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "text": "The advantages of tooth-colored fillings",
+          "bold": true
+        },
+        " are that the shade can be matched to your teeth, they can be used for many purposes, from treating decay to repairing chipped or broken teeth back to their normal shape, and they remove less tooth structure than metal fillings, because there's no need to drill beyond the decayed area to hold the material in place."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "However, composite resin doesn't last as long as amalgam and is less strong, so it is more likely to fracture. The procedure is also more involved, which makes it more expensive than a metal filling."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Glass Ionomer"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Often used for young children or people at high risk of tooth decay, because it releases fluoride."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Preparing for a Tooth Filling"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "The first step is a check-up of your teeth and gums. A tooth can only be filled if the decay hasn't spread to the dental pulp and there is enough tooth structure left for the filling material to bond to."
+        ],
+        [
+          "If you have any medical conditions or take regular medication, please let our staff and your dentist know."
+        ],
+        [
+          "If you wear a removable denture or a retainer, please bring it with you."
+        ]
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/tooth-filling/image1.jpg",
+      "alt": "Illustration of a cross-section of a molar with decay that has spread through the enamel into the dentin, close to the dental pulp"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "When Is a Filling Needed?"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Teeth that have lost tooth structure, such as decayed, cracked, worn or broken teeth"
+        ],
+        [
+          "Teeth with defects of the tooth surface or tooth structure"
+        ]
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "The Tooth Filling Procedure, Step by Step"
+    },
+    {
+      "type": "list",
+      "ordered": true,
+      "items": [
+        [
+          "The dentist examines your teeth to see how deep the decay goes and whether it can be treated with a filling."
+        ],
+        [
+          "If the decay is close to the dental pulp, the dentist will give you a local anesthetic to reduce discomfort."
+        ],
+        [
+          "If the decay reaches the inner layer of the dentin, the dentist will place a liner that releases fluoride to help reduce sensitivity."
+        ],
+        [
+          "If the tooth can be treated with a filling, the dentist drills away the decay and prepares the tooth for the filling."
+        ],
+        [
+          "The dentist fills the tooth with the filling material. (For tooth-colored fillings, the resin is placed in layers, with each layer hardened under an LED curing light, then shaped until the filling has the right size and a natural look.)"
+        ],
+        [
+          "The dentist polishes the filling so it blends smoothly with your natural tooth."
+        ],
+        [
+          "The dentist checks your bite by having you bite down. A good filling should fit your bite exactly; if it sits too high, it can cause sensitivity or pain after the filling."
+        ],
+        [
+          "The dentist will then schedule a follow-up visit in 1–2 weeks to check the tooth."
+        ]
+      ]
+    },
+    {
+      "type": "image",
+      "src": "img/blog/tooth-filling/image3.jpg",
+      "alt": "Illustration of the three stages of a tooth filling: a decayed tooth, filling material being placed in the cavity, and the finished filling"
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Tooth Filling Prices"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "There are two popular types of filling material:"
+      ]
+    },
+    {
+      "type": "priceList",
+      "items": [
+        {
+          "label": "Amalgam (metal-colored material): strong, but less attractive",
+          "price": "800–1,200 baht"
+        },
+        {
+          "label": "Composite (tooth-colored material): looks like a natural tooth, the most popular choice",
+          "price": "900–1,500 baht"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Caring for Your Teeth After a Filling"
+    },
+    {
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          "Use a soft-bristled toothbrush and brush correctly."
+        ],
+        [
+          "Use an antibacterial mouthwash at least once a day, as advised by your dentist."
+        ],
+        [
+          "Whatever the material, filled teeth should not be used to chew unusually hard things such as ice cubes, nut brittle or cartilage, as this can crack or dislodge the filling."
+        ]
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "text": "“Getting a filling isn't as complicated or scary as you might think. But if you ignore a decayed tooth and leave it untreated, you could end up losing the tooth altogether.”",
+          "bold": true
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 2,
+      "text": "Tooth Filling FAQs"
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "How long does a filling take?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "A filling usually takes about 30–45 minutes, but it can be shorter or longer depending on the tooth's position and the condition of the decayed tooth."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Does getting a filling hurt?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "You may feel some sensitivity while the tooth is being drilled. The deeper the decay and the closer it is to the dental pulp, the more likely it is to hurt, but your dentist will give you a local anesthetic to prevent any pain or sensitivity."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Your tooth may feel sensitive after the filling, but this should settle within 1–2 weeks. For the first few days, it's best to avoid very cold or very hot food and drinks."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Tooth pain after a filling"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Some pain after a filling is normal. You can take painkillers to ease the soreness and any swelling, and keep taking them as your dentist advises until the pain or sensitivity eases. If the pain is severe, see your dentist again as soon as possible."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Can I claim a filling under Social Security?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Yes. Fillings are covered by Thailand's Social Security scheme. Insured persons can use their benefit for the following dental treatments: fillings, extractions, scaling and wisdom tooth surgery, up to a combined limit of 900 baht per year. If the treatment costs more than 900 baht, you pay the difference yourself."
+      ]
+    },
+    {
+      "type": "heading",
+      "level": 3,
+      "text": "Can a filling close gaps between teeth?"
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "Yes, fillings can help close gaps between teeth. The gap is closed with tooth-colored composite resin. Your dentist will choose a shade that closely matches your natural teeth and shape the filling to blend in with them."
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        "However, closing gaps with fillings has its limits: it can't be done where the gap is very large. In that case, your dentist may recommend ",
+        {
+          "text": "orthodontic treatment",
+          "href": "/blog/orthodontics"
+        },
+        " or ",
+        {
+          "text": "veneers",
+          "href": "/blog/veneers"
+        },
+        " instead."
+      ]
+    }
+  ]
+}

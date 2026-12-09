@@ -17,6 +17,7 @@ const {
     updateAppointment,
     deleteAppointment
 } = require('../controllers/calendarController');
+const { lookupRequestStatus } = require('../controllers/bookingStatusController');
 const { validatePublicRequest, validateStaffRequest } = require('../middleware/validateAppointmentRequest');
 const authenticate = require('../middleware/authenticate');
 const authorizeRole = require('../middleware/authorizeRole');
@@ -42,6 +43,21 @@ const bookingLimiter = rateLimit({
 
 // Public booking form: POST /api/appointments/request
 router.post('/request', bookingLimiter, validatePublicRequest, createAppointmentRequest);
+
+// Public status lookup: POST /api/appointments/request/status { requestId, phone }.
+// Every lookup counts, so request IDs and phone numbers cannot be guessed at speed.
+const statusLookupLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (req, res) => res.status(429).json({
+        success: false,
+        code: 'STATUS_RATE_LIMITED',
+        message: 'Too many status lookups from this device. Please try again later.'
+    })
+});
+router.post('/request/status', statusLookupLimiter, lookupRequestStatus);
 
 // Staff walk-in / phone request: POST /api/appointments/requests
 router.post('/requests', ...clinical, validateStaffRequest, createStaffAppointmentRequest);

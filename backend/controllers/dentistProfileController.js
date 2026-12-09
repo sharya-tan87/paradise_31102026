@@ -1,6 +1,7 @@
 const Joi = require('joi');
 const { DentistProfile, DentistService, Service, User, sequelize, Sequelize } = require('../models');
 const logger = require('../utils/logger');
+const { recordAudit } = require('../services/auditService');
 const { dateOnly, time24h } = require('../utils/validation');
 const { validateInput, badRequest, forbidden, notFound, sendError } = require('../services/errors');
 const { USER_PUBLIC_ATTRIBUTES } = require('../services/appointmentService');
@@ -29,8 +30,10 @@ const SPECIALIZATIONS = [
 const JSON_FIELDS = ['specializations', 'certificates', 'education', 'availableDays', 'workingHours', 'serviceIds'];
 
 const text = (max) => Joi.string().trim().max(max).allow(null, '');
-const uuid = Joi.string().guid({ version: 'uuidv4' });
-const money = Joi.number().min(0).max(99999999.99).precision(2);
+const uuid = Joi.string().guid();
+// Not .precision(2): with conversion on it silently rounds (10.999 -> 11.00) instead of rejecting.
+const money = Joi.number().min(0).max(99999999.99)
+    .custom((value, helpers) => (Math.round(value * 100) / 100 === value ? value : helpers.error('number.precision', { limit: 2 })));
 
 const workingHours = Joi.object({
     start: time24h.required(),
@@ -142,6 +145,97 @@ exports.requireProfileOwnerOrManager = (req, res, next) => {
     return res.status(403).json({ success: false, message: 'You can only edit your own dentist profile' });
 };
 
+/**
+ * Roles shown on the public "Meet our team" section, in display order. Only doctors appear:
+ * every active dentist (with or without a dentist profile, so patients can always see who they can
+ * book), plus a manager/admin (owner) only when they also have a dentist profile. Staff and
+ * patients are never shown.
+ */
+const PUBLIC_TEAM_ROLES = ['admin', 'manager', 'dentist'];
+const PUBLIC_PROFILE_ATTRIBUTES = ['id', 'specializations', 'bio', 'bioTh', 'imagePath'];
+const PUBLIC_USER_ATTRIBUTES = ['id', 'firstName', 'lastName', 'role', 'active', 'imagePath'];
+
+/** JSON columns may come back from MariaDB as text; always yields an array of strings. */
+const toStringArray = (value) => {
+    let parsed = value;
+    if (typeof parsed === 'string') {
+        try {
+            parsed = JSON.parse(parsed);
+        } catch {
+            return [];
+        }
+    }
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : [];
+};
+
+const toPublicTeamMember = (profile) => ({
+    id: profile.id,
+    firstName: profile.user.firstName,
+    lastName: profile.user.lastName,
+    role: profile.user.role,
+    specializations: toStringArray(profile.specializations),
+    bio: profile.bio || null,
+    bioTh: profile.bioTh || null,
+    imagePath: profile.imagePath || profile.user.imagePath || null
+});
+
+const compareTeamMembers = (a, b) =>
+    PUBLIC_TEAM_ROLES.indexOf(a.role) - PUBLIC_TEAM_ROLES.indexOf(b.role)
+    || (a.firstName || '').localeCompare(b.firstName || '');
+
+/**
+ * GET /api/dentist-profiles/public  (no authentication: public website "Meet our team").
+ * Returns only whitelisted, non-sensitive fields for active doctors.
+ */
+exports.getPublicDentistProfiles = async (req, res) => {
+    try {
+        const profiles = await DentistProfile.findAll({
+            attributes: PUBLIC_PROFILE_ATTRIBUTES,
+            include: [{
+                model: User,
+                as: 'user',
+                attributes: PUBLIC_USER_ATTRIBUTES,
+                required: true,
+                where: { role: { [Op.in]: PUBLIC_TEAM_ROLES }, active: true }
+            }],
+            order: [[{ model: User, as: 'user' }, 'firstName', 'ASC']]
+        });
+
+        // Dentists who have not filled in a profile yet are still listed (name and photo only).
+        const dentists = await User.findAll({
+            attributes: PUBLIC_USER_ATTRIBUTES,
+            where: { role: 'dentist', active: true }
+        });
+        const withProfile = new Set(profiles.map((profile) => profile.user && profile.user.id));
+
+        // Re-checked in code so a query change can never expose staff or inactive accounts.
+        const team = [
+            ...profiles
+                .filter((profile) => profile.user && profile.user.active && PUBLIC_TEAM_ROLES.includes(profile.user.role))
+                .map(toPublicTeamMember),
+            ...dentists
+                .filter((user) => user.active && user.role === 'dentist' && !withProfile.has(user.id))
+                .map((user) => ({
+                    id: user.id,
+                    firstName: user.firstName,
+                    lastName: user.lastName,
+                    role: user.role,
+                    specializations: [],
+                    bio: null,
+                    bioTh: null,
+                    imagePath: user.imagePath || null
+                }))
+        ]
+            // A card without a name is useless to the public; skip accounts with no name set.
+            .filter((member) => `${member.firstName || ''}${member.lastName || ''}`.trim())
+            .sort(compareTeamMembers);
+
+        res.json(team);
+    } catch (error) {
+        sendError(res, error, 'Failed to fetch team');
+    }
+};
+
 exports.getAllDentistProfiles = async (req, res) => {
     try {
         const profiles = await DentistProfile.findAll({ include: profileIncludes() });
@@ -189,7 +283,8 @@ exports.upsertDentistProfile = async (req, res) => {
         if (!user) {
             throw notFound('User not found');
         }
-        if (user.role !== 'dentist') {
+        // Managers and owners (admin) who practise as doctors may also hold a dentist profile.
+        if (!['dentist', 'manager', 'admin'].includes(user.role)) {
             throw badRequest('User is not a dentist');
         }
 
@@ -217,6 +312,7 @@ exports.upsertDentistProfile = async (req, res) => {
         }
 
         logger.info('Dentist profile saved', { profileId: profile.id, userId: req.user.userId });
+        recordAudit(req, { action: 'UPDATE', entityType: 'dentist_profile', entityId: profile.id, after: fields, fields: [...Object.keys(fields), ...(serviceIds ? ['serviceIds'] : [])], metadata: { dentistUserId: userId } });
         res.json(await loadProfile({ id: profile.id }));
     } catch (error) {
         if (newImagePath) {
@@ -248,6 +344,7 @@ exports.updateDentistServices = async (req, res) => {
         });
 
         logger.info('Dentist services updated', { profileId: profile.id, userId: req.user.userId });
+        recordAudit(req, { action: 'UPDATE', entityType: 'dentist_profile', entityId: profile.id, fields: ['serviceIds'], metadata: { serviceCount: serviceIds.length } });
         res.json(await loadProfile({ id: profile.id }));
     } catch (error) {
         sendError(res, error, 'Failed to update dentist services', { id: req.params.id });
@@ -271,6 +368,7 @@ exports.deleteDentistProfile = async (req, res) => {
         });
 
         logger.info('Dentist profile deleted', { id: req.params.id, userId: req.user.userId });
+        recordAudit(req, { action: 'DELETE', entityType: 'dentist_profile', entityId: req.params.id });
         res.json({ success: true, message: 'Dentist profile deleted successfully' });
     } catch (error) {
         sendError(res, error, 'Failed to delete dentist profile', { id: req.params.id });

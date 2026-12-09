@@ -1,6 +1,7 @@
 const Joi = require('joi');
 const { Patient, sequelize, Sequelize } = require('../models');
 const logger = require('../utils/logger');
+const { recordAudit } = require('../services/auditService');
 const { parsePagination, sendValidationError } = require('../utils/validation');
 const { validateInput, notFound, sendError } = require('../services/errors');
 const {
@@ -8,8 +9,11 @@ const {
     updatePatientSchema,
     blankToNull,
     isSearchablePhone,
-    createPatient: createPatientRecord
+    createPatient: createPatientRecord,
+    countUpcomingAppointments,
+    deactivatePatient
 } = require('../services/patientService');
+const { extractPortalUserId, assertLinkable, asLinkConflict } = require('../services/portalLinkService');
 
 const { Op } = Sequelize;
 
@@ -40,6 +44,7 @@ const createPatient = async (req, res) => {
         );
 
         logger.info('Patient created', { hn: patient.hn, userId: req.user.userId });
+        recordAudit(req, { action: 'CREATE', entityType: 'patient', entityId: patient.hn, fields: Object.keys(data) });
 
         return res.status(201).json({ success: true, data: patient });
     } catch (error) {
@@ -95,8 +100,13 @@ const getPatient = async (req, res) => {
 const updatePatient = async (req, res) => {
     try {
         const { hn } = req.params;
-        const changes = blankToNull(validateInput(updatePatientSchema, req.body, { stripUnknown: true }));
+        // Optional portal link (userId: uuid | null); a body may carry only that field.
+        const { userId: portalUserId, rest } = extractPortalUserId(req.body);
+        const linking = portalUserId !== undefined;
+        const schema = linking ? updatePatientSchema.min(0) : updatePatientSchema;
+        const changes = blankToNull(validateInput(schema, rest ?? {}, { stripUnknown: true }));
 
+        let previousPortalUserId;
         const patient = await sequelize.transaction(async (transaction) => {
             const existing = await Patient.findOne({
                 where: { hn, active: true },
@@ -106,10 +116,24 @@ const updatePatient = async (req, res) => {
             if (!existing) {
                 throw notFound('Patient not found');
             }
+            if (linking) {
+                await assertLinkable(hn, portalUserId, { transaction });
+                previousPortalUserId = existing.userId ?? null;
+                changes.userId = portalUserId;
+            }
             return existing.update(changes, { transaction });
-        });
+        }).catch((error) => { throw asLinkConflict(error); });
 
         logger.info('Patient updated', { hn, userId: req.user.userId, fields: Object.keys(changes) });
+        recordAudit(req, {
+            action: 'UPDATE',
+            entityType: 'patient',
+            entityId: hn,
+            fields: Object.keys(changes),
+            ...(linking && previousPortalUserId !== portalUserId
+                ? { metadata: { portalLink: portalUserId ? 'linked' : 'unlinked', portalUserId, previousPortalUserId } }
+                : {})
+        });
 
         return res.status(200).json({
             success: true,
@@ -121,20 +145,43 @@ const updatePatient = async (req, res) => {
     }
 };
 
-const deletePatient = async (req, res) => {
+/**
+ * GET /api/patients/:hn/deactivation-impact
+ * How many upcoming appointments deactivating this patient would cancel (for the confirmation).
+ */
+const getDeactivationImpact = async (req, res) => {
     try {
         const { hn } = req.params;
-        const patient = await Patient.findOne({ where: { hn, active: true } });
+        const patient = await Patient.findOne({ where: { hn, active: true }, attributes: ['id'] });
         if (!patient) {
             throw notFound('Patient not found');
         }
-        await patient.update({ active: false });
+        const upcomingAppointments = await countUpcomingAppointments(hn);
+        return res.status(200).json({ success: true, data: { upcomingAppointments } });
+    } catch (error) {
+        return sendError(res, error, 'Failed to check the patient\'s upcoming appointments', { hn: req.params.hn });
+    }
+};
 
-        logger.info('Patient deactivated', { hn, userId: req.user.userId });
+/**
+ * DELETE /api/patients/:hn
+ * Deactivates the patient and, in the same transaction, cancels their upcoming scheduled/confirmed
+ * appointments and the open booking requests linked to them. data.cancelledAppointments is the count.
+ */
+const deletePatient = async (req, res) => {
+    try {
+        const { hn } = req.params;
+        const result = await sequelize.transaction((transaction) =>
+            deactivatePatient(hn, { userId: req.user.userId, transaction })
+        );
+
+        logger.info('Patient deactivated', { hn, userId: req.user.userId, ...result });
+        recordAudit(req, { action: 'DEACTIVATE', entityType: 'patient', entityId: hn, before: { active: true }, after: { active: false } });
 
         return res.status(200).json({
             success: true,
-            message: 'Patient record deactivated successfully'
+            message: 'Patient record deactivated successfully',
+            data: result
         });
     } catch (error) {
         return sendError(res, error, 'Failed to delete patient record', { hn: req.params.hn });
@@ -146,5 +193,6 @@ module.exports = {
     listPatients,
     getPatient,
     updatePatient,
-    deletePatient
+    deletePatient,
+    getDeactivationImpact
 };

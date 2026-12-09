@@ -1,25 +1,29 @@
 const Joi = require('joi');
 const { Treatment, User, Patient, Appointment } = require('../models');
 const logger = require('../utils/logger');
+const { recordAudit, snapshot } = require('../services/auditService');
 const procedureCodes = require('../config/procedureCodes');
 const { dateOnly } = require('../utils/validation');
 const { validateInput, badRequest, conflict, forbidden, notFound, sendError } = require('../services/errors');
 const { assertActiveDentist, USER_PUBLIC_ATTRIBUTES } = require('../services/appointmentService');
+const { todayInClinic } = require('../services/clinicCalendar');
 
 const PROCEDURE_CODES = procedureCodes.map((procedure) => procedure.code);
 const STATUSES = ['planned', 'in-progress', 'completed'];
 const MANAGING_ROLES = ['admin', 'manager'];
 
 const fields = {
-    appointmentId: Joi.string().guid({ version: 'uuidv4' }).allow(null),
+    appointmentId: Joi.string().guid().allow(null),
     treatmentDate: dateOnly,
     procedureCodes: Joi.array().items(Joi.string().valid(...PROCEDURE_CODES)).min(1).unique(),
     description: Joi.string().trim().max(2000).allow(null, ''),
     // Universal tooth numbering, as used by the charting UI
     toothNumbers: Joi.array().items(Joi.number().integer().min(1).max(32)).unique(),
-    performedBy: Joi.string().guid({ version: 'uuidv4' }),
+    performedBy: Joi.string().guid(),
     clinicalNotes: Joi.string().trim().max(5000).allow(null, ''),
-    estimatedCost: Joi.number().min(0).max(99999999.99).precision(2),
+    // Not .precision(2): with conversion on it silently rounds (10.999 -> 11.00) instead of rejecting.
+    estimatedCost: Joi.number().min(0).max(99999999.99)
+        .custom((value, helpers) => (Math.round(value * 100) / 100 === value ? value : helpers.error('number.precision', { limit: 2 }))),
     status: Joi.string().valid(...STATUSES)
 };
 
@@ -48,6 +52,15 @@ const assertAppointmentForPatient = async (appointmentId, patientHN) => {
     if (!appointment || appointment.patientHN !== patientHN) {
         throw badRequest('Validation failed', [
             { field: 'appointmentId', message: 'appointmentId must be an appointment of this patient' }
+        ]);
+    }
+};
+
+/** Only a planned treatment can be dated in the future; work in progress or done has already happened. */
+const assertDateMatchesStatus = (treatmentDate, status) => {
+    if (status !== 'planned' && treatmentDate > todayInClinic()) {
+        throw badRequest('Validation failed', [
+            { field: 'treatmentDate', message: 'treatmentDate cannot be in the future unless the treatment is planned', code: 'DATE_IN_FUTURE' }
         ]);
     }
 };
@@ -106,6 +119,7 @@ exports.getTreatmentDetails = async (req, res) => {
 exports.createTreatment = async (req, res) => {
     try {
         const value = validateInput(createTreatmentSchema, req.body);
+        assertDateMatchesStatus(value.treatmentDate, value.status ?? 'planned');
 
         const patient = await Patient.findOne({ where: { hn: value.patientHN, active: true }, attributes: ['hn'] });
         if (!patient) {
@@ -126,6 +140,7 @@ exports.createTreatment = async (req, res) => {
         });
 
         logger.info('Treatment created', { id: treatment.id, hn: value.patientHN, userId: req.user.userId });
+        recordAudit(req, { action: 'CREATE', entityType: 'treatment', entityId: treatment.id, after: treatment, metadata: { patientHN: value.patientHN } });
         res.status(201).json(treatment);
     } catch (error) {
         sendError(res, error, 'Failed to create treatment');
@@ -146,6 +161,9 @@ exports.updateTreatment = async (req, res) => {
         }
 
         const changes = validateInput(updateTreatmentSchema, req.body);
+        if (changes.treatmentDate !== undefined || changes.status !== undefined) {
+            assertDateMatchesStatus(changes.treatmentDate ?? treatment.treatmentDate, changes.status ?? treatment.status);
+        }
 
         if (treatment.invoiceId && changes.estimatedCost !== undefined
             && Number(changes.estimatedCost) !== Number(treatment.estimatedCost)) {
@@ -158,9 +176,11 @@ exports.updateTreatment = async (req, res) => {
             await assertActiveDentist(changes.performedBy, { field: 'performedBy' });
         }
 
+        const before = snapshot(treatment);
         await treatment.update(changes);
 
         logger.info('Treatment updated', { id: treatment.id, userId: req.user.userId, fields: Object.keys(changes) });
+        recordAudit(req, { action: 'UPDATE', entityType: 'treatment', entityId: treatment.id, before, after: treatment, fields: Object.keys(changes), metadata: { patientHN: treatment.patientHN } });
         res.json(treatment);
     } catch (error) {
         sendError(res, error, 'Failed to update treatment', { id: req.params.id });

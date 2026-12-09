@@ -138,7 +138,7 @@ const ExpenseFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, e
 
                 <div>
                     <label htmlFor="expense-amount" className={LABEL}>{t('expenseInventory.expenseForm.amount')} *</label>
-                    <input type="number" inputMode="decimal" step="0.01" min="0.01" {...fieldProps('amount')} className={`${inputClass('amount')} font-mono`} placeholder="0.00" />
+                    <input type="number" inputMode="decimal" step="0.01" min="0.01" {...fieldProps('amount')} className={`${inputClass('amount')} tabular-nums`} placeholder="0.00" />
                     {renderError('amount')}
                 </div>
 

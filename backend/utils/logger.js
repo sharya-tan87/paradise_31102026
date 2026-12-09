@@ -31,26 +31,39 @@ const jsonFormat = winston.format.combine(
     winston.format.json()
 );
 
+// Size-capped files (shared hosting has a small disk quota): 5 files of 5 MB each per log.
+const ROTATION = { maxsize: 5 * 1024 * 1024, maxFiles: 5, tailable: true };
+
+// Only notification attempts (logger.logNotification) go to notifications.log.
+const notificationsOnly = winston.format((info) => (info.notificationType ? info : false));
+
+// Jest runs (NODE_ENV=test) log to the console only, so test fixtures never land in the app's log files.
+const writeFiles = process.env.NODE_ENV !== 'test';
+
 // Create logger instance
 const logger = winston.createLogger({
     level: process.env.LOG_LEVEL || 'info',
     format: jsonFormat,
     defaultMeta: { service: 'paradise-dental-api' },
-    transports: [
+    transports: writeFiles ? [
         // General application logs
         new winston.transports.File({
             filename: path.join(logsDir, 'error.log'),
-            level: 'error'
+            level: 'error',
+            ...ROTATION
         }),
         new winston.transports.File({
-            filename: path.join(logsDir, 'combined.log')
+            filename: path.join(logsDir, 'combined.log'),
+            ...ROTATION
         }),
         // Notification-specific logs
         new winston.transports.File({
             filename: path.join(logsDir, 'notifications.log'),
-            level: 'info'
+            level: 'info',
+            format: winston.format.combine(notificationsOnly(), jsonFormat),
+            ...ROTATION
         })
-    ]
+    ] : []
 });
 
 // Console output in every environment: hosts such as Render only keep what

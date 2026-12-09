@@ -8,6 +8,8 @@ const {
     thaiPhone, dateOnly, time24h, isDateOnly, isTime24h, toDetails, sendValidationError
 } = require('../utils/validation');
 const { todayInClinic, addDays, addMonths, dayOfWeek, toMinutes } = require('../services/clinicCalendar');
+const { SERVICE_NAME_MAX_LENGTH, resolveServiceType } = require('../services/bookableServices');
+const logger = require('../utils/logger');
 
 // The chained rules below also run when the format check failed; they skip such values.
 const openingTime = (value, helpers) => {
@@ -38,7 +40,8 @@ const bookableDate = ({ allowPast }) => (value, helpers) => {
     return value;
 };
 
-// Column limits: name 100, email 255, service_type 50 (all service types are shorter).
+// Column limits: name 100, email 255, service_type 100 (= services.name).
+// serviceType is checked against the clinic's services after the schema (see validateWith).
 const buildSchema = ({ emailRequired, allowPast }) => {
     const email = Joi.string().trim().lowercase().email().max(255);
     return Joi.object({
@@ -47,7 +50,7 @@ const buildSchema = ({ emailRequired, allowPast }) => {
         email: emailRequired ? email.required() : email.allow(null, '').empty('').default(null),
         preferredDate: dateOnly.custom(bookableDate({ allowPast })).required(),
         preferredTime: time24h.custom(openingTime).required(),
-        serviceType: Joi.string().valid(...booking.serviceTypes).required(),
+        serviceType: Joi.string().trim().min(1).max(SERVICE_NAME_MAX_LENGTH).required(),
         notes: Joi.string().trim().max(booking.notesMaxLength).allow(null, '').empty('').default(null)
     }).messages({
         'date.tooEarly': 'preferredDate must be from tomorrow onwards',
@@ -60,12 +63,26 @@ const buildSchema = ({ emailRequired, allowPast }) => {
 const publicRequestSchema = buildSchema({ emailRequired: true, allowPast: false });
 const staffRequestSchema = buildSchema({ emailRequired: false, allowPast: true });
 
-const validateWith = (schema) => (req, res, next) => {
+const UNKNOWN_SERVICE = [{ field: 'serviceType', message: 'serviceType must be one of the clinic\'s services' }];
+
+const validateWith = (schema) => async (req, res, next) => {
     const { error, value } = schema.validate(req.body ?? {}, { abortEarly: false, stripUnknown: true });
     if (error) {
         return sendValidationError(res, toDetails(error));
     }
-    req.body = value;
+
+    let serviceType;
+    try {
+        serviceType = await resolveServiceType(value.serviceType);
+    } catch (lookupError) {
+        logger.error('Service lookup for appointment request failed', { error: lookupError.message });
+        return res.status(503).json({ success: false, message: 'Service temporarily unavailable. Please try again later or call the clinic.' });
+    }
+    if (!serviceType) {
+        return sendValidationError(res, UNKNOWN_SERVICE);
+    }
+
+    req.body = { ...value, serviceType };
     return next();
 };
 

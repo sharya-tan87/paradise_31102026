@@ -1,0 +1,122 @@
+[
+  {
+    "slug": "dental-crowns",
+    "title": "Dental Crowns",
+    "excerpt": "A dental crown is a tooth-like cap that fits over the whole of a badly damaged tooth, much like putting a hat on it, to strengthen the tooth and restore its normal look.",
+    "metaDescription": "What are dental crowns and who needs them? Compare crown materials, the procedure, pros and cons, possible problems, aftercare, lifespan and crown prices.",
+    "coverImage": {
+      "src": "img/blog/dental-crowns/image14.jpg",
+      "alt": "Illustration of a crown being placed over a prepared molar, with the text \"Restoring teeth with dental crowns\""
+    }
+  },
+  {
+    "slug": "dental-implants",
+    "title": "Dental Implants",
+    "excerpt": "A dental implant is a root-shaped post made of titanium, a material the human body accepts well. It is placed in the jawbone to support replacement teeth, either fixed or removable.",
+    "metaDescription": "Dental implants are titanium, root-shaped posts placed in the jawbone. Learn the parts, benefits, who is and isn’t suitable, preparation, aftercare and FAQs.",
+    "coverImage": {
+      "src": "img/blog/dental-implants/image5.jpg",
+      "alt": "3D model of full upper and lower dentures, each arch supported by four dental implants"
+    }
+  },
+  {
+    "slug": "dentures",
+    "title": "Dentures",
+    "excerpt": "Dentures are prosthetic replacements for lost natural teeth. They can be made from a range of materials, such as plastic, ceramic or metal, and fall into two main groups: removable dentures and fixed dentures.",
+    "metaDescription": "Types of dentures: acrylic, metal-framework, flexible and full dentures. Pros and cons, the process, prices, care and common questions.",
+    "coverImage": {
+      "src": "img/blog/dentures/image1.jpg",
+      "alt": "Removable dentures with metal and plastic bases laid side by side, next to a photo of a woman smiling"
+    }
+  },
+  {
+    "slug": "orthodontics",
+    "title": "Orthodontics (Braces)",
+    "excerpt": "There are 7 types of tooth problems that should be corrected, including protruding upper teeth, protruding lower teeth and crowded teeth. Orthodontic treatment comes in fixed and removable forms, with 3 options in total: fixed metal braces, Damon braces and Invisalign clear aligners.",
+    "metaDescription": "Who are braces for? How metal braces, Damon and Invisalign clear aligners differ, prices and installment plans, care tips and common questions.",
+    "coverImage": {
+      "src": "img/blog/orthodontics/image7.jpg",
+      "alt": "Before-and-after comparison of several orthodontic cases, including progress at 3 months and 6 months"
+    }
+  },
+  {
+    "slug": "pediatric-dentistry",
+    "title": "Pediatric Dentistry",
+    "excerpt": "Children's dental treatments are much like adults' (cleaning, fillings, extractions), but the real difference lies in how treatment is given. A pediatric dentist understands each age group and uses child psychology during care.",
+    "metaDescription": "How pediatric dentistry differs from adult care, when to take your child to a pediatric dentist, our children's dental services, prices and common questions.",
+    "coverImage": {
+      "src": "img/blog/pediatric-dentistry/image3.jpg",
+      "alt": "Cartoon of a smiling boy and girl raising their hands while holding on to a giant tooth"
+    }
+  },
+  {
+    "slug": "post-and-core",
+    "title": "Post and Core",
+    "excerpt": "A post and core is a supporting post placed inside a tooth that has had root canal treatment. Think of it like driving foundation piles before building a house: the crown is then fixed onto the post, protecting what remains of the tooth from breaking or cracking.",
+    "metaDescription": "A post and core anchors a crown in a root-canal-treated tooth and helps prevent fractures. Learn the types, the procedure, prices and common questions.",
+    "coverImage": {
+      "src": "img/blog/post-and-core/image7.jpg",
+      "alt": "Cross-section illustration of a root-canal-treated tooth with a post inside the root for added strength and a crown fitted on top"
+    }
+  },
+  {
+    "slug": "root-planing",
+    "title": "Root Planing",
+    "excerpt": "Root planing uses periodontal instruments to remove tartar from beneath the gum line. It is a first-line treatment for gingivitis and periodontitis, and is done under local anesthetic so the patient stays comfortable.",
+    "metaDescription": "What is root planing? Signs you need it, how it differs from scaling, the procedure, aftercare, possible side effects, FAQs and prices.",
+    "coverImage": {
+      "src": "img/blog/root-planing/image2.jpg",
+      "alt": "Before-and-after comparison of the lower front teeth: on top, yellow tartar along the necks of the teeth and the gum line; below, the same teeth clean after the tartar has been removed"
+    }
+  },
+  {
+    "slug": "scaling",
+    "title": "Dental Scaling",
+    "excerpt": "Dental scaling removes tartar that builds up on the teeth and between them using dental instruments. Having your teeth scaled and polished every 6 months helps relieve the problems tartar causes.",
+    "metaDescription": "What is dental scaling and why do you need it? The steps, benefits and precautions, how to reduce tartar at home, common questions and prices.",
+    "coverImage": {
+      "src": "img/blog/scaling/image2.jpg",
+      "alt": "3D illustration of an ultrasonic scaler tip removing yellow tartar from the necks of the lower teeth along the gumline"
+    }
+  },
+  {
+    "slug": "tooth-extraction",
+    "title": "Tooth Extraction",
+    "excerpt": "Tooth extraction removes a tooth from its socket in the jawbone when it can no longer be treated or is likely to cause problems later. How simple or complex it is depends on the reason for removal and the position of the tooth.",
+    "metaDescription": "Is tooth extraction safe? Does it hurt? Who shouldn’t have one, the procedure step by step, wound care, stopping bleeding, pain relief and prices.",
+    "coverImage": {
+      "src": "img/blog/tooth-extraction/image2.jpg",
+      "alt": "Illustration of a tooth extraction, showing forceps lifting a tooth out of its socket in the jawbone"
+    }
+  },
+  {
+    "slug": "tooth-filling",
+    "title": "Tooth Filling",
+    "excerpt": "A tooth filling uses a restorative material to seal a cavity caused by tooth decay, closing the gap so bacteria and food debris can't get in and damage the tooth further, and restoring the tooth to normal function.",
+    "metaDescription": "What is a tooth filling? Learn about filling materials, how to prepare, the step-by-step procedure, filling prices, aftercare and common questions.",
+    "coverImage": {
+      "src": "img/blog/tooth-filling/image1.jpg",
+      "alt": "Illustration of a cross-section of a molar with decay that has spread through the enamel into the dentin, close to the dental pulp"
+    }
+  },
+  {
+    "slug": "veneers",
+    "title": "Veneers",
+    "excerpt": "Veneers are thin ceramic (porcelain) shells bonded to the front surface of your teeth. Designed to look just like natural teeth, they give your smile extra charm.",
+    "metaDescription": "Veneers are thin ceramic shells bonded to the front of the teeth. Ceramic vs. composite veneers, who they suit, the procedure, pros, limits, cost and aftercare.",
+    "coverImage": {
+      "src": "img/blog/veneers/image14.jpg",
+      "alt": "A woman smiling with white teeth, with the text \"Want a beautiful white smile? Veneers can help\""
+    }
+  },
+  {
+    "slug": "wisdom-teeth",
+    "title": "Wisdom Teeth",
+    "excerpt": "An impacted wisdom tooth is a permanent tooth that can't come in normally and stays buried under the gum tissue and jawbone. Surgery is needed when it affects neighboring teeth, causing pain, inflammation or infection.",
+    "metaDescription": "What are wisdom teeth? Surgery vs. extraction, the procedure, aftercare, what to eat, recovery time and wisdom tooth removal prices.",
+    "coverImage": {
+      "src": "img/blog/wisdom-teeth/image3.jpg",
+      "alt": "Cross-section illustration of an impacted wisdom tooth buried in the jawbone beneath the gum, next to the neighboring molar"
+    }
+  }
+]

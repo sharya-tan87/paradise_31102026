@@ -60,7 +60,7 @@ const TreatmentFormDialog = ({ onClose, onSubmit, initialData, patient, isViewMo
             : yup.string(),
     }), [t, requireDentist]);
 
-    const { register, handleSubmit, control, setValue, formState: { errors, isSubmitting, dirtyFields } } = useForm({
+    const { register, handleSubmit, control, setValue, getValues, formState: { errors, isSubmitting, dirtyFields } } = useForm({
         resolver: yupResolver(schema),
         defaultValues: toFormValues(initialData),
     });
@@ -79,6 +79,14 @@ const TreatmentFormDialog = ({ onClose, onSubmit, initialData, patient, isViewMo
             cancelled = true;
         };
     }, [requireDentist, isViewMode]);
+
+    // The dentist <select> mounts before its options arrive, so the browser drops the preset value;
+    // re-apply it once the options exist so an edit shows (and keeps) the treating dentist.
+    useEffect(() => {
+        if (dentists.length === 0) return;
+        const current = getValues('performedBy');
+        if (current) setValue('performedBy', current);
+    }, [dentists, getValues, setValue]);
 
     // New records: the estimate follows the selected procedures until the user edits it
     const changeProcedures = (field, codes) => {
@@ -130,9 +138,9 @@ const TreatmentFormDialog = ({ onClose, onSubmit, initialData, patient, isViewMo
     return (
         <Modal open onClose={onClose} title={t(titleKey)} error={submitError} footer={footer} size="xl">
             <p className="mb-5 text-sm text-body">
-                {t('treatmentForm.patient')}: <span className="font-semibold text-brand-dark">{personName(patient)}</span> ({patient?.hn})
+                {t('treatmentForm.patient')}: <span className="font-medium text-brand-dark">{personName(patient)}</span> ({patient?.hn})
                 {isViewMode && initialData?.dentist && (
-                    <> · {t('treatmentForm.performedBy')}: <span className="font-semibold text-brand-dark">{personName(initialData.dentist)}</span></>
+                    <> · {t('treatmentForm.performedBy')}: <span className="font-medium text-brand-dark">{personName(initialData.dentist)}</span></>
                 )}
             </p>
 
@@ -198,7 +206,7 @@ const TreatmentFormDialog = ({ onClose, onSubmit, initialData, patient, isViewMo
                                                     onClick={() => field.onChange(selected
                                                         ? field.value.filter((value) => value !== number)
                                                         : [...(field.value || []), number].sort((a, b) => a - b))}
-                                                    className={`flex h-11 w-11 items-center justify-center rounded-full text-sm font-semibold transition-colors disabled:cursor-not-allowed ${selected
+                                                    className={`flex h-11 w-11 items-center justify-center rounded-full text-sm font-medium transition-colors disabled:cursor-not-allowed ${selected
                                                         ? 'bg-brand text-white'
                                                         : 'border border-brand-light bg-white text-body hover:border-brand'}`}
                                                 >

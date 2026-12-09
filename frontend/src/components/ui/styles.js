@@ -5,15 +5,15 @@
  */
 
 const BUTTON_BASE =
-    'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-lg font-semibold transition-colors ' +
+    'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-lg transition-colors ' +
     'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ' +
     'disabled:opacity-60 disabled:cursor-not-allowed';
 
-export const BUTTON_PRIMARY = `${BUTTON_BASE} bg-brand text-white hover:bg-brand-dark`;
+export const BUTTON_PRIMARY = `${BUTTON_BASE} font-semibold bg-brand text-white hover:bg-brand-dark`;
 
-export const BUTTON_SECONDARY = `${BUTTON_BASE} bg-white border border-brand-light text-brand-dark hover:bg-brand-light`;
+export const BUTTON_SECONDARY = `${BUTTON_BASE} font-medium bg-white border border-brand-light text-brand-dark hover:bg-brand-light`;
 
-export const BUTTON_DANGER = `${BUTTON_BASE} bg-white border border-status-danger text-status-danger hover:bg-status-danger hover:text-white`;
+export const BUTTON_DANGER = `${BUTTON_BASE} font-medium bg-white border border-status-danger text-status-danger hover:bg-status-danger hover:text-white`;
 
 export const ICON_BUTTON =
     'inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-brand transition-colors ' +
@@ -33,4 +33,4 @@ export const FIELD_ERROR = 'mt-1 text-sm text-status-danger';
 
 export const CARD = 'bg-white border border-brand-light rounded-xl shadow-soft';
 
-export const SECTION_TITLE = 'text-lg font-semibold text-brand-dark flex items-center gap-2';
+export const SECTION_TITLE = 'text-lg font-medium text-brand-dark tracking-tight flex items-center gap-2';

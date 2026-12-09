@@ -21,7 +21,11 @@ const buildSchema = (t) => yup.object({
     username: yup.string().trim()
         .required(t('staffProfile.error.usernameRequired'))
         .matches(/^[A-Za-z0-9._-]{3,50}$/, t('staffProfile.error.usernameInvalid')),
-    email: yup.string().trim().email(t('staffProfile.error.invalidEmail')).max(100, t('staffProfile.error.invalidEmail')),
+    // Every account must keep an email (the server column is NOT NULL); an empty field used to be dropped silently
+    email: yup.string().trim()
+        .required(t('staffProfile.error.emailRequired'))
+        .email(t('staffProfile.error.invalidEmail'))
+        .max(100, t('staffProfile.error.invalidEmail')),
     currentPassword: yup.string().when('newPassword', {
         is: (value) => Boolean(value),
         then: (schema) => schema.required(t('staffProfile.error.currentPasswordRequired')),
@@ -33,7 +37,7 @@ const buildSchema = (t) => yup.object({
     }),
 });
 
-const PasswordField = ({ id, label, registration, error, describedBy, visible, onToggle, toggleLabel, autoComplete }) => (
+const PasswordField = ({ id, label, registration, error, errorId, hintId, visible, onToggle, toggleLabel, autoComplete }) => (
     <div>
         <label htmlFor={id} className={LABEL}>{label}</label>
         <div className="relative">
@@ -44,7 +48,7 @@ const PasswordField = ({ id, label, registration, error, describedBy, visible, o
                 {...registration}
                 className={`${INPUT} pr-12 ${error ? INPUT_INVALID : ''}`}
                 aria-invalid={error ? 'true' : 'false'}
-                aria-describedby={describedBy}
+                aria-describedby={[error ? errorId : null, hintId].filter(Boolean).join(' ') || undefined}
             />
             <button
                 type="button"
@@ -56,12 +60,12 @@ const PasswordField = ({ id, label, registration, error, describedBy, visible, o
                 {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
             </button>
         </div>
-        {error && <p id={describedBy} className={FIELD_ERROR}>{error.message}</p>}
+        {error && <p id={errorId} className={FIELD_ERROR}>{error.message}</p>}
     </div>
 );
 
 // Mounted only while open, so each open starts from the stored user
-const StaffProfileDialog = ({ onClose, user }) => {
+const StaffProfileDialog = ({ onClose, onSaved, user }) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const idPrefix = useId();
@@ -107,7 +111,7 @@ const StaffProfileDialog = ({ onClose, user }) => {
         setError(null);
         const formData = new FormData();
         formData.append('username', data.username);
-        if (data.email) formData.append('email', data.email);
+        formData.append('email', data.email);
         if (data.newPassword) {
             formData.append('currentPassword', data.currentPassword);
             formData.append('newPassword', data.newPassword);
@@ -126,6 +130,7 @@ const StaffProfileDialog = ({ onClose, user }) => {
                 email: response.email ?? data.email,
                 imagePath: response.imagePath ?? user.imagePath,
             });
+            onSaved?.();
             onClose();
         } catch (saveError) {
             setError(saveError);
@@ -185,11 +190,18 @@ const StaffProfileDialog = ({ onClose, user }) => {
                         <label className="absolute bottom-0 right-0 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-brand text-white shadow-soft transition-colors hover:bg-brand-dark focus-within:ring-2 focus-within:ring-brand focus-within:ring-offset-2">
                             <Camera size={18} aria-hidden="true" />
                             <span className="sr-only">{t('profilePhoto.change')}</span>
-                            <input type="file" className="sr-only" accept={IMAGE_ACCEPT} onChange={handleImageChange} />
+                            <input
+                                type="file"
+                                className="sr-only"
+                                accept={IMAGE_ACCEPT}
+                                onChange={handleImageChange}
+                                aria-invalid={imageError ? 'true' : undefined}
+                                aria-describedby={[fieldId('photo-hint'), imageError ? fieldId('photo-error') : null].filter(Boolean).join(' ')}
+                            />
                         </label>
                     </div>
-                    <p className="mt-2 text-sm text-body">{t('profilePhoto.hint')}</p>
-                    {imageError && <p className={FIELD_ERROR} role="alert">{imageError}</p>}
+                    <p id={fieldId('photo-hint')} className="mt-2 text-sm text-body">{t('profilePhoto.hint')}</p>
+                    {imageError && <p id={fieldId('photo-error')} className={FIELD_ERROR} role="alert">{imageError}</p>}
                 </div>
 
                 <div className="space-y-4">
@@ -230,7 +242,7 @@ const StaffProfileDialog = ({ onClose, user }) => {
                 </div>
 
                 <fieldset className="border-t border-brand-light pt-6">
-                    <legend className="flex items-center gap-2 pr-2 text-sm font-semibold text-brand-dark">
+                    <legend className="flex items-center gap-2 pr-2 text-sm font-medium text-brand-dark">
                         <Lock size={16} className="text-brand" aria-hidden="true" />
                         {t('staffProfile.changePassword')}
                     </legend>
@@ -247,7 +259,8 @@ const StaffProfileDialog = ({ onClose, user }) => {
                                 label={t(labelKey)}
                                 registration={register(name)}
                                 error={errors[name]}
-                                describedBy={describedBy(name)}
+                                errorId={fieldId(`${name}-error`)}
+                                hintId={name === 'newPassword' ? fieldId('password-policy') : undefined}
                                 visible={visible[name]}
                                 onToggle={() => toggle(name)}
                                 toggleLabel={t(visible[name] ? 'staffProfile.hidePassword' : 'staffProfile.showPassword', { field: t(labelKey) })}
@@ -255,16 +268,20 @@ const StaffProfileDialog = ({ onClose, user }) => {
                             />
                         ))}
                     </div>
-                    <p className="mt-3 text-sm text-body">{t('staffProfile.passwordPolicy')}</p>
+                    <p id={fieldId('password-policy')} className="mt-3 text-sm text-body">{t('staffProfile.passwordPolicy')}</p>
                 </fieldset>
             </form>
         </Modal>
     );
 };
 
-/** Lets a signed-in staff member edit their own username, email, photo and password. */
-const StaffProfileModal = ({ isOpen, onClose, user }) => (
-    isOpen && user ? <StaffProfileDialog onClose={onClose} user={user} /> : null
+/**
+ * Lets a signed-in staff member edit their own username, email, photo and password.
+ *   onSaved  optional () => void, called after a save that did not change the password (the page
+ *            shows the confirmation; a password change shows its own sign-in-again message)
+ */
+const StaffProfileModal = ({ isOpen, onClose, onSaved, user }) => (
+    isOpen && user ? <StaffProfileDialog onClose={onClose} onSaved={onSaved} user={user} /> : null
 );
 
 export default StaffProfileModal;

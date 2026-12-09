@@ -79,5 +79,21 @@ export const statusBadgeClasses = (type, status) => TONE_BADGE[getStatusDefiniti
 export const appointmentEventClasses = (status) => TONE_EVENT[getStatusDefinition('appointment', status).tone];
 
 export const APPOINTMENT_STATUSES = Object.keys(STATUS_DEFINITIONS.appointment);
+// Mirrors STATUS_TRANSITIONS in backend/services/appointmentService.js (the API answers 409 otherwise)
+const APPOINTMENT_TRANSITIONS = {
+    scheduled: ['confirmed', 'in-progress', 'completed', 'cancelled', 'no-show'],
+    confirmed: ['scheduled', 'in-progress', 'completed', 'cancelled', 'no-show'],
+    'in-progress': ['scheduled', 'confirmed', 'completed', 'cancelled'],
+    completed: ['in-progress'],
+    cancelled: ['scheduled', 'confirmed'],
+    'no-show': ['scheduled', 'confirmed', 'cancelled'],
+};
+
+/** The statuses an appointment in `current` may be saved with: itself plus its allowed next steps. */
+export const nextAppointmentStatuses = (current) => {
+    const allowed = APPOINTMENT_TRANSITIONS[current];
+    return allowed ? APPOINTMENT_STATUSES.filter((status) => status === current || allowed.includes(status)) : APPOINTMENT_STATUSES;
+};
+
 export const REQUEST_STATUSES = Object.keys(STATUS_DEFINITIONS.request);
 export const TREATMENT_STATUSES = Object.keys(STATUS_DEFINITIONS.treatment);

@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Appointment Booking Workflow · Paradise Dental Clinic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --light:#CEE0F3; --teal:#2D7C9C; --navy:#214491; --body:#334155; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Prompt',sans-serif; background:#FFFFFF; color:var(--body); line-height:1.5; padding:48px 24px; }
+  .wrap { max-width:1180px; margin:0 auto; }
+  h1 { color:var(--navy); font-size:40px; font-weight:700; }
+  h2 { color:var(--navy); font-size:26px; font-weight:600; margin:56px 0 8px; }
+  .sub { color:var(--teal); font-weight:500; margin-top:4px; }
+  .lead { margin:8px 0 24px; max-width:760px; }
+  code { font-size:13px; background:var(--light); color:var(--navy); padding:1px 6px; border-radius:6px; }
+
+  .legend { display:flex; flex-wrap:wrap; gap:20px; margin:24px 0; font-size:14px; }
+  .legend span { display:flex; align-items:center; gap:8px; }
+  .sw { width:22px; height:16px; border-radius:4px; display:inline-block; }
+
+  /* Swimlanes */
+  .lanes { border:1px solid var(--light); border-radius:12px; overflow:hidden; box-shadow:0 4px 12px rgba(33,68,145,.08); }
+  .lane { display:grid; grid-template-columns:150px 1fr; border-top:1px solid var(--light); }
+  .lane:first-child { border-top:none; }
+  .lane-label { background:var(--light); color:var(--navy); font-weight:600; padding:20px 16px; display:flex; align-items:center; }
+  .lane-body { padding:20px; display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+
+  .node { border-radius:10px; padding:10px 14px; font-size:14px; max-width:220px; }
+  .node b { display:block; font-weight:600; }
+  .node small { display:block; font-size:12px; opacity:.85; }
+  .start { background:var(--navy); color:#FFFFFF; border-radius:999px; }
+  .step { background:#FFFFFF; border:1.5px solid var(--teal); color:var(--body); }
+  .step b { color:var(--navy); }
+  .sys { background:var(--light); border:1.5px solid var(--light); }
+  .sys b { color:var(--navy); }
+  .decision { background:#FFFFFF; border:2px dashed var(--navy); }
+  .decision b { color:var(--navy); }
+  .decision b::before { content:"◆ "; color:var(--teal); }
+  .end { background:var(--teal); color:#FFFFFF; border-radius:999px; }
+  .err { background:#FFFFFF; border:1.5px solid var(--navy); border-left:6px solid var(--navy); }
+  .err b { color:var(--navy); }
+  .arrow { color:var(--teal); font-size:22px; font-weight:700; }
+  .branch { display:flex; flex-direction:column; gap:8px; }
+  .branch .row { display:flex; align-items:center; gap:8px; }
+  .tag { font-size:11px; font-weight:600; color:var(--teal); text-transform:uppercase; letter-spacing:.04em; }
+
+  /* Status machines */
+  .machine { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:24px; border:1px solid var(--light); border-radius:12px; margin-top:12px; }
+  .state { padding:8px 16px; border-radius:999px; font-weight:600; font-size:14px; border:1.5px solid var(--teal); color:var(--navy); background:#FFFFFF; }
+  .state.init { background:var(--navy); color:#FFFFFF; border-color:var(--navy); }
+  .state.final { background:var(--teal); color:#FFFFFF; border-color:var(--teal); }
+  .state.alt { border-style:dashed; }
+
+  /* Cards grid */
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; margin-top:12px; }
+  .card { border:1px solid var(--light); border-radius:12px; padding:24px; box-shadow:0 4px 12px rgba(33,68,145,.08); }
+  .card h3 { color:var(--navy); font-size:17px; font-weight:600; margin-bottom:8px; }
+  .card ul { padding-left:18px; font-size:14px; }
+  .card li { margin:4px 0; }
+
+  table { width:100%; border-collapse:collapse; margin-top:12px; font-size:14px; }
+  th { text-align:left; background:var(--light); color:var(--navy); font-weight:600; padding:10px 12px; }
+  td { padding:10px 12px; border-bottom:1px solid var(--light); vertical-align:top; }
+  footer { margin-top:56px; font-size:13px; color:var(--teal); }
+
+  @media (max-width:720px) {
+    h1 { font-size:30px; }
+    .lane { grid-template-columns:1fr; }
+    .lane-label { padding:12px 16px; }
+    .arrow { transform:rotate(90deg); }
+    .lane-body { flex-direction:column; align-items:flex-start; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Appointment Booking Workflow</h1>
+  <p class="sub">Paradise Dental Clinic Management System (PDCMS)</p>
+  <p class="lead">How a booking moves from a patient's request to a dentist's calendar, as the system currently implements it. Two entry points feed one staff review queue; confirming a request books it into the calendar in a single transaction.</p>
+
+  <div class="legend">
+    <span><i class="sw" style="background:#214491"></i>Start</span>
+    <span><i class="sw" style="border:1.5px solid #2D7C9C"></i>User action</span>
+    <span><i class="sw" style="background:#CEE0F3"></i>System process</span>
+    <span><i class="sw" style="border:2px dashed #214491"></i>Decision</span>
+    <span><i class="sw" style="border:1.5px solid #214491;border-left:6px solid #214491"></i>Rejected / error</span>
+    <span><i class="sw" style="background:#2D7C9C"></i>End state</span>
+  </div>
+
+  <!-- ===================== PHASE 1 ===================== -->
+  <h2>1 · Request intake</h2>
+  <div class="lanes">
+    <div class="lane">
+      <div class="lane-label">Patient (public website)</div>
+      <div class="lane-body">
+        <div class="node start"><b>Visits Booking page</b></div>
+        <span class="arrow">→</span>
+        <div class="node step"><b>Fills booking form</b><small>Name, phone, email, preferred date &amp; time, service, notes</small></div>
+        <span class="arrow">→</span>
+        <div class="node step"><b>Submits</b><small><code>POST /api/appointments/request</code></small></div>
+      </div>
+    </div>
+    <div class="lane">
+      <div class="lane-label">Staff (walk-in / phone)</div>
+      <div class="lane-body">
+        <div class="node start"><b>Patient calls or walks in</b></div>
+        <span class="arrow">→</span>
+        <div class="node step"><b>Create Request modal</b><small>Email optional</small></div>
+        <span class="arrow">→</span>
+        <div class="node step"><b>Submits (logged in)</b><small><code>POST /api/appointments/requests</code></small></div>
+      </div>
+    </div>
+    <div class="lane">
+      <div class="lane-label">System (backend)</div>
+      <div class="lane-body">
+        <div class="branch">
+          <div class="node decision"><b>Rate limit OK?</b><small>Public form only</small></div>
+          <div class="row"><span class="tag">No</span><span class="arrow">→</span><div class="node err"><b>429 Too many requests</b><small>"Please call the clinic"</small></div></div>
+        </div>
+        <span class="arrow">→</span>
+        <div class="branch">
+          <div class="node decision"><b>Input valid?</b><small>Thai phone format, date, time slot, service</small></div>
+          <div class="row"><span class="tag">No</span><span class="arrow">→</span><div class="node err"><b>400 Validation errors</b></div></div>
+        </div>
+        <span class="arrow">→</span>
+        <div class="branch">
+          <div class="node decision"><b>Identical pending request?</b><small>Same phone + date + time</small></div>
+          <div class="row"><span class="tag">Yes</span><span class="arrow">→</span><div class="node err"><b>409 Conflict</b><small>"Already pending"</small></div></div>
+        </div>
+        <span class="arrow">→</span>
+        <div class="node sys"><b>Generate Request ID</b><small>e.g. REQ-2026-001</small></div>
+        <span class="arrow">→</span>
+        <div class="node end"><b>Request saved: <u>pending</u></b></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== PHASE 2 ===================== -->
+  <h2>2 · Notifications (public requests only)</h2>
+  <div class="lanes">
+    <div class="lane">
+      <div class="lane-label">System</div>
+      <div class="lane-body">
+        <div class="node sys"><b>Respond 201 immediately</b><small>Shows Request ID + "we'll contact you within 24 h"</small></div>
+        <span class="arrow">→</span>
+        <div class="node sys"><b>Send in background (parallel)</b><small>Email → clinic · SMS → patient</small></div>
+        <span class="arrow">→</span>
+        <div class="node sys"><b>Record delivery flags</b><small><code>emailSent</code>, <code>smsSent</code></small></div>
+      </div>
+    </div>
+    <div class="lane">
+      <div class="lane-label">Patient</div>
+      <div class="lane-body">
+        <div class="node step"><b>Booking Success page</b></div>
+        <span class="arrow">→</span>
+        <div class="node step"><b>Receives SMS acknowledgement</b></div>
+      </div>
+    </div>
+  </div>
+  <p class="lead" style="margin-top:12px">A failed email or SMS never blocks the booking: it is logged and the flag stays <code>false</code>. Requests entered by staff send no patient notifications.</p>
+
+  <!-- ===================== PHASE 3 ===================== -->
+  <h2>3 · Staff review &amp; confirmation</h2>
+  <div class="lanes">
+    <div class="lane">
+      <div class="lane-label">Staff / Dentist / Manager / Admin</div>
+      <div class="lane-body">
+        <div class="node start"><b>Opens request queue</b><small>Filter by status</small></div>
+        <span class="arrow">→</span>
+        <div class="node step"><b>Calls the patient</b><small>Mark <u>contacted</u></small></div>
+        <span class="arrow">→</span>
+        <div class="branch">
+          <div class="node decision"><b>Patient agrees on a slot?</b></div>
+          <div class="row"><span class="tag">No</span><span class="arrow">→</span><div class="node step"><b>Set <u>cancelled</u></b><small>Linked appointment cancelled too</small></div></div>
+          <div class="row"><span class="tag">Yes</span><span class="arrow">→</span><div class="node step"><b>Set <u>confirmed</u></b><small>Adjust date/time/dentist if needed</small></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="lane">
+      <div class="lane-label">System (one transaction)</div>
+      <div class="lane-body">
+        <div class="branch">
+          <div class="node decision"><b>Already linked to an appointment?</b></div>
+          <div class="row"><span class="tag">Active</span><span class="arrow">→</span><div class="node sys"><b>Keep it</b><small>No duplicate booking</small></div></div>
+          <div class="row"><span class="tag">Cancelled</span><span class="arrow">→</span><div class="node sys"><b>Re-activate it</b><small>Back to scheduled</small></div></div>
+          <div class="row"><span class="tag">None</span><span class="arrow">↓</span></div>
+        </div>
+        <span class="arrow">→</span>
+        <div class="node sys"><b>Resolve schedule</b><small>Preferred date/time, default duration if no end time</small></div>
+        <span class="arrow">→</span>
+        <div class="branch">
+          <div class="node decision"><b>Find patient (HN)</b></div>
+          <div class="row"><span class="tag">HN given</span><span class="arrow">→</span><div class="node sys"><b>Use that patient</b></div></div>
+          <div class="row"><span class="tag">1 phone match</span><span class="arrow">→</span><div class="node sys"><b>Use matched patient</b></div></div>
+          <div class="row"><span class="tag">Many matches</span><span class="arrow">→</span><div class="node err"><b>Ask staff to choose</b><small>PATIENT_AMBIGUOUS</small></div></div>
+          <div class="row"><span class="tag">No match</span><span class="arrow">→</span><div class="node sys"><b>Create new patient</b><small>Needs patient details, else PATIENT_REQUIRED</small></div></div>
+        </div>
+        <span class="arrow">→</span>
+        <div class="node sys"><b>Create calendar appointment</b><small>Status <u>scheduled</u>, linked to request</small></div>
+        <span class="arrow">→</span>
+        <div class="node end"><b>On dentist calendar</b></div>
+      </div>
+    </div>
+  </div>
+  <p class="lead" style="margin-top:12px">If any step fails (e.g. patient lookup), the whole confirmation rolls back: the request keeps its old status and no appointment is created.</p>
+
+  <!-- ===================== PHASE 4 ===================== -->
+  <h2>4 · Visit day</h2>
+  <div class="lanes">
+    <div class="lane">
+      <div class="lane-label">Staff / Dentist</div>
+      <div class="lane-body">
+        <div class="node step"><b>Reminder / reconfirm</b><small>Appointment <u>confirmed</u></small></div>
+        <span class="arrow">→</span>
+        <div class="branch">
+          <div class="node decision"><b>Patient arrives?</b></div>
+          <div class="row"><span class="tag">No</span><span class="arrow">→</span><div class="node end"><b>no-show</b></div></div>
+          <div class="row"><span class="tag">Yes</span><span class="arrow">→</span><div class="node step"><b>Check-in → <u>in-progress</u></b></div></div>
+        </div>
+        <span class="arrow">→</span>
+        <div class="node step"><b>Record treatment</b></div>
+        <span class="arrow">→</span>
+        <div class="node step"><b>Invoice &amp; payment</b></div>
+        <span class="arrow">→</span>
+        <div class="node end"><b>completed</b></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== STATUS MACHINES ===================== -->
+  <h2>Status lifecycles</h2>
+  <p class="lead">Two records, two lifecycles. The <b>request</b> is the patient's ask; the <b>appointment</b> is the booked slot it becomes.</p>
+
+  <h3 style="color:#214491;font-weight:600;margin-top:16px">Appointment request</h3>
+  <div class="machine">
+    <span class="state init">pending</span><span class="arrow">→</span>
+    <span class="state">contacted</span><span class="arrow">→</span>
+    <span class="state">confirmed</span><span class="arrow">→</span>
+    <span class="state final">completed</span>
+    <span style="margin-left:16px" class="tag">any time</span><span class="arrow">→</span>
+    <span class="state alt">cancelled</span>
+  </div>
+
+  <h3 style="color:#214491;font-weight:600;margin-top:24px">Calendar appointment</h3>
+  <div class="machine">
+    <span class="state init">scheduled</span><span class="arrow">→</span>
+    <span class="state">confirmed</span><span class="arrow">→</span>
+    <span class="state">in-progress</span><span class="arrow">→</span>
+    <span class="state final">completed</span>
+    <span style="margin-left:16px" class="tag">before visit</span><span class="arrow">→</span>
+    <span class="state alt">cancelled</span>
+    <span class="state alt">no-show</span>
+  </div>
+  <p class="lead" style="margin-top:12px">An appointment that is <code>in-progress</code> or <code>completed</code> cannot be cancelled through its request.</p>
+
+  <!-- ===================== REFERENCE ===================== -->
+  <h2>Roles &amp; business rules</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Who does what</h3>
+      <ul>
+        <li><b>Patient</b>: submits a request (no login needed)</li>
+        <li><b>Staff, Dentist, Manager, Admin</b>: create walk-in requests, work the queue, confirm/cancel, manage the calendar</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Safeguards</h3>
+      <ul>
+        <li>Rate limit per device on the public form</li>
+        <li>Duplicate pending requests rejected</li>
+        <li>Confirm/cancel run in one database transaction</li>
+        <li>Re-confirming never double-books</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>≤3 clicks</h3>
+      <ul>
+        <li>Patient: Book → fill form → Submit</li>
+        <li>Staff: Queue → open request → Confirm</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>API endpoints</h2>
+  <table>
+    <tr><th>Method</th><th>Endpoint</th><th>Access</th><th>Purpose</th></tr>
+    <tr><td>POST</td><td><code>/api/appointments/request</code></td><td>Public</td><td>Patient booking form</td></tr>
+    <tr><td>POST</td><td><code>/api/appointments/requests</code></td><td>Clinical roles</td><td>Walk-in / phone request</td></tr>
+    <tr><td>GET</td><td><code>/api/appointments?status=</code></td><td>Clinical roles</td><td>Request queue</td></tr>
+    <tr><td>GET</td><td><code>/api/appointments/:requestId</code></td><td>Clinical roles</td><td>Request details</td></tr>
+    <tr><td>PATCH</td><td><code>/api/appointments/:requestId/status</code></td><td>Clinical roles</td><td>Contact / confirm / cancel / complete</td></tr>
+    <tr><td>GET</td><td><code>/api/appointments/calendar</code></td><td>Clinical roles</td><td>Calendar view</td></tr>
+    <tr><td>POST · PATCH · DELETE</td><td><code>/api/appointments/:id</code></td><td>Clinical roles</td><td>Direct calendar edits</td></tr>
+  </table>
+
+  <footer>Based on <code>backend/controllers/appointmentController.js</code>, <code>backend/routes/appointmentRoutes.js</code> and the AppointmentRequest / Appointment models · December 2026</footer>
+</div>
+</body>
+</html>

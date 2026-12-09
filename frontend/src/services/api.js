@@ -1,6 +1,7 @@
 import axios from 'axios';
 import i18n from '../i18n';
 import { toLocalDateString } from '../utils/date';
+import { localizeApiError } from './errorMessages';
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001/api';
 // Origin that serves /uploads (the API base URL without its trailing /api)
@@ -80,7 +81,9 @@ const api = axios.create({
     },
 });
 
-const isAuthEndpoint = (url = '') => url.includes('/auth/login') || url.includes('/auth/refresh');
+// Public auth calls: never carry a (possibly stale) access token and never trigger a refresh
+const PUBLIC_AUTH_PATHS = ['/auth/login', '/auth/refresh', '/auth/register', '/auth/forgot-password', '/auth/reset-password'];
+const isAuthEndpoint = (url = '') => PUBLIC_AUTH_PATHS.some((path) => url.includes(path));
 
 api.interceptors.request.use((config) => {
     if (config.data instanceof FormData) {
@@ -97,9 +100,11 @@ api.interceptors.request.use((config) => {
 });
 
 /**
- * Converts any axios failure into `{ status, message, details, code }`.
+ * Converts any axios failure into `{ status, message, details, code, serverMessage }`.
  * status 0 means the server could not be reached; code is the server's
- * machine-readable error code when it sends one, otherwise null.
+ * machine-readable error code when it sends one, otherwise null. `message` and each
+ * detail's `message` are in the user's language (see services/errorMessages.js);
+ * `serverMessage` keeps the server's original text.
  */
 const normalizeError = async (error) => {
     const response = error.response;
@@ -114,15 +119,43 @@ const normalizeError = async (error) => {
             body = null;
         }
     }
-    return {
+    return localizeApiError({
         status: response.status,
         message: (typeof body?.message === 'string' && body.message) || i18n.t('errors.generic'),
         details: Array.isArray(body?.details) ? body.details : [],
         code: typeof body?.code === 'string' ? body.code : null,
-    };
+    });
+};
+
+const EXPIRED_FLAG_KEY = 'session-expired';
+
+/**
+ * Whether the last session ended because it could not be refreshed. Kept outside React
+ * navigation state because the route guard and the expiry listener both redirect to /login
+ * and the guard's redirect (which carries no flag) can win.
+ */
+export const wasSessionExpired = () => {
+    try {
+        return sessionStorage.getItem(EXPIRED_FLAG_KEY) === '1';
+    } catch {
+        return false;
+    }
+};
+
+export const clearSessionExpired = () => {
+    try {
+        sessionStorage.removeItem(EXPIRED_FLAG_KEY);
+    } catch {
+        // nothing to clear
+    }
 };
 
 const expireSession = () => {
+    try {
+        sessionStorage.setItem(EXPIRED_FLAG_KEY, '1');
+    } catch {
+        // Storage unavailable: the redirect still happens, only the notice is lost
+    }
     clearSession();
     window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
 };
@@ -228,6 +261,18 @@ export const login = async (username, password) =>
 export const refreshToken = async (token) =>
     (await api.post('/auth/refresh', { refreshToken: token })).data;
 
+/** Self-service patient sign-up: { username, email, password, firstName, lastName } -> same body as login. */
+export const registerAccount = async ({ username, email, password, firstName, lastName }) =>
+    (await api.post('/auth/register', { username, email, password, firstName, lastName })).data;
+
+/** Always resolves the same way whether or not the account exists (the server never tells). */
+export const requestPasswordReset = async (email) =>
+    (await api.post('/auth/forgot-password', { email })).data;
+
+/** Sets a new password with the emailed token; 400 RESET_TOKEN_INVALID when expired, used or unknown. */
+export const resetPassword = async (token, password) =>
+    (await api.post('/auth/reset-password', { token, password })).data;
+
 /**
  * Revokes the session on the server, then clears it locally. The local session is
  * always cleared; `serverRevoked` tells the caller whether the server call succeeded.
@@ -254,6 +299,14 @@ export const logout = async () => {
 
 export const submitAppointmentRequest = async (data) =>
     (await api.post('/appointments/request', data)).data;
+
+/**
+ * Public status lookup for a booking request: { requestId, phone (digits only) } ->
+ * { data: { requestId, status, preferredDate, preferredTime, serviceType, createdAt, appointment } }.
+ * 404 REQUEST_NOT_FOUND for an unknown reference or a phone that does not match.
+ */
+export const getAppointmentRequestStatus = async ({ requestId, phone }) =>
+    (await api.post('/appointments/request/status', { requestId, phone })).data;
 
 // Walk-in / manual request entered by clinic staff
 export const createStaffAppointmentRequest = async (data) =>
@@ -302,7 +355,30 @@ export const getPatient = async (hn) => (await api.get(`/patients/${hn}`)).data;
 
 export const updatePatient = async (hn, data) => (await api.patch(`/patients/${hn}`, data)).data;
 
+/** Deactivates the patient; the response's data.cancelledAppointments counts the cancelled upcoming appointments. */
 export const deletePatient = async (hn) => (await api.delete(`/patients/${hn}`)).data;
+
+/** { data: { upcomingAppointments } }: what deactivating the patient would cancel. */
+export const getPatientDeactivationImpact = async (hn) => (await api.get(`/patients/${hn}/deactivation-impact`)).data;
+
+/** Patient-role login accounts a patient record can be linked to (PATCH /patients/:hn with `userId`). */
+export const getPatientAccounts = async () => (await api.get('/users', { params: { role: 'patient' } })).data;
+
+// ---------------------------------------------------------------------------
+// Patient portal (role patient; the server answers only with the caller's own records)
+// ---------------------------------------------------------------------------
+
+/** { data: { user, patient } }: patient is null until staff link the account to a patient record. */
+export const getPortalMe = async () => (await api.get('/portal/me')).data;
+
+/** { data: { linked, upcoming, past, requests } } */
+export const getPortalAppointments = async () => (await api.get('/portal/appointments')).data;
+
+/** { data: { linked, treatments } } */
+export const getPortalTreatments = async () => (await api.get('/portal/treatments')).data;
+
+/** { data: { linked, outstandingBalance, invoices } } */
+export const getPortalInvoices = async () => (await api.get('/portal/invoices')).data;
 
 // ---------------------------------------------------------------------------
 // Users, dentists, analytics
@@ -357,10 +433,16 @@ export const deactivateAdminUser = async (id) => (await api.delete(`/admin/users
 
 export const activateAdminUser = async (id) => (await api.post(`/admin/users/${id}/activate`, {})).data;
 
+/** Lifts a login lockout (admin only). */
+export const unlockAdminUser = async (id) => (await api.post(`/admin/users/${id}/unlock`, {})).data;
+
 export const resetAdminUserPassword = async (id, newPassword = null) =>
     (await api.post(`/admin/users/${id}/reset-password`, newPassword ? { newPassword } : {})).data;
 
 export const deleteAdminUser = async (id) => (await api.delete(`/admin/users/${id}/hard-delete`)).data;
+
+// Audit trail (admin only, read-only): { page, limit, from, to, actor, action, entityType }
+export const getAuditLogs = async (params) => (await api.get('/admin/audit-logs', { params })).data;
 
 // ---------------------------------------------------------------------------
 // Expenses & inventory
@@ -382,6 +464,13 @@ export const updateInventoryItem = async (id, data) => (await api.patch(`/invent
 
 export const deleteInventoryItem = async (id) => (await api.delete(`/inventory/${id}`)).data;
 
+/** Stock in / out / count adjustment. Resolves to { item, movement } with the new balance. */
+export const recordStockMovement = async (id, { type, quantity, note }) =>
+    (await api.post(`/inventory/${id}/movements`, { type, quantity, note })).data;
+
+/** An item's movements, newest first: { item, data, pagination }. */
+export const getStockMovements = async (id, params) => (await api.get(`/inventory/${id}/movements`, { params })).data;
+
 // ---------------------------------------------------------------------------
 // Services
 // ---------------------------------------------------------------------------
@@ -389,6 +478,8 @@ export const deleteInventoryItem = async (id) => (await api.delete(`/inventory/$
 export const getServices = async (params) => (await api.get('/services', { params })).data;
 
 export const getPublicServices = async () => (await api.get('/services/public')).data;
+
+export const getPublicDentists = async () => (await api.get('/dentist-profiles/public')).data;
 
 export const getServiceCategories = async () => (await api.get('/services/categories')).data;
 

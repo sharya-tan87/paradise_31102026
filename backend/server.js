@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { validateEnv } = require('./config/env');
 const app = require('./app');
-const { sequelize, TokenBlacklist, RefreshToken } = require('./models');
+const { sequelize, TokenBlacklist, RefreshToken, PasswordResetToken } = require('./models');
 const logger = require('./utils/logger');
 
 const PORT = process.env.PORT || 3000;
@@ -34,11 +34,12 @@ async function findPendingMigrations() {
 
 async function cleanupTokens() {
     try {
-        const [blacklistRemoved, refreshTokensRemoved] = await Promise.all([
+        const [blacklistRemoved, refreshTokensRemoved, passwordResetTokensRemoved] = await Promise.all([
             TokenBlacklist.cleanupExpired(),
-            RefreshToken.cleanup()
+            RefreshToken.cleanup(),
+            PasswordResetToken.cleanup()
         ]);
-        logger.info('Token cleanup finished', { blacklistRemoved, refreshTokensRemoved });
+        logger.info('Token cleanup finished', { blacklistRemoved, refreshTokensRemoved, passwordResetTokensRemoved });
     } catch (error) {
         logger.error('Token cleanup failed', { error: error.message });
     }

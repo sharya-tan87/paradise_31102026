@@ -193,8 +193,8 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
                     <User className="text-brand" size={20} aria-hidden="true" />
                 </span>
                 <span className="min-w-0">
-                    <span className="block font-semibold text-brand-dark truncate">{patient.firstName} {patient.lastName}</span>
-                    <span className="block text-sm text-body font-mono">{subtitle}</span>
+                    <span className="block font-medium text-brand-dark truncate">{patient.firstName} {patient.lastName}</span>
+                    <span className="block text-sm text-body tabular-nums">{subtitle}</span>
                 </span>
             </span>
             <ChevronRight className="text-brand shrink-0" size={20} aria-hidden="true" />
@@ -213,12 +213,12 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
             {created ? (
                 <div className="text-center py-12" role="status">
                     <CheckCircle2 className="text-status-success mx-auto mb-4" size={48} aria-hidden="true" />
-                    <p className="text-2xl font-semibold text-brand-dark mb-2">{t('billingPage.createModal.successTitle')}</p>
+                    <p className="text-2xl font-medium tracking-tight text-brand-dark mb-2">{t('billingPage.createModal.successTitle')}</p>
                     <p className="text-body">{t('billingPage.createModal.successDesc', { total: formatTHB(totals.totalAmount) })}</p>
                 </div>
             ) : (
                 <>
-                    <p className="text-sm font-semibold text-brand mb-4">
+                    <p className="text-sm font-medium text-brand mb-4">
                         {t('billingPage.createModal.stepOf', { step, total: 2 })} · {step === 1 ? t('billingPage.createModal.step1Title') : t('billingPage.createModal.step2Title')}
                     </p>
 
@@ -251,7 +251,7 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
                             {searchState.searched && !searchState.error && (
                                 searchState.results.length > 0 ? (
                                     <section aria-labelledby="invoice-search-results">
-                                        <h3 id="invoice-search-results" className="text-sm font-semibold text-brand-dark mb-2">{t('billingPage.createModal.searchResults')}</h3>
+                                        <h3 id="invoice-search-results" className="text-sm font-medium text-brand-dark mb-2">{t('billingPage.createModal.searchResults')}</h3>
                                         <ul className="border border-brand-light rounded-xl overflow-hidden divide-y divide-brand-light max-h-64 overflow-y-auto">
                                             {searchState.results.map(p => (
                                                 <li key={p.hn}>{renderPatientButton(p, `HN: ${p.hn}`)}</li>
@@ -265,7 +265,7 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
 
                             {!searchState.searched && recentPatients.length > 0 && (
                                 <section aria-labelledby="invoice-recent-patients">
-                                    <h3 id="invoice-recent-patients" className="flex items-center gap-2 text-sm font-semibold text-brand-dark mb-2">
+                                    <h3 id="invoice-recent-patients" className="flex items-center gap-2 text-sm font-medium text-brand-dark mb-2">
                                         <Clock size={16} className="text-brand" aria-hidden="true" />
                                         {t('billingPage.createModal.recentPatients')}
                                     </h3>
@@ -293,8 +293,8 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
                                     <User className="text-brand" size={20} aria-hidden="true" />
                                 </span>
                                 <div>
-                                    <p className="font-semibold text-brand-dark">{selectedPatient.firstName} {selectedPatient.lastName}</p>
-                                    <p className="text-sm text-body font-mono">HN: {selectedPatient.hn}</p>
+                                    <p className="font-medium text-brand-dark">{selectedPatient.firstName} {selectedPatient.lastName}</p>
+                                    <p className="text-sm text-body tabular-nums">HN: {selectedPatient.hn}</p>
                                 </div>
                             </div>
 
@@ -308,13 +308,13 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
                             ) : treatments.length === 0 ? (
                                 <div className="text-center py-12 rounded-xl border border-dashed border-brand-light">
                                     <FileText className="h-12 w-12 mx-auto mb-4 text-brand" aria-hidden="true" />
-                                    <p className="text-lg font-semibold text-brand-dark">{t('billingPage.createModal.noTreatments')}</p>
+                                    <p className="text-lg font-medium text-brand-dark">{t('billingPage.createModal.noTreatments')}</p>
                                     <p className="text-sm text-body mt-1">{t('billingPage.createModal.noTreatmentsDesc')}</p>
                                 </div>
                             ) : (
                                 <section aria-labelledby="invoice-treatments-heading">
                                     <div className="flex flex-wrap justify-between items-center gap-2 mb-2">
-                                        <h3 id="invoice-treatments-heading" className="font-semibold text-brand-dark flex items-center gap-2">
+                                        <h3 id="invoice-treatments-heading" className="font-medium text-brand-dark flex items-center gap-2">
                                             <FileText size={18} className="text-brand" aria-hidden="true" />
                                             {t('billingPage.createModal.selectTreatments')}
                                             <span className="text-sm text-body font-normal">({selectedItems.length}/{treatments.length})</span>
@@ -342,7 +342,7 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
                                                                 className="h-5 w-5 shrink-0 rounded border-brand-light text-brand focus:ring-brand"
                                                             />
                                                             <span className="min-w-0">
-                                                                <span className="block font-semibold text-body">{describeTreatment(treatment, t('billingPage.createModal.treatmentFallback'))}</span>
+                                                                <span className="block font-medium text-body">{describeTreatment(treatment, t('billingPage.createModal.treatmentFallback'))}</span>
                                                                 <span className="flex items-center gap-2 text-sm text-body/80 mt-0.5">
                                                                     <Clock size={14} className="text-brand" aria-hidden="true" />
                                                                     {formatDate(treatment.treatmentDate, i18n.language)}
@@ -350,7 +350,7 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
                                                                 </span>
                                                             </span>
                                                         </span>
-                                                        <span className="font-mono font-semibold text-brand-dark shrink-0">{formatTHB(toAmount(treatment.estimatedCost))}</span>
+                                                        <span className="tabular-nums font-medium text-brand-dark shrink-0">{formatTHB(toAmount(treatment.estimatedCost))}</span>
                                                     </label>
                                                 </li>
                                             );
@@ -363,7 +363,7 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
                                 <div className="p-5 rounded-xl border border-brand-light space-y-4 text-body">
                                     <div className="flex justify-between items-center">
                                         <span>{t('billingPage.createModal.subtotal')}</span>
-                                        <span className="font-mono font-semibold">{formatTHB(totals.subtotal)}</span>
+                                        <span className="tabular-nums font-medium">{formatTHB(totals.subtotal)}</span>
                                     </div>
 
                                     <div>
@@ -381,7 +381,7 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
                                                             onClick={() => setDiscountType(option.value)}
                                                             aria-pressed={discountType === option.value}
                                                             aria-label={option.aria}
-                                                            className={`min-h-[44px] min-w-[44px] px-3 font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${discountType === option.value ? 'bg-brand text-white' : 'bg-white text-brand-dark hover:bg-brand-light'}`}
+                                                            className={`min-h-[44px] min-w-[44px] px-3 font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand ${discountType === option.value ? 'bg-brand text-white' : 'bg-white text-brand-dark hover:bg-brand-light'}`}
                                                         >
                                                             {option.label}
                                                         </button>
@@ -399,7 +399,7 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
                                                     placeholder="0"
                                                     aria-invalid={Boolean(discount.error)}
                                                     aria-describedby={discount.error ? 'invoice-discount-error' : undefined}
-                                                    className={`${INPUT} w-32 text-right font-mono ${discount.error ? INPUT_INVALID : ''}`}
+                                                    className={`${INPUT} w-32 text-right tabular-nums ${discount.error ? INPUT_INVALID : ''}`}
                                                 />
                                             </div>
                                         </div>
@@ -409,7 +409,7 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
                                             </p>
                                         )}
                                         {!discount.error && totals.discount > 0 && (
-                                            <p className="text-sm text-right mt-1 font-mono">-{formatTHB(totals.discount)}</p>
+                                            <p className="text-sm text-right mt-1 tabular-nums">-{formatTHB(totals.discount)}</p>
                                         )}
                                     </div>
 
@@ -423,12 +423,12 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
                                             />
                                             <span>{t('billingPage.createModal.addVat', { rate: VAT_PERCENT })}</span>
                                         </label>
-                                        <span className="font-mono">+{formatTHB(totals.taxAmount)}</span>
+                                        <span className="tabular-nums">+{formatTHB(totals.taxAmount)}</span>
                                     </div>
 
                                     <div className="flex justify-between items-center pt-4 border-t-2 border-brand-light">
-                                        <span className="text-xl font-semibold text-brand-dark">{t('billingPage.createModal.total')}</span>
-                                        <span className="font-mono text-3xl font-bold text-brand-dark">{formatTHB(totals.totalAmount)}</span>
+                                        <span className="text-xl font-medium text-brand-dark">{t('billingPage.createModal.total')}</span>
+                                        <span className="tabular-nums text-3xl font-semibold tracking-tight text-brand-dark">{formatTHB(totals.totalAmount)}</span>
                                     </div>
 
                                     {selectedItems.length === 0 && (

@@ -10,6 +10,7 @@ const helmet = require('helmet');
 const { sequelize } = require('./models');
 const logger = require('./utils/logger');
 const { HttpError, notFoundHandler, errorHandler } = require('./middleware/errorHandler');
+const { attachErrorCodes } = require('./middleware/errorCodes');
 
 const CORS_ORIGINS = [
     'http://localhost:5173',
@@ -26,6 +27,9 @@ const app = express();
 // its X-Forwarded-For so req.ip, and the rate limiters keyed on it, see the
 // real client instead of the proxy.
 app.set('trust proxy', 1);
+
+// Every JSON error response gets a machine-readable `code` (see utils/errorCodes.js).
+app.use(attachErrorCodes);
 
 app.use(helmet({
     contentSecurityPolicy: {
@@ -60,6 +64,8 @@ app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
     setHeaders: (res) => {
         res.set('X-Content-Type-Options', 'nosniff');
+        // Profile photos are public and shown by the frontend on another origin (dev server, static hosting)
+        res.set('Cross-Origin-Resource-Policy', 'cross-origin');
     }
 }));
 
@@ -101,6 +107,7 @@ app.use('/api/expenses', require('./routes/expenseRoutes'));
 app.use('/api/inventory', require('./routes/inventoryRoutes'));
 app.use('/api/services', require('./routes/serviceRoutes'));
 app.use('/api/dentist-profiles', require('./routes/dentistProfileRoutes'));
+app.use('/api/portal', require('./routes/portalRoutes'));
 
 app.use(notFoundHandler);
 app.use(errorHandler);

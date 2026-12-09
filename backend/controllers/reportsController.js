@@ -7,15 +7,17 @@ const { dateOnly, toDetails, sendValidationError } = require('../utils/validatio
 const { toSatang } = require('../utils/money');
 const { todayInClinic, monthRange } = require('../utils/clinicTime');
 const { sendError } = require('../services/errors');
+const { recordAudit } = require('../services/auditService');
+const { REPORT_LANGUAGES, DEFAULT_REPORT_LANGUAGE } = require('../utils/reportLocale');
 
 // Revenue in every report is money actually collected: the payments ledger, dated by paymentDate.
-
-const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// Report data is language-neutral; the generators render it in `lang` (Thai by default).
 
 const querySchema = Joi.object({
     startDate: dateOnly,
     endDate: dateOnly,
-    format: Joi.string().valid('pdf', 'csv').required()
+    format: Joi.string().valid('pdf', 'csv').required(),
+    lang: Joi.string().valid(...REPORT_LANGUAGES).default(DEFAULT_REPORT_LANGUAGE)
 });
 
 /** Validates the query; defaults to the current clinic month up to today. */
@@ -30,17 +32,18 @@ const parseReportQuery = (query) => {
     if (startDate > endDate) {
         return { details: [{ field: 'endDate', message: 'endDate must not be before startDate' }] };
     }
-    return { value: { startDate, endDate, format: value.format } };
+    return { value: { startDate, endDate, format: value.format, lang: value.lang } };
 };
 
-const sendReport = async (res, name, format, data, generators) => {
+const sendReport = async (res, name, { format, lang }, data, generators) => {
     const filename = `${name}_${data.dateRange.startDate}_${data.dateRange.endDate}.${format}`;
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Language', lang);
     if (format === 'csv') {
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        return res.send(generators.csv(data));
+        return res.send(generators.csv(data, lang));
     }
-    const pdf = await generators.pdf(data);
+    const pdf = await generators.pdf(data, lang);
     res.setHeader('Content-Type', 'application/pdf');
     return res.send(pdf);
 };
@@ -52,9 +55,11 @@ const reportHandler = (name, failureMessage, build, generators) => async (req, r
         return sendValidationError(res, details);
     }
     try {
-        const { startDate, endDate, format } = value;
+        const { startDate, endDate } = value;
         const data = { dateRange: { startDate, endDate }, ...(await build({ startDate, endDate })) };
-        return await sendReport(res, name, format, data, generators);
+        const response = await sendReport(res, name, value, data, generators);
+        recordAudit(req, { action: 'REPORT_GENERATED', entityType: 'report', entityId: name, metadata: { format: value.format, lang: value.lang, startDate, endDate } });
+        return response;
     } catch (err) {
         return sendError(res, err, failureMessage);
     }
@@ -101,7 +106,7 @@ const buildDailyCollections = async (period) => {
         return {
             date: payment.paymentDate,
             invoiceNumber: payment.invoice.invoiceNumber,
-            patientName: patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown',
+            patientName: patient ? `${patient.firstName} ${patient.lastName}` : null,
             paymentMethod: payment.paymentMethod,
             amount: toSatang(payment.amount)
         };
@@ -119,15 +124,12 @@ const buildMonthlySummary = async (period) => {
         Payment.summarise(period.startDate, period.endDate)
     ]);
 
-    const months = rows.map((row) => {
-        const [year, month] = row.month.split('-');
-        return {
-            month: `${MONTH_NAMES[Number(month) - 1]} ${year}`,
-            revenue: row.total,
-            invoiceCount: row.invoiceCount,
-            averageInvoice: Math.round(row.total / row.invoiceCount)
-        };
-    });
+    const months = rows.map((row) => ({
+        month: row.month, // 'YYYY-MM'
+        revenue: row.total,
+        invoiceCount: row.invoiceCount,
+        averageInvoice: Math.round(row.total / row.invoiceCount)
+    }));
     return {
         months,
         grandTotal: overall.total,

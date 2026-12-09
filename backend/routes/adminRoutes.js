@@ -5,9 +5,11 @@ const {
     updateUser,
     deactivateUser,
     activateUser,
+    unlockUser,
     resetPassword,
     deleteUser
 } = require('../controllers/adminController');
+const { listAuditLogs } = require('../controllers/auditLogController');
 const authenticate = require('../middleware/authenticate');
 const authorizeRole = require('../middleware/authorizeRole');
 
@@ -24,7 +26,13 @@ router.post('/users', userAdmins, createUser);
 router.patch('/users/:id', userAdmins, updateUser);
 router.delete('/users/:id', userAdmins, deactivateUser);
 router.post('/users/:id/activate', userAdmins, activateUser);
+// Lifting a login lockout is admin only (managers see the lock state in the list).
+router.post('/users/:id/unlock', authorizeRole(['admin']), unlockUser);
 router.post('/users/:id/reset-password', userAdmins, resetPassword);
 router.delete('/users/:id/hard-delete', authorizeRole(['admin']), deleteUser);
+
+// The audit trail is read-only and admin only: it records what managers do too,
+// so the people it oversees cannot read it (see auditLogController).
+router.get('/audit-logs', authenticate, authorizeRole(['admin']), listAuditLogs);
 
 module.exports = router;

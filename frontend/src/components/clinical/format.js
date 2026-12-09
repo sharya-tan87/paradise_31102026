@@ -1,10 +1,15 @@
 import { API_ORIGIN } from '../../services/api';
-import { toLocalDateString } from '../../utils/date';
+import { CLINIC_TIME_ZONE, clinicNow, toClinicDateString, toLocalDateString } from '../../utils/date';
 
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})/;
 const TIME_24H = /^([01]\d|2[0-3]):([0-5]\d)/;
 
 export const localeFor = (language) => (language === 'th' ? 'th-TH' : 'en-GB');
+
+const TITLE_KEYS = { 'Mr.': 'patientForm.options.mr', 'Ms.': 'patientForm.options.ms', 'Mrs.': 'patientForm.options.mrs', 'Dr.': 'patientForm.options.dr' };
+
+/** Localised patient title (the API stores "Mr."/"Ms."/"Mrs."/"Dr."); unknown values are returned as is. */
+export const patientTitle = (title, t) => (TITLE_KEYS[title] ? t(TITLE_KEYS[title]) : title || '');
 
 export const personName = (person) => {
     if (!person) return '';
@@ -12,13 +17,14 @@ export const personName = (person) => {
     return fullName || person.username || '';
 };
 
-/** YYYY-MM-DD for a date-only API value, a Date or a timestamp (its local calendar date). */
+/** YYYY-MM-DD for a date-only API value, a calendar Date (its own fields) or a timestamp (its date in Thailand). */
 export const toDateOnly = (value) => {
     if (!value) return '';
     const text = String(value);
     if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
-    const date = value instanceof Date ? value : new Date(text);
-    return Number.isNaN(date.getTime()) ? '' : toLocalDateString(date);
+    if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : toLocalDateString(value);
+    const date = new Date(text);
+    return Number.isNaN(date.getTime()) ? '' : toClinicDateString(date);
 };
 
 /** Parses YYYY-MM-DD as a local date (never through UTC). */
@@ -35,13 +41,13 @@ export const formatDate = (value, language, options = { year: 'numeric', month: 
 
 export const formatDateTime = (value, language) => {
     const date = value ? new Date(value) : null;
-    return date && !Number.isNaN(date.getTime()) ? date.toLocaleString(localeFor(language)) : '-';
+    return date && !Number.isNaN(date.getTime()) ? date.toLocaleString(localeFor(language), { timeZone: CLINIC_TIME_ZONE }) : '-';
 };
 
 export const ageInYears = (dateOfBirth) => {
     const birth = parseDateOnly(dateOfBirth);
     if (!birth) return null;
-    const today = new Date();
+    const today = clinicNow();
     let age = today.getFullYear() - birth.getFullYear();
     const birthdayPassed =
         today.getMonth() > birth.getMonth() ||
@@ -70,6 +76,36 @@ export const addMinutesToTime = (time, minutes) => {
     const [hours, mins] = normalized.split(':').map(Number);
     const total = Math.min(hours * 60 + mins + minutes, 23 * 60 + 59);
     return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+};
+
+const MONTH_ABBREVIATIONS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/**
+ * Short month + year label in the active language for a chart month.
+ * Accepts "YYYY-MM" or the server's English "Mon YY" / "Mon YYYY" labels (e.g. "Dec 26");
+ * anything else is returned unchanged.
+ */
+export const formatMonthLabel = (value, language) => {
+    const text = String(value ?? '').trim();
+    let year;
+    let month;
+    const iso = text.match(/^(\d{4})-(\d{2})$/);
+    const named = text.match(/^([A-Za-z]{3})[a-z]*\.?\s+'?(\d{2}|\d{4})$/);
+    if (iso) {
+        year = Number(iso[1]);
+        month = Number(iso[2]) - 1;
+    } else if (named) {
+        month = MONTH_ABBREVIATIONS.indexOf(named[1].toLowerCase());
+        year = named[2].length === 2 ? 2000 + Number(named[2]) : Number(named[2]);
+    }
+    if (year === undefined || month < 0 || month > 11) return text;
+    return new Date(year, month, 1).toLocaleDateString(localeFor(language), { month: 'short', year: '2-digit' });
+};
+
+/** Whole-number count with the active language's digit grouping; invalid values become 0. */
+export const formatCount = (value, language) => {
+    const number = Number(value);
+    return (Number.isFinite(number) ? number : 0).toLocaleString(localeFor(language));
 };
 
 export const formatCurrency = (amount, language) => {

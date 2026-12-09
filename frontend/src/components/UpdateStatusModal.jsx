@@ -35,10 +35,10 @@ const StepIndicator = ({ steps, current }) => (
             const active = index === current;
             return (
                 <li key={label} className="flex flex-1 items-center gap-2" aria-current={active ? 'step' : undefined}>
-                    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${done ? 'bg-brand text-white' : active ? 'border-2 border-brand bg-white text-brand-dark' : 'border border-brand-light bg-white text-body'}`}>
+                    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-medium ${done ? 'bg-brand text-white' : active ? 'border-2 border-brand bg-white text-brand-dark' : 'border border-brand-light bg-white text-body'}`}>
                         {done ? <Check size={14} aria-hidden="true" /> : index + 1}
                     </span>
-                    <span className={`text-sm ${active ? 'font-semibold text-brand-dark' : 'text-body'}`}>{label}</span>
+                    <span className={`text-sm ${active ? 'font-medium text-brand-dark' : 'text-body'}`}>{label}</span>
                     {index < steps.length - 1 && <span className={`h-0.5 flex-1 ${done ? 'bg-brand' : 'bg-brand-light'}`} aria-hidden="true" />}
                 </li>
             );

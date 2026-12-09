@@ -2,6 +2,7 @@ const Joi = require('joi');
 const { Op } = require('sequelize');
 const { Expense } = require('../models');
 const logger = require('../utils/logger');
+const { recordAudit, snapshot } = require('../services/auditService');
 const { dateOnly, toDetails, sendValidationError } = require('../utils/validation');
 const { positiveMoneySchema, toSatang, toDecimalString } = require('../utils/money');
 const { sendError } = require('../services/errors');
@@ -81,6 +82,7 @@ exports.createExpense = async (req, res) => {
     try {
         const expense = await Expense.create(toRecord(value));
         logger.info('Expense created', { expenseId: expense.id, userId: req.user.userId });
+        recordAudit(req, { action: 'CREATE', entityType: 'expense', entityId: expense.id, after: expense });
         return res.status(201).json(expense);
     } catch (err) {
         return sendError(res, err, 'Failed to create expense');
@@ -99,8 +101,10 @@ exports.updateExpense = async (req, res) => {
             return expenseNotFound(res);
         }
 
+        const before = snapshot(expense);
         await expense.update(toRecord(value));
         logger.info('Expense updated', { expenseId: expense.id, userId: req.user.userId });
+        recordAudit(req, { action: 'UPDATE', entityType: 'expense', entityId: expense.id, before, after: expense });
         return res.json(expense);
     } catch (err) {
         return sendError(res, err, 'Failed to update expense');
@@ -116,6 +120,7 @@ exports.deleteExpense = async (req, res) => {
 
         await expense.destroy();
         logger.info('Expense deleted', { expenseId: expense.id, userId: req.user.userId });
+        recordAudit(req, { action: 'DELETE', entityType: 'expense', entityId: expense.id, before: expense, fields: ['expenseDate', 'category', 'amount'] });
         return res.json({ message: 'Expense deleted successfully' });
     } catch (err) {
         return sendError(res, err, 'Failed to delete expense');

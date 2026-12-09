@@ -123,7 +123,7 @@ const BillingPage = () => {
     const totalCollected = sumMoney(invoices.map(inv => amountsById[inv.id].amountPaid));
 
     const renderStatusBadge = (status) => (
-        <span className={`inline-block px-2 py-1 rounded-full border bg-white text-xs font-semibold ${STATUS_BADGE_CLASS[status] || 'border-brand-light text-body'}`}>
+        <span className={`inline-block whitespace-nowrap px-2 py-1 rounded-full border bg-white text-xs font-medium ${STATUS_BADGE_CLASS[status] || 'border-brand-light text-body'}`}>
             {t(`billingPage.status.${status}`, { defaultValue: status })}
         </span>
     );
@@ -161,7 +161,7 @@ const BillingPage = () => {
             <div className="flex flex-col h-full">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
                     <div>
-                        <h1 className="text-3xl font-bold text-brand-dark flex items-center gap-3">
+                        <h1 className="text-3xl font-semibold tracking-tight text-brand-dark flex items-center gap-3">
                             <DollarSign className="text-brand" aria-hidden="true" />
                             {t('billingPage.title')}
                         </h1>
@@ -181,15 +181,15 @@ const BillingPage = () => {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
                     <div className={`${CARD} p-6`}>
                         <p className="text-body text-sm">{t('billingPage.totalInvoices')}</p>
-                        <p className="text-3xl font-bold text-brand-dark">{invoices.length}</p>
+                        <p className="text-3xl font-semibold tracking-tight text-brand-dark">{invoices.length}</p>
                     </div>
                     <div className={`${CARD} p-6`}>
                         <p className="text-body text-sm">{t('billingPage.outstandingAmount')}</p>
-                        <p className="text-3xl font-bold text-brand-dark">{formatTHB(totalOutstanding)}</p>
+                        <p className="text-3xl font-semibold tracking-tight text-brand-dark">{formatTHB(totalOutstanding)}</p>
                     </div>
                     <div className={`${CARD} p-6`}>
                         <p className="text-body text-sm">{t('billingPage.collected')}</p>
-                        <p className="text-3xl font-bold text-brand">{formatTHB(totalCollected)}</p>
+                        <p className="text-3xl font-semibold tracking-tight text-brand">{formatTHB(totalCollected)}</p>
                     </div>
                 </div>
 
@@ -252,7 +252,7 @@ const BillingPage = () => {
                 ) : invoices.length === 0 ? (
                     <div className="bg-white rounded-xl border border-dashed border-brand-light p-12 text-center">
                         <FileText className="h-12 w-12 text-brand mx-auto mb-4" aria-hidden="true" />
-                        <h2 className="text-lg font-semibold text-brand-dark">{t('billingPage.noInvoices')}</h2>
+                        <h2 className="text-lg font-medium text-brand-dark">{t('billingPage.noInvoices')}</h2>
                         <p className="text-body mt-1">{t('billingPage.noInvoicesDesc')}</p>
                     </div>
                 ) : (
@@ -262,14 +262,14 @@ const BillingPage = () => {
                             <table className="w-full text-left border-collapse">
                                 <thead>
                                     <tr className="bg-brand-light text-brand-dark text-sm">
-                                        <th scope="col" className="px-4 py-4 font-semibold">{t('billingPage.table.invoiceNo')}</th>
-                                        <th scope="col" className="px-4 py-4 font-semibold">{t('billingPage.table.patient')}</th>
-                                        <th scope="col" className="px-4 py-4 font-semibold">{t('billingPage.table.date')}</th>
-                                        <th scope="col" className="px-4 py-4 font-semibold text-right">{t('billingPage.table.amount')}</th>
-                                        <th scope="col" className="px-4 py-4 font-semibold text-right">{t('billingPage.table.paid')}</th>
-                                        <th scope="col" className="px-4 py-4 font-semibold text-right">{t('billingPage.table.balance')}</th>
-                                        <th scope="col" className="px-4 py-4 font-semibold">{t('billingPage.table.status')}</th>
-                                        <th scope="col" className="px-4 py-4 font-semibold text-right">{t('billingPage.table.actions')}</th>
+                                        <th scope="col" className="px-4 py-4 font-medium">{t('billingPage.table.invoiceNo')}</th>
+                                        <th scope="col" className="px-4 py-4 font-medium">{t('billingPage.table.patient')}</th>
+                                        <th scope="col" className="px-4 py-4 font-medium">{t('billingPage.table.date')}</th>
+                                        <th scope="col" className="px-4 py-4 font-medium text-right">{t('billingPage.table.amount')}</th>
+                                        <th scope="col" className="px-4 py-4 font-medium text-right">{t('billingPage.table.paid')}</th>
+                                        <th scope="col" className="px-4 py-4 font-medium text-right">{t('billingPage.table.balance')}</th>
+                                        <th scope="col" className="px-4 py-4 font-medium">{t('billingPage.table.status')}</th>
+                                        <th scope="col" className="px-4 py-4 font-medium text-right">{t('billingPage.table.actions')}</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-brand-light">
@@ -278,16 +278,16 @@ const BillingPage = () => {
                                         return (
                                             <tr key={invoice.id} className="hover:bg-brand-light/30 transition-colors">
                                                 <td className="px-4 py-4">
-                                                    <span className="font-mono text-sm text-brand-dark font-semibold">{invoice.invoiceNumber}</span>
+                                                    <span className="tabular-nums whitespace-nowrap text-sm text-brand-dark font-medium">{invoice.invoiceNumber}</span>
                                                 </td>
                                                 <td className="px-4 py-4">
-                                                    <div className="font-semibold text-body">{invoice.patient?.firstName} {invoice.patient?.lastName}</div>
+                                                    <div className="font-medium text-body">{invoice.patient?.firstName} {invoice.patient?.lastName}</div>
                                                     <div className="text-sm text-body/80">{invoice.patientHN}</div>
                                                 </td>
                                                 <td className="px-4 py-4 text-sm text-body">{formatDate(invoice.invoiceDate, i18n.language)}</td>
-                                                <td className="px-4 py-4 text-right font-mono text-body">{formatTHB(totalAmount)}</td>
-                                                <td className="px-4 py-4 text-right font-mono text-body">{formatTHB(amountPaid)}</td>
-                                                <td className="px-4 py-4 text-right font-mono font-semibold text-brand-dark">{formatTHB(balance)}</td>
+                                                <td className="px-4 py-4 text-right tabular-nums whitespace-nowrap text-body">{formatTHB(totalAmount)}</td>
+                                                <td className="px-4 py-4 text-right tabular-nums whitespace-nowrap text-body">{formatTHB(amountPaid)}</td>
+                                                <td className="px-4 py-4 text-right tabular-nums whitespace-nowrap font-medium text-brand-dark">{formatTHB(balance)}</td>
                                                 <td className="px-4 py-4">{renderStatusBadge(invoice.paymentStatus)}</td>
                                                 <td className="px-4 py-4">
                                                     <div className="flex items-center justify-end gap-1">{renderActions(invoice, 'icon')}</div>
@@ -307,8 +307,8 @@ const BillingPage = () => {
                                     <li key={invoice.id} className="bg-white p-5 rounded-xl shadow-soft border border-brand-light">
                                         <div className="flex justify-between items-start gap-3 mb-3">
                                             <div>
-                                                <span className="font-mono text-sm font-semibold text-brand-dark">{invoice.invoiceNumber}</span>
-                                                <h2 className="font-semibold text-brand-dark mt-1">{invoice.patient?.firstName} {invoice.patient?.lastName}</h2>
+                                                <span className="tabular-nums whitespace-nowrap text-sm font-medium text-brand-dark">{invoice.invoiceNumber}</span>
+                                                <h2 className="font-medium text-brand-dark mt-1">{invoice.patient?.firstName} {invoice.patient?.lastName}</h2>
                                                 <p className="text-sm text-body">{formatDate(invoice.invoiceDate, i18n.language)}</p>
                                             </div>
                                             {renderStatusBadge(invoice.paymentStatus)}
@@ -316,15 +316,15 @@ const BillingPage = () => {
                                         <dl className="grid grid-cols-3 gap-2 py-3 border-t border-brand-light text-sm">
                                             <div>
                                                 <dt className="text-body/80">{t('billingPage.table.amount')}</dt>
-                                                <dd className="font-mono text-body">{formatTHB(totalAmount)}</dd>
+                                                <dd className="tabular-nums whitespace-nowrap text-body">{formatTHB(totalAmount)}</dd>
                                             </div>
                                             <div>
                                                 <dt className="text-body/80">{t('billingPage.table.paid')}</dt>
-                                                <dd className="font-mono text-body">{formatTHB(amountPaid)}</dd>
+                                                <dd className="tabular-nums whitespace-nowrap text-body">{formatTHB(amountPaid)}</dd>
                                             </div>
                                             <div>
                                                 <dt className="text-body/80">{t('billingPage.table.balance')}</dt>
-                                                <dd className="font-mono font-semibold text-brand-dark">{formatTHB(balance)}</dd>
+                                                <dd className="tabular-nums whitespace-nowrap font-medium text-brand-dark">{formatTHB(balance)}</dd>
                                             </div>
                                         </dl>
                                         <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-brand-light">

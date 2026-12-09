@@ -55,7 +55,7 @@
         "cta_secondary": "Consult via Line",
         "trust_1": "Advanced Equipment",
         "trust_2": "Specialist Dentists",
-        "trust_3": "Transparent Pricing"
+        "trust_3": "Gentle Treatment"
     },
     "welcome": {
         "title": "Why Trust Paradise Dental?",
@@ -111,25 +111,23 @@
         "team": {
             "title": "Meet Our Team",
             "subtitle": "Expert professionals dedicated to your smile",
-            "member1": {
-                "name": "Dr. Somchai Prasert",
-                "role": "Lead Dentist",
-                "bio": "Specialize in smile makeovers and implant dentistry with over 15 years of experience."
+            "loading": "Loading our dentists…",
+            "roles": {
+                "dentist": "Dentist",
+                "manager": "Dentist, Clinic Manager",
+                "admin": "Dentist, Clinic Director"
             },
-            "member2": {
-                "name": "Dr. Emily Chen",
-                "role": "Cosmetic Specialist",
-                "bio": "Brings artistic vision to dental aesthetics, helping patients achieve their dream smiles."
-            },
-            "member3": {
-                "name": "Kannika Saetang",
-                "role": "Dental Hygienist",
-                "bio": "Specializes in preventive care and patient education with a gentle, comforting touch."
-            },
-            "member4": {
-                "name": "David Thompson",
-                "role": "Orthodontist",
-                "bio": "Dedicated to creating perfectly aligned smiles with traditional braces and clear aligners."
+            "specializations": {
+                "general_dentistry": "General Dentistry",
+                "orthodontics": "Orthodontics",
+                "periodontics": "Periodontics",
+                "endodontics": "Endodontics",
+                "prosthodontics": "Prosthodontics",
+                "oral_surgery": "Oral Surgery",
+                "pediatric_dentistry": "Pediatric Dentistry",
+                "cosmetic_dentistry": "Cosmetic Dentistry",
+                "implantology": "Implantology",
+                "oral_pathology": "Oral Pathology"
             }
         },
         "vision": {
@@ -221,21 +219,18 @@
         "health": {
             "badge": "Health Package",
             "title": "General Oral Health Care",
-            "items": "Scaling + Filling + Check-up",
+            "items": "Scaling + Polishing + Check-up",
             "price": "Special Price",
-            "priceAmount": "2,990",
-            "bookingNote": "📅 Book Scaling Appointment (Online booking available)"
+            "priceAmount": "2,990"
         },
         "orthodontics": {
             "badge": "New Smile Package",
             "title": "Orthodontics (Braces)",
-            "subtitle": "Best Seller",
             "items": "Initial Braces Installation",
             "price": "Starting from",
             "priceAmount": "15,990",
-            "includes": "Free! X-Ray + Impression + Photos (Value 3,xxx)",
-            "installment": "10 months installment available",
-            "bookingNote": "📅 Book Orthodontic Consultation (Online booking available)"
+            "includes": "Free! X-Ray + Impression + Photos",
+            "limit": "Only 10 cases per month"
         },
         "whitening": {
             "badge": "Bright Package",
@@ -243,14 +238,12 @@
             "items": "Teeth Whitening (Cool Light/Zoom)",
             "price": "Special",
             "details": "Whiter teeth after treatment",
-            "discount": "Special Discount 20%",
-            "bookingNote": "📅 Book Whitening Appointment (Online booking available)"
+            "discount": "Special Discount 20%"
         }
     },
     "reviews": {
         "title": "Trusted by Real Patients",
         "subtitle": "Transformation stories from our patients",
-        "beforeAfter": "Before / After",
         "testimonials": {
             "title": "Patient Reviews",
             "review1": {
@@ -270,26 +263,9 @@
                 "service": "Teeth Whitening",
                 "text": "Teeth really got whiter, clear results. Affordable price, great value. Excellent service.",
                 "rating": 5
-            },
-            "review4": {
-                "name": "Prasert W.",
-                "service": "Filling",
-                "text": "Kind doctor who explains every step. Not rushed, detailed work. Very impressed.",
-                "rating": 5
-            },
-            "review5": {
-                "name": "Sudarat M.",
-                "service": "Scaling",
-                "text": "Excellent service, no waiting. Clean, friendly. Already recommended to many friends.",
-                "rating": 5
             }
         },
-        "realWork": "Real treatment results from our patients",
-        "before": "Before Treatment",
-        "after": "After Treatment",
-        "nextPerson": "Be the Next One?",
-        "shareExperience": "Share your experience with us",
-        "bookQueue": "Book Queue Now"
+        "ratingLabel": "Rated {{rating}} out of 5"
     },
     "contact": {
         "hero": {
@@ -334,10 +310,10 @@
             "booking": "Booking"
         },
         "contact_title": "Contact Us",
-        "address": "63/1-2 Soi 4, Tesaban 3 Rd., Thang Kwian, Klaeng, Rayong",
+        "address": "63/1-2 Soi 4, Thetsaban 3 Rd., Thang Kwian, Klaeng, Rayong 21110",
         "phone": "088-665-1546",
-        "line_button": "Add Line",
-        "facebook_button": "Visit Page",
+        "line_button": "Add us on LINE",
+        "facebook_button": "Facebook Page",
         "hours_title": "Business Hours",
         "hours_weekday": "Tue-Sun: 10:00-20:00",
         "hours_weekend": "Monday: Closed",
@@ -361,6 +337,7 @@
             "dateHint": "Open Tuesday to Sunday (closed Mondays)",
             "service": "Service Type",
             "servicePlaceholder": "Select service",
+            "servicesLoading": "Loading services...",
             "notes": "Additional Notes (Optional)",
             "notesPlaceholder": "Any specific concerns or requests?",
             "submit": "Request Appointment",
@@ -430,6 +407,7 @@
             "reports": "Reports",
             "services": "Service Management",
             "admin": "Admin Tools",
+            "auditLog": "Audit log",
             "soon": "SOON"
         },
         "role": {
@@ -467,7 +445,8 @@
             "completedAppointments": "Completed Appointments",
             "inProgressAppointments": "In Treatment",
             "pendingAppointments": "Waiting Appointments",
-            "loadFailed": "Today's figures could not be loaded"
+            "loadFailed": "Today's figures could not be loaded",
+            "managementTools": "Management tools"
         },
         "editProfile": "Edit Profile",
         "noBio": "No biography added yet."
@@ -491,6 +470,7 @@
         "hidePassword": "Hide {{field}}",
         "photoAlt": "Profile photo of {{name}}",
         "passwordChanged": "Your password has been changed. For your security all sessions were signed out - please sign in again with the new password.",
+        "saved": "Your profile has been saved.",
         "signInAgain": "Sign in again",
         "error": {
             "usernameRequired": "Username is required",
@@ -498,7 +478,8 @@
             "invalidEmail": "Invalid email address",
             "currentPasswordRequired": "Current password is required to change password",
             "passwordMismatch": "New passwords do not match",
-            "passwordPolicy": "Password must be at least 8 characters and contain an uppercase letter, a lowercase letter and a digit"
+            "passwordPolicy": "Password must be at least 8 characters and contain an uppercase letter, a lowercase letter and a digit",
+            "emailRequired": "Please enter an email address"
         }
     },
     "adminTools": {
@@ -522,12 +503,15 @@
         },
         "status": {
             "active": "Enabled",
-            "inactive": "Disabled"
+            "inactive": "Disabled",
+            "locked": "Locked until {{time}}",
+            "lockedHint": "Too many failed sign-in attempts. Resetting the password also lifts the lock."
         },
         "actions": {
             "filter": "Filter",
             "edit": "Edit User",
             "resetPassword": "Reset Password",
+            "unlock": "Unlock",
             "deactivate": "Deactivate User",
             "activate": "Activate",
             "delete": "Delete"
@@ -535,6 +519,9 @@
         "modal": {
             "deactivateTitle": "Deactivate User?",
             "activateTitle": "Activate User?",
+            "unlockTitle": "Unlock User?",
+            "confirmUnlock": "Unlock {{username}} so they can sign in again?",
+            "unlock": "Unlock",
             "deleteTitle": "Delete User?",
             "confirmDeactivate": "Deactivate {{username}}?",
             "confirmActivate": "Activate {{username}}?",
@@ -572,7 +559,9 @@
             "updated": "User {{username}} updated.",
             "deactivated": "User {{username}} deactivated.",
             "activated": "User {{username}} activated.",
-            "deleted": "User {{username}} deleted."
+            "unlocked": "User {{username}} unlocked.",
+            "deleted": "User {{username}} deleted.",
+            "profileSaved": "Dentist profile for {{username}} saved"
         },
         "userForm": {
             "createTitle": "Create user",
@@ -670,6 +659,7 @@
     },
     "patientsPage": {
         "title": "Patient Records",
+        "portalConflict": "This login account is already linked to another patient. Choose a different account, or unlink it from the other record first.",
         "subtitle": "Manage patient profiles and medical history",
         "newPatient": "New Patient",
         "searchPlaceholder": "Search by HN, Name, Phone, or Email...",
@@ -708,8 +698,18 @@
             "deleteTitle": "Confirm Deactivation",
             "deleteConfirm": "Are you sure you want to deactivate the patient record for",
             "deleteWarning": "This action will hide the patient from lists but preserve historical data.",
+            "upcomingCount_one": "This patient's {{count}} upcoming appointment will be cancelled.",
+            "upcomingCount_other": "This patient's {{count}} upcoming appointments will be cancelled.",
+            "upcomingNone": "This patient has no upcoming appointments.",
+            "upcomingUnknown": "All of this patient's upcoming appointments will be cancelled.",
+            "noRestore": "Reactivating the record later does not restore cancelled appointments; they must be booked again.",
             "cancel": "Cancel",
             "deactivate": "Deactivate Patient"
+        },
+        "deactivated": {
+            "withCancellations_one": "Deactivated {{name}} ({{hn}}) and cancelled {{count}} upcoming appointment.",
+            "withCancellations_other": "Deactivated {{name}} ({{hn}}) and cancelled {{count}} upcoming appointments.",
+            "noCancellations": "Deactivated {{name}} ({{hn}}). There were no upcoming appointments to cancel."
         }
     },
     "treatmentCharting": {
@@ -833,7 +833,9 @@
             "loadFailed": "Failed to load services",
             "saveFailed": "Failed to save service",
             "deleteFailed": "Failed to delete service",
-            "toggleFailed": "Failed to toggle service status"
+            "toggleFailed": "Failed to toggle service status",
+            "nameTaken": "Another service already uses this name. Choose a different name.",
+            "inUse": "This service is assigned to a dentist profile and cannot be deleted. Disable it instead."
         },
         "loading": "Loading services",
         "filters": {
@@ -890,7 +892,10 @@
         "cancel": "Cancel",
         "editProfile": "Edit Dentist Profile",
         "loading": "Loading profile...",
-        "photoAlt": "Profile photo of {{name}}"
+        "photoAlt": "Profile photo of {{name}}",
+        "errors": {
+            "hoursOrder": "End time must be after start time"
+        }
     },
     "dentistDashboard": {
         "todaysAppointments": "Today's Appointments",
@@ -918,8 +923,7 @@
         "save": "Save",
         "checkIn": "Check In",
         "print": "Print",
-        "bookNow": "Book Now",
-        "bookConsult": "Book Consultation Now"
+        "bookNow": "Book Now"
     },
     "dentistAppointments": {
         "title": "My Appointments",
@@ -962,7 +966,8 @@
             "contactInfo": "Contact Information",
             "emergencyContact": "Emergency Contact",
             "dentalInfo": "Dental Information",
-            "medicalInfo": "Medical Information"
+            "medicalInfo": "Medical Information",
+            "portalAccount": "Patient Portal Account"
         },
         "fields": {
             "title": "Title",
@@ -979,7 +984,15 @@
             "lastDentalVisit": "Last Dental Visit",
             "medicalHistory": "Medical History / Conditions",
             "allergies": "Drug / Food Allergies",
-            "currentMedications": "Current Medications"
+            "currentMedications": "Current Medications",
+            "portalAccount": "Login account"
+        },
+        "portal": {
+            "notLinked": "Not linked",
+            "currentAccount": "Currently linked account",
+            "hint": "Once linked, the patient can see their own appointments, treatment history and invoices after signing in.",
+            "loading": "Loading login accounts...",
+            "loadFailed": "Login accounts could not be loaded, so the link cannot be changed right now."
         },
         "options": {
             "mr": "Mr.",
@@ -1128,6 +1141,10 @@
         "emergencyContact": "Emergency contact",
         "medicalProfile": "Medical profile",
         "notAvailable": "Not provided",
+        "portalAccount": "Portal account",
+        "portalLoading": "Loading...",
+        "portalNotLinked": "Not linked",
+        "portalLinked": "Linked",
         "noAllergies": "No known allergies",
         "noHistory": "No significant history",
         "noMedications": "No current medications",
@@ -1333,10 +1350,17 @@
             "thisYear": "This year"
         },
         "kpi": {
-            "revenue": "Revenue collected (this month)",
+            "revenue": "Revenue collected",
             "activePatients": "Active patients",
-            "appointments": "Appointments this month",
-            "fillRate": "Appointment completion rate"
+            "appointments": "Appointments",
+            "fillRate": "Appointment completion rate",
+            "periodRange": "{{start}} – {{end}}",
+            "asOfToday": "As of today"
+        },
+        "trend": {
+            "vsPrevious": "{{change}} vs {{range}}",
+            "points": "{{value}} pts",
+            "noPrevious": "Nothing to compare in {{range}}"
         },
         "charts": {
             "monthlyRevenue": "Revenue collected per month",
@@ -1366,6 +1390,7 @@
         },
         "addExpense": "Add expense",
         "addItem": "Add item",
+        "viewReceipt": "Open receipt",
         "totalExpenses": "Total expenses (selected period)",
         "cancel": "Cancel",
         "saveChanges": "Save changes",
@@ -1452,12 +1477,86 @@
                 "tooLong": "Use at most {{max}} characters."
             }
         },
+        "stock": {
+            "column": "Stock",
+            "in": "Stock in",
+            "out": "Stock out",
+            "adjust": "Adjust to counted stock",
+            "historyAction": "Stock history",
+            "close": "Close",
+            "currentBalance": "In stock now",
+            "balanceAfter": "In stock after saving",
+            "quantityIn": "Quantity received",
+            "quantityOut": "Quantity issued",
+            "countedQuantity": "Quantity actually counted",
+            "outHint": "You can issue up to {{balance}}",
+            "note": "Reason / note",
+            "noteOptional": "Reason / note (optional)",
+            "notePlaceholder": {
+                "in": "e.g. Delivery from supplier, delivery note 1234",
+                "out": "e.g. Issued to treatment room 2",
+                "adjust": "e.g. Monthly stock count, 2 damaged"
+            },
+            "outOfStock": "This item is out of stock, so nothing can be issued. Record a stock-in first.",
+            "title": {
+                "in": "Stock in: {{name}}",
+                "out": "Stock out: {{name}}",
+                "adjust": "Adjust stock: {{name}}"
+            },
+            "confirm": {
+                "in": "Record stock in",
+                "out": "Record stock out",
+                "adjust": "Record adjustment"
+            },
+            "recorded": {
+                "in": "Received {{quantity}} of “{{name}}”. In stock: {{balance}}",
+                "out": "Issued {{quantity}} of “{{name}}”. In stock: {{balance}}",
+                "adjust": "Adjusted “{{name}}”. In stock: {{balance}}"
+            },
+            "types": {
+                "in": "Stock in",
+                "out": "Stock out",
+                "adjust": "Adjustment"
+            },
+            "history": {
+                "title": "Stock history: {{name}}",
+                "empty": "No stock has been received or issued for this item yet.",
+                "date": "Date and time",
+                "type": "Movement",
+                "change": "Quantity",
+                "balance": "Balance",
+                "note": "Note",
+                "by": "Recorded by",
+                "system": "Not recorded",
+                "pages": "History pages",
+                "newer": "Newer",
+                "older": "Older",
+                "pageOf": "Page {{page}} of {{total}}"
+            },
+            "errors": {
+                "quantityRequired": "Enter the quantity.",
+                "wholeNumber": "Enter a whole number.",
+                "positive": "The quantity must be more than 0.",
+                "notNegative": "The quantity cannot be negative.",
+                "tooLarge": "At most {{max}} per entry.",
+                "exceedsBalance": "You cannot issue more than the {{balance}} in stock.",
+                "sameAsBalance": "The counted quantity equals the current balance; there is nothing to adjust.",
+                "noteRequired": "Enter the reason for the adjustment.",
+                "noteTooLong": "Use at most {{max}} characters.",
+                "insufficient": "Not enough stock. Someone may have issued some just now; close this window and check the latest balance.",
+                "save": "Could not record the stock movement.",
+                "loadHistory": "Could not load the stock history."
+            }
+        },
         "inventoryForm": {
             "addTitle": "Add inventory item",
             "editTitle": "Edit item",
             "itemName": "Item name",
             "itemNamePlaceholder": "e.g. Latex gloves (M)",
             "quantity": "Quantity",
+            "initialQuantity": "Starting quantity",
+            "currentQuantity": "In stock now",
+            "quantityEditHint": "The quantity cannot be edited here. Use “Stock in” or “Stock out” so every change is kept in the stock history.",
             "reorderLevel": "Reorder level",
             "unitCost": "Unit cost (฿)",
             "supplier": "Supplier",
@@ -1508,14 +1607,306 @@
             "dateRange": "The start date must be on or before the end date.",
             "datesRequired": "Choose both a start and an end date.",
             "generateFailed": "Could not generate the report."
-        }
+        },
+        "downloaded": "Report downloaded: {{filename}}"
     },
     "app": {
         "loading": "Loading..."
     },
     "errors": {
         "network": "Unable to reach the server. Please check your connection and try again.",
-        "generic": "Something went wrong. Please try again."
+        "generic": "Something went wrong. Please try again.",
+        "codes": {
+            "REGISTER_RATE_LIMITED": "Too many sign-up attempts from this device. Please try again later or call the clinic.",
+            "PASSWORD_RESET_RATE_LIMITED": "Too many password reset attempts. Please wait a while and try again, or call the clinic.",
+            "RESET_TOKEN_INVALID": "This password reset link has expired or has already been used. Please request a new link.",
+            "REQUEST_NOT_FOUND": "No booking request matches this reference number and phone number.",
+            "STATUS_RATE_LIMITED": "Too many status checks from this device. Please wait a few minutes and try again, or call the clinic.",
+            "APPOINTMENT_REQUEST_BOOKED": "This request already has an appointment. Cancel the request to release it.",
+            "APPOINTMENT_NOT_COMPLETED": "The appointment for this request is not completed yet. Please complete it in the calendar first.",
+            "APPOINTMENT_STATUS_TRANSITION_INVALID": "The appointment cannot be changed to this status.",
+            "APPOINTMENT_PATIENT_BUSY": "The patient already has an appointment at this time. Please choose another time.",
+            "PORTAL_USER_ALREADY_LINKED": "This account is already linked to another patient record. Please unlink it there first.",
+            "BAD_REQUEST": "The request is not valid. Please check the details and try again.",
+            "UNAUTHORIZED": "Please sign in to continue.",
+            "FORBIDDEN": "You do not have permission to do this.",
+            "NOT_FOUND": "The requested item was not found.",
+            "METHOD_NOT_ALLOWED": "This action is not supported.",
+            "CONFLICT": "This conflicts with existing data. Please check and try again.",
+            "PAYLOAD_TOO_LARGE": "The data sent is too large.",
+            "UNSUPPORTED_MEDIA_TYPE": "The data format is not supported.",
+            "UNPROCESSABLE": "This data could not be processed. Please check it again.",
+            "RATE_LIMITED": "Too many requests. Please wait a moment and try again.",
+            "INTERNAL_ERROR": "Something went wrong on our side. Please try again.",
+            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable. Please try again shortly or call the clinic.",
+            "DATABASE_UNAVAILABLE": "The database cannot be reached right now. Please try again shortly.",
+            "ROUTE_NOT_FOUND": "The requested service was not found.",
+            "MALFORMED_JSON": "The data sent is malformed.",
+            "VALIDATION_FAILED": "Some details are not valid. Please check them and try again.",
+            "DUPLICATE_VALUE": "This value already exists.",
+            "RELATED_RECORDS_CONFLICT": "This cannot be done because other records depend on it.",
+            "CORS_ORIGIN_DENIED": "Access from this website is not allowed.",
+            "FILE_TOO_LARGE": "The file is too large.",
+            "TOO_MANY_FILES": "Too many files were attached.",
+            "UNEXPECTED_FILE": "An unexpected file was attached.",
+            "INVALID_FILE_UPLOAD": "The file could not be uploaded. Please try again.",
+            "INVALID_IMAGE_TYPE": "Only JPEG, PNG or WebP images are allowed.",
+            "NO_FIELDS_TO_UPDATE": "Change at least one field before saving.",
+            "LOAD_FAILED": "The data could not be loaded. Please try again.",
+            "SAVE_FAILED": "The changes could not be saved. Please try again.",
+            "DELETE_FAILED": "The item could not be deleted. Please try again.",
+            "REPORT_FAILED": "The report could not be generated. Please try again.",
+            "AUTH_REQUIRED": "Please sign in to continue.",
+            "TOKEN_EXPIRED": "Your session has expired. Please sign in again.",
+            "TOKEN_INVALID": "Your session is not valid. Please sign in again.",
+            "TOKEN_REVOKED": "This session has ended. Please sign in again.",
+            "SESSION_INVALID": "This session is no longer valid. Please sign in again.",
+            "ACCESS_DENIED": "You do not have access to this area.",
+            "INVALID_CREDENTIALS": "Incorrect username or password.",
+            "CREDENTIALS_REQUIRED": "Please enter your username and password.",
+            "REFRESH_TOKEN_REQUIRED": "Your session has expired. Please sign in again.",
+            "REFRESH_TOKEN_INVALID": "Your session has expired. Please sign in again.",
+            "LOGIN_RATE_LIMITED": "Too many failed sign-in attempts. Please wait 15 minutes and try again.",
+            "REFRESH_RATE_LIMITED": "Too many failed session renewals. Please try again later.",
+            "USER_NOT_FOUND": "User not found.",
+            "USERNAME_TAKEN": "This username is already taken. Please choose another.",
+            "EMAIL_TAKEN": "This email address is already in use.",
+            "USERNAME_OR_EMAIL_TAKEN": "This username or email address is already in use.",
+            "USERNAME_FORMAT": "Usernames are 3–50 characters: letters, digits, dot, dash or underscore.",
+            "PASSWORD_POLICY": "Passwords need at least 8 characters with an uppercase letter, a lowercase letter and a digit.",
+            "CURRENT_PASSWORD_INCORRECT": "The current password is incorrect.",
+            "ROLE_NOT_ALLOWED": "You are not allowed to manage users with this role.",
+            "USER_MANAGE_FORBIDDEN": "You are not allowed to manage this account.",
+            "SELF_ROLE_CHANGE": "You cannot change your own role.",
+            "SELF_DEACTIVATE": "You cannot deactivate your own account.",
+            "SELF_PASSWORD_RESET": "Please change your own password from your profile.",
+            "SELF_DELETE": "You cannot delete your own account.",
+            "USER_HAS_RELATED_RECORDS": "This user has related records (appointments, treatments…). Please deactivate the account instead.",
+            "DENTIST_LIST_ONLY": "You may only view the list of dentists.",
+            "OWN_PROFILE_ONLY": "You can only update your own profile.",
+            "PATIENT_NOT_FOUND": "Patient not found.",
+            "PATIENT_AMBIGUOUS": "Several patients share this phone number. Please choose the right patient (HN).",
+            "PATIENT_REQUIRED": "No patient record was found. Please enter the details to register a new patient.",
+            "DUPLICATE_PATIENT": "A patient with the same name, date of birth and phone already exists. Please check before registering again.",
+            "APPOINTMENT_NOT_FOUND": "Appointment not found.",
+            "APPOINTMENT_REQUEST_NOT_FOUND": "Appointment request not found.",
+            "APPOINTMENT_REQUEST_DUPLICATE": "This appointment request has already been sent and is awaiting confirmation. The clinic will contact you soon.",
+            "APPOINTMENT_ALREADY_CLOSED": "The linked appointment is already completed or cancelled, so this status cannot be set.",
+            "APPOINTMENT_SLOT_TAKEN": "The dentist already has an appointment at this time. Please choose another time.",
+            "APPOINTMENT_NOT_OF_PATIENT": "The selected appointment does not belong to this patient.",
+            "DENTIST_NOT_ACTIVE": "Please choose an active dentist.",
+            "BOOKING_RATE_LIMITED": "Too many booking requests from this device. Please try again later or call the clinic.",
+            "BOOKING_DATE_TOO_SOON": "Please choose a date from tomorrow onwards.",
+            "BOOKING_DATE_TOO_FAR": "This date is too far ahead to book.",
+            "BOOKING_TIME_CLOSED": "Please choose a time within clinic opening hours.",
+            "CLINIC_CLOSED": "The clinic is closed on that day. Please choose another day.",
+            "END_BEFORE_START": "The end must be after the start.",
+            "RANGE_TOO_LONG": "The date range is too long. Please choose a shorter range.",
+            "TREATMENT_NOT_FOUND": "Treatment not found.",
+            "TREATMENT_EDIT_FORBIDDEN": "Only the treating dentist, a manager or an admin can edit this treatment.",
+            "TREATMENT_ALREADY_INVOICED": "This treatment has already been invoiced; its cost can no longer be changed.",
+            "INVOICE_NOT_FOUND": "Invoice not found.",
+            "INVOICE_TREATMENTS_INVALID": "Some treatments do not exist or belong to another patient.",
+            "TREATMENTS_ALREADY_INVOICED": "Some treatments have already been invoiced.",
+            "DISCOUNT_EXCEEDS_SUBTOTAL": "The discount cannot exceed the subtotal.",
+            "INVOICE_ALREADY_PAID": "This invoice is already fully paid.",
+            "PAYMENT_EXCEEDS_BALANCE": "The payment cannot exceed the outstanding balance.",
+            "PAYMENT_BEFORE_INVOICE_DATE": "The payment date cannot be before the invoice date.",
+            "DUE_DATE_BEFORE_INVOICE_DATE": "The due date cannot be before the invoice date.",
+            "DATE_IN_FUTURE": "The date cannot be in the future.",
+            "SERVICE_NOT_FOUND": "Service not found.",
+            "SERVICE_NAME_TAKEN": "A service with this name already exists.",
+            "SERVICE_IN_USE": "Dentists still offer this service, so it cannot be deleted. Please deactivate it instead.",
+            "SERVICES_NOT_FOUND": "Some of the selected services do not exist.",
+            "DENTIST_PROFILE_NOT_FOUND": "Dentist profile not found.",
+            "DENTIST_PROFILE_FORBIDDEN": "You can only edit your own dentist profile.",
+            "USER_NOT_DENTIST": "This user is not a dentist.",
+            "EXPENSE_NOT_FOUND": "Expense not found.",
+            "INVENTORY_ITEM_NOT_FOUND": "Inventory item not found.",
+            "INSUFFICIENT_STOCK": "There is not enough stock.",
+            "QUANTITY_NOT_EDITABLE": "The quantity cannot be edited directly. Please record a stock movement instead.",
+            "ADJUSTMENT_UNCHANGED": "The counted quantity equals the current balance; nothing to adjust.",
+            "FIELD_REQUIRED": "Please enter {{field}}.",
+            "FIELD_INVALID": "{{field}} is not valid.",
+            "FIELD_TOO_SHORT": "{{field}} must be at least {{limit}} characters.",
+            "FIELD_TOO_LONG": "{{field}} must be at most {{limit}} characters.",
+            "FIELD_INVALID_LENGTH": "{{field}} must be {{limit}} characters.",
+            "FIELD_TOO_SMALL": "{{field}} must be at least {{limit}}.",
+            "FIELD_TOO_LARGE": "{{field}} must be at most {{limit}}.",
+            "FIELD_TOO_FEW": "Choose at least {{limit}} {{field}}.",
+            "FIELD_TOO_MANY": "Choose at most {{limit}} {{field}}.",
+            "FIELD_DUPLICATE_ITEMS": "{{field}} contains duplicates.",
+            "FIELD_NOT_NUMBER": "{{field}} must be a number.",
+            "FIELD_NOT_INTEGER": "{{field}} must be a whole number.",
+            "FIELD_INVALID_PRECISION": "{{field}} can have at most {{limit}} decimal places.",
+            "FIELD_INVALID_EMAIL": "Please enter a valid email address.",
+            "FIELD_INVALID_PHONE": "Please enter a valid Thai phone number (e.g. 081-234-5678 or 02-123-4567).",
+            "FIELD_INVALID_DATE": "{{field}} is not a valid date.",
+            "FIELD_INVALID_TIME": "{{field}} is not a valid time (HH:mm).",
+            "FIELD_INVALID_ID": "{{field}} is not a valid identifier.",
+            "FIELD_INVALID_OPTION": "Please choose {{field}} from the list.",
+            "FIELD_INVALID_FORMAT": "{{field}} has an invalid format.",
+            "FIELD_INVALID_URL": "{{field}} must be an http or https link.",
+            "FIELD_INVALID_JSON": "{{field}} is not in a valid format.",
+            "FIELD_NOT_ALLOWED": "{{field}} cannot be changed here."
+        },
+        "fieldNames": {
+            "status": "Status",
+            "_default": "this field",
+            "username": "username",
+            "password": "password",
+            "newPassword": "new password",
+            "currentPassword": "current password",
+            "email": "email",
+            "role": "role",
+            "firstName": "first name",
+            "lastName": "last name",
+            "name": "name",
+            "nameTh": "Thai name",
+            "title": "title",
+            "phone": "phone number",
+            "dateOfBirth": "date of birth",
+            "gender": "gender",
+            "address": "address",
+            "notes": "notes",
+            "note": "note",
+            "description": "description",
+            "preferredDate": "preferred date",
+            "preferredTime": "preferred time",
+            "serviceType": "service",
+            "date": "date",
+            "startTime": "start time",
+            "endTime": "end time",
+            "startDate": "start date",
+            "endDate": "end date",
+            "from": "start date",
+            "to": "end date",
+            "dentistId": "dentist",
+            "patientHN": "patient HN",
+            "amount": "amount",
+            "discount": "discount",
+            "dueDate": "due date",
+            "paymentDate": "payment date",
+            "paymentMethod": "payment method",
+            "treatmentIds": "treatments",
+            "expenseDate": "expense date",
+            "category": "category",
+            "vendor": "vendor",
+            "receiptUrl": "receipt link",
+            "itemName": "item name",
+            "quantity": "quantity",
+            "reorderLevel": "reorder level",
+            "unitCost": "unit cost",
+            "supplier": "supplier",
+            "basePrice": "price",
+            "duration": "duration",
+            "sortOrder": "display order",
+            "image": "image",
+            "serviceIds": "services",
+            "action": "action",
+            "entityType": "record type",
+            "page": "page",
+            "limit": "page size",
+            "token": "reset link",
+            "requestId": "reference number",
+            "confirmPassword": "password confirmation"
+        }
+    },
+    "auditLog": {
+        "title": "Audit log",
+        "subtitle": "See who did what, to which record and when (read-only: entries cannot be changed or deleted).",
+        "filters": {
+            "title": "Filters",
+            "from": "From",
+            "to": "To",
+            "actor": "User",
+            "actorPlaceholder": "Search username",
+            "action": "Action",
+            "entityType": "Record type",
+            "all": "All",
+            "apply": "Search",
+            "reset": "Clear filters"
+        },
+        "columns": {
+            "time": "Date & time",
+            "actor": "User",
+            "action": "Action",
+            "entity": "Record",
+            "details": "Details",
+            "ip": "IP address"
+        },
+        "actions": {
+            "LOGIN_SUCCESS": "Signed in",
+            "LOGIN_FAILURE": "Failed sign-in",
+            "LOGOUT": "Signed out",
+            "LOGOUT_ALL": "Signed out everywhere",
+            "PASSWORD_CHANGE": "Password changed",
+            "PASSWORD_RESET": "Password reset",
+            "CREATE": "Created",
+            "UPDATE": "Updated",
+            "DELETE": "Deleted",
+            "ROLE_CHANGE": "Role changed",
+            "SUSPEND": "Account suspended",
+            "ACTIVATE": "Account activated",
+            "STATUS_TOGGLE": "Status changed",
+            "DEACTIVATE": "Record deactivated",
+            "PAYMENT_RECORDED": "Payment recorded",
+            "REPORT_GENERATED": "Report generated"
+        },
+        "entities": {
+            "user": "User account",
+            "dentist_profile": "Dentist profile",
+            "service": "Service",
+            "expense": "Expense",
+            "inventory_item": "Inventory item",
+            "patient": "Patient",
+            "invoice": "Invoice",
+            "report": "Report",
+            "treatment": "Treatment",
+            "appointment": "Appointment",
+            "appointment_request": "Appointment request"
+        },
+        "reasons": {
+            "wrong_password": "wrong password",
+            "unknown_user": "unknown username",
+            "inactive": "account suspended",
+            "locked": "account locked"
+        },
+        "details": {
+            "fields": "Changed: {{fields}}",
+            "reason": "Reason: {{reason}}",
+            "none": "No further details",
+            "yes": "yes",
+            "no": "no",
+            "empty": "(empty)"
+        },
+        "metadata": {
+            "format": "Format",
+            "lang": "Language",
+            "startDate": "From",
+            "endDate": "To",
+            "invoiceNumber": "Invoice no.",
+            "amount": "Amount",
+            "paymentMethod": "Payment method",
+            "generated": "Temporary password generated",
+            "movementType": "Stock movement",
+            "treatmentCount": "Treatments",
+            "serviceCount": "Services",
+            "revokedSessions": "Sessions ended",
+            "wasLocked": "Was locked",
+            "unlocked": "Unlocked"
+        },
+        "unknownActor": "Unknown user",
+        "pagination": {
+            "label": "Pagination",
+            "summary": "Showing {{from}}–{{to}} of {{total}}",
+            "page": "Page {{page}} of {{pages}}",
+            "previous": "Previous page",
+            "next": "Next page"
+        },
+        "loading": "Loading audit log…",
+        "empty": "No entries match these filters.",
+        "loadFailed": "The audit log could not be loaded."
     },
     "roles": {
         "admin": "Administrator",
@@ -1539,7 +1930,150 @@
         "submitting": "Signing In...",
         "invalidCredentials": "Invalid username or password.",
         "sessionExpired": "Your session has expired. Please sign in again.",
-        "backHome": "Back to home"
+        "backHome": "Back to home",
+        "forgotPassword": "Forgot password?",
+        "noAccount": "Don't have an account?",
+        "createAccount": "Create an account"
+    },
+    "register": {
+        "pageTitle": "Create an account",
+        "title": "Create your account",
+        "subtitle": "Patient portal sign-up",
+        "linkNote": "After you sign up, the clinic connects your account to your patient record at your next visit or when you contact us. You can then see your appointments, treatment history and invoices here.",
+        "haveAccount": "Already have an account?",
+        "signIn": "Sign in",
+        "firstName": "First name",
+        "lastName": "Last name",
+        "username": "Username",
+        "usernameHint": "3-50 characters: English letters, digits, dot (.), dash (-) or underscore (_).",
+        "email": "Email address",
+        "emailHint": "Used to send you a reset link if you forget your password.",
+        "password": "Password",
+        "passwordHint": "At least 8 characters with an uppercase letter, a lowercase letter and a digit.",
+        "confirmPassword": "Confirm password",
+        "submit": "Create account",
+        "submitting": "Creating account...",
+        "errors": {
+            "firstNameRequired": "Please enter your first name",
+            "lastNameRequired": "Please enter your last name",
+            "nameMax": "Must be at most {{max}} characters",
+            "usernameRequired": "Please choose a username",
+            "usernameInvalid": "Username must be 3-50 characters: letters, digits, dot, dash or underscore",
+            "emailRequired": "Please enter your email address",
+            "emailInvalid": "Please enter a valid email address",
+            "passwordRequired": "Please choose a password",
+            "passwordPolicy": "Password must be at least 8 characters and contain an uppercase letter, a lowercase letter and a digit",
+            "passwordTooLong": "Password is too long (at most 72 bytes; each Thai character counts as 3)",
+            "confirmRequired": "Please enter the password again",
+            "passwordMismatch": "Passwords do not match",
+            "submitTitle": "Your account could not be created"
+        }
+    },
+    "forgotPassword": {
+        "pageTitle": "Forgot password",
+        "title": "Forgot your password?",
+        "subtitle": "Enter the email address of your account and we will send you a link to set a new password.",
+        "email": "Email address",
+        "submit": "Send reset link",
+        "submitting": "Sending...",
+        "noEmail": "No email on file, or cannot open it? Call the clinic and we will help you.",
+        "call": "Call {{phone}}",
+        "backToLogin": "Back to sign in",
+        "sentTitle": "Check your email",
+        "sentBody": "If an account exists for this email address, a password reset link has been sent to it.",
+        "sentHint": "The link is valid for a limited time. If you cannot find the email, please check your spam folder.",
+        "tryAnother": "Use a different email address",
+        "errors": {
+            "emailRequired": "Please enter your email address",
+            "emailInvalid": "Please enter a valid email address"
+        }
+    },
+    "resetPassword": {
+        "pageTitle": "Set a new password",
+        "title": "Set a new password",
+        "subtitle": "Choose a new password for your account.",
+        "password": "New password",
+        "confirmPassword": "Confirm new password",
+        "submit": "Save new password",
+        "submitting": "Saving...",
+        "requestNew": "Request a new link",
+        "missingTitle": "Reset link incomplete",
+        "missingBody": "This page has to be opened from the link in the password reset email. Open the link from the email again, or request a new one.",
+        "invalidTitle": "This link can no longer be used",
+        "doneTitle": "Password changed",
+        "doneBody": "Your new password has been saved. For your security you have been signed out on all devices - please sign in with the new password.",
+        "signIn": "Go to sign in",
+        "errors": {
+            "passwordRequired": "Please enter a new password",
+            "passwordPolicy": "Password must be at least 8 characters and contain an uppercase letter, a lowercase letter and a digit",
+            "passwordTooLong": "Password is too long (at most 72 bytes; each Thai character counts as 3)",
+            "confirmRequired": "Please enter the new password again",
+            "passwordMismatch": "Passwords do not match"
+        }
+    },
+    "changePassword": {
+        "open": "Change password",
+        "title": "Change password",
+        "intro": "Enter your current password, then choose a new one.",
+        "current": "Current password",
+        "new": "New password",
+        "confirm": "Confirm new password",
+        "submit": "Change password",
+        "done": "Your password has been changed. For your security you have been signed out on all devices - please sign in again with the new password.",
+        "errors": {
+            "currentRequired": "Please enter your current password",
+            "newRequired": "Please enter a new password"
+        }
+    },
+    "bookingStatus": {
+        "pageTitle": "Check request status",
+        "title": "Check your booking request",
+        "subtitle": "Enter the reference number you received after booking and the phone number you booked with.",
+        "formLabel": "Look up a booking request",
+        "reference": "Reference number",
+        "referenceHint": "Shown on the confirmation page after booking, e.g. REQ-2026-00001.",
+        "phone": "Phone number",
+        "phoneHint": "The phone number you gave in the booking request.",
+        "submit": "Check status",
+        "submitting": "Checking...",
+        "call": "Call {{phone}}",
+        "notFound": {
+            "title": "We could not find that request",
+            "body": "Please check the reference number and use the same phone number you gave when booking. If it still does not show up, call us and we will check for you."
+        },
+        "rateLimitedTitle": "Please wait a moment",
+        "errorTitle": "The status could not be checked",
+        "errors": {
+            "referenceRequired": "Please enter the reference number",
+            "referenceInvalid": "Enter the reference number exactly as shown, e.g. REQ-2026-00001",
+            "phoneRequired": "Please enter your phone number"
+        },
+        "explain": {
+            "pending": "We have received your request and will contact you to confirm a date and time.",
+            "contacted": "We have contacted you about this request and are arranging the details.",
+            "confirmed": "Your appointment is confirmed. We look forward to seeing you.",
+            "cancelled": "This request was cancelled. You are welcome to send a new request at any time.",
+            "completed": "This visit is complete. Thank you for choosing Paradise Dental.",
+            "unknown": "Please contact the clinic for the latest status of this request."
+        },
+        "result": {
+            "title": "Request status",
+            "reference": "Reference",
+            "appointmentTitle": "Your appointment",
+            "requestedTitle": "What you requested",
+            "date": "Preferred date",
+            "time": "Preferred time",
+            "service": "Service",
+            "sentOn": "Sent on",
+            "questions": "Questions? Call {{phone}}",
+            "bookAgain": "Book a new appointment"
+        },
+        "links": {
+            "footer": "Check request status",
+            "fromSuccess": "Check request status",
+            "fromBookingPrompt": "Already sent a request?",
+            "fromBooking": "Check its status"
+        }
     },
     "unauthorized": {
         "title": "Access Denied",
@@ -1549,19 +2083,87 @@
         "switchUser": "Sign in as a different user"
     },
     "patientDashboard": {
+        "pageTitle": "My Account",
         "welcome": "Welcome, {{name}}!",
-        "subtitle": "Manage your appointments and personalized care here.",
+        "subtitle": "Your appointments, treatment history and invoices in one place.",
+        "bookAppointment": "Book an appointment",
+        "loading": "Loading...",
         "profile": "My Profile",
+        "profileLoadFailed": "Your profile could not be loaded",
+        "name": "Name",
         "username": "Username",
         "email": "Email Address",
         "noEmail": "No email provided",
-        "quickActions": "Quick Actions",
-        "comingSoon": "Coming Soon",
-        "features": {
-            "appointments": "My Appointments",
-            "treatments": "Treatment History",
-            "invoices": "My Invoices"
+        "notProvided": "Not provided",
+        "hn": "Patient number (HN)",
+        "phone": "Phone",
+        "dateOfBirth": "Date of birth",
+        "linkNotice": {
+            "title": "Your account is not connected to a patient record yet",
+            "body": "Once the clinic connects it, your appointments, treatment history and invoices will appear here. Booking requests you have sent are already listed below. Please contact the clinic to have your account connected.",
+            "call": "Call {{phone}}"
+        },
+        "summary": {
+            "balanceTitle": "Outstanding balance",
+            "balanceNone": "Nothing to pay right now",
+            "viewInvoices": "View invoices",
+            "nextTitle": "Next appointment",
+            "nextNone": "No upcoming appointments",
+            "pendingRequest": "Your request for {{date}} is awaiting confirmation.",
+            "viewAppointments": "View appointments",
+            "unavailable": "This information is not available right now.",
+            "notLinked": "Shown once your account is connected to your patient record."
+        },
+        "tabs": {
+            "label": "My records",
+            "appointments": "Appointments",
+            "treatments": "Treatment history",
+            "invoices": "Invoices"
+        },
+        "appointments": {
+            "requests": "Awaiting confirmation",
+            "requestsHint": "The clinic will contact you to confirm these requests.",
+            "upcoming": "Upcoming",
+            "past": "Past",
+            "noUpcoming": "No upcoming appointments.",
+            "noPast": "No past appointments yet.",
+            "empty": "You have no appointments or booking requests yet.",
+            "dentist": "Dentist: {{name}}",
+            "requestedOn": "Requested on {{date}}",
+            "loadFailed": "Your appointments could not be loaded"
+        },
+        "treatments": {
+            "empty": "No treatments recorded yet.",
+            "notLinked": "Your treatment history will appear here once your account is connected to your patient record.",
+            "general": "Dental treatment",
+            "teeth": "Teeth: {{teeth}}",
+            "dentist": "Dentist: {{name}}",
+            "loadFailed": "Your treatment history could not be loaded"
+        },
+        "invoices": {
+            "empty": "No invoices yet.",
+            "notLinked": "Your invoices will appear here once your account is connected to your patient record.",
+            "number": "Invoice {{number}}",
+            "issued": "Issued {{date}}",
+            "due": "Due {{date}}",
+            "subtotal": "Subtotal",
+            "discount": "Discount",
+            "vat": "VAT",
+            "total": "Total",
+            "balance": "Balance",
+            "showDetails": "Show details",
+            "hideDetails": "Hide details",
+            "items": "Items",
+            "item": "Item",
+            "noItems": "No item details.",
+            "payments": "Payments",
+            "noPayments": "No payments recorded yet.",
+            "loadFailed": "Your invoices could not be loaded"
         }
+    },
+    "pageTitles": {
+        "home": "Dental Care in Klaeng, Rayong",
+        "bookingSuccess": "Request Received"
     },
     "dashboardLayout": {
         "openMenu": "Open menu",
@@ -1571,7 +2173,9 @@
         "title": "Articles",
         "intro": "Plain-language guides from Paradise Dental Clinic on common dental treatments, from check-ups and cleaning to fillings, implants and braces.",
         "metaDescription": "Dental care articles from Paradise Dental Clinic: scaling, fillings, crowns, implants, braces, extractions and children's dentistry.",
-        "thaiOnlyNote": "Our articles are written in Thai and are not yet available in English.",
+        "thaiOnlyNote": "This article is only available in Thai for now.",
+        "thaiOnlyListNote": "Articles marked “Thai only” have not been translated into English yet.",
+        "thaiOnlyBadge": "Thai only",
         "listHeading": "All articles",
         "filterLabel": "Filter articles by topic",
         "all": "All",

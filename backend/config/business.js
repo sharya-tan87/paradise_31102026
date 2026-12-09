@@ -38,6 +38,9 @@ module.exports = {
         slotMinutes: intFromEnv('SLOT_DURATION', 30),
         defaultAppointmentMinutes: 60,  // Length of an appointment created from a request without an end time
         notesMaxLength: 500,
+        // Fixed service types, from before services were managed in the database. Still accepted
+        // for requests (old requests use them; the booking forms fall back to them when the service
+        // list cannot be loaded). See services/bookableServices.js.
         serviceTypes: [
             'General Checkup',
             'Teeth Cleaning',

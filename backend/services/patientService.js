@@ -3,10 +3,13 @@
  * appointment-request confirmation flow.
  */
 const Joi = require('joi');
-const { Patient } = require('../models');
+const { Patient, Appointment, AppointmentRequest, Sequelize } = require('../models');
 const { thaiPhone, dateOnly, isDateOnly, normalisePhone } = require('../utils/validation');
-const { ServiceError } = require('./errors');
+const { ServiceError, notFound } = require('./errors');
 const { todayInClinic } = require('./clinicCalendar');
+const { nowInClinic } = require('../utils/clinicTime');
+
+const { Op } = Sequelize;
 
 const optionalText = (max) => Joi.string().trim().max(max).allow(null, '');
 
@@ -93,11 +96,77 @@ const createPatient = async (data, { force = false, transaction } = {}) => {
     return Patient.create({ ...record, hn }, { transaction });
 };
 
+/** Appointments that are still waiting to happen; deactivating the patient cancels these. */
+const OPEN_APPOINTMENT_STATUSES = ['scheduled', 'confirmed'];
+/** Request statuses that still represent a live booking (the rest are final). */
+const OPEN_REQUEST_STATUSES = ['pending', 'contacted', 'confirmed'];
+
+/**
+ * Where-clause for the patient's appointments that have not started yet (clinic-local time) and
+ * are still scheduled or confirmed. Past, in-progress, completed and no-show ones never match.
+ */
+const upcomingAppointmentsWhere = (hn, now = nowInClinic()) => ({
+    patientHN: hn,
+    active: true,
+    status: { [Op.in]: OPEN_APPOINTMENT_STATUSES },
+    [Op.or]: [
+        { appointmentDate: { [Op.gt]: now.date } },
+        { appointmentDate: now.date, startTime: { [Op.gte]: `${now.time}:00` } }
+    ]
+});
+
+/** Number of upcoming appointments a deactivation would cancel (for the confirmation dialog). */
+const countUpcomingAppointments = (hn) => Appointment.count({ where: upcomingAppointmentsWhere(hn) });
+
+/**
+ * Deactivates an active patient and cancels their upcoming appointments, plus any still-open
+ * booking request linked to one of those appointments, using the usual cancel convention (status
+ * 'cancelled', updatedBy). Run inside `transaction` so it all commits or none of it does.
+ * Reactivating the patient later does not restore the cancelled appointments.
+ * @returns {Promise<{ cancelledAppointments: number, cancelledRequests: number }>}
+ */
+const deactivatePatient = async (hn, { userId, transaction }) => {
+    const patient = await Patient.findOne({
+        where: { hn, active: true },
+        transaction,
+        lock: transaction.LOCK.UPDATE
+    });
+    if (!patient) {
+        throw notFound('Patient not found');
+    }
+
+    const upcoming = await Appointment.findAll({
+        where: upcomingAppointmentsWhere(hn),
+        attributes: ['id'],
+        transaction,
+        lock: transaction.LOCK.UPDATE
+    });
+    const ids = upcoming.map((appointment) => appointment.id);
+
+    let cancelledRequests = 0;
+    if (ids.length > 0) {
+        await Appointment.update(
+            { status: 'cancelled', updatedBy: userId },
+            { where: { id: { [Op.in]: ids } }, transaction }
+        );
+        [cancelledRequests] = await AppointmentRequest.update(
+            { status: 'cancelled' },
+            { where: { appointmentId: { [Op.in]: ids }, status: { [Op.in]: OPEN_REQUEST_STATUSES } }, transaction }
+        );
+    }
+
+    await patient.update({ active: false }, { transaction });
+    return { cancelledAppointments: ids.length, cancelledRequests };
+};
+
 module.exports = {
     createPatientSchema,
     updatePatientSchema,
     blankToNull,
     isSearchablePhone,
     findPatientsByPhone,
-    createPatient
+    createPatient,
+    upcomingAppointmentsWhere,
+    countUpcomingAppointments,
+    deactivatePatient
 };

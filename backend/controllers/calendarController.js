@@ -1,6 +1,7 @@
 const Joi = require('joi');
-const { Appointment, sequelize, Sequelize } = require('../models');
+const { Appointment, AppointmentRequest, sequelize, Sequelize } = require('../models');
 const logger = require('../utils/logger');
+const { recordAudit, snapshot } = require('../services/auditService');
 const { dateOnly, time24h } = require('../utils/validation');
 const { validateInput, badRequest, notFound, sendError } = require('../services/errors');
 const { daysBetween } = require('../services/clinicCalendar');
@@ -22,7 +23,7 @@ const fields = {
     startTime: time24h,
     endTime: time24h,
     serviceType: Joi.string().trim().min(1).max(255),
-    dentistId: Joi.string().guid({ version: 'uuidv4' }).allow(null),
+    dentistId: Joi.string().guid().allow(null),
     status: Joi.string().valid(...STATUSES),
     notes: Joi.string().trim().max(2000).allow(null, '')
 };
@@ -43,8 +44,28 @@ const updateAppointmentSchema = Joi.object(fields).min(1)
 const calendarQuerySchema = Joi.object({
     start: dateOnly.required(),
     end: dateOnly.required(),
-    dentistId: Joi.string().guid({ version: 'uuidv4' })
+    dentistId: Joi.string().guid()
 });
+
+/** What a booking request becomes when its calendar appointment reaches the given status. */
+const REQUEST_STATUS_FOR = {
+    scheduled: 'confirmed',
+    confirmed: 'confirmed',
+    'in-progress': 'confirmed',
+    completed: 'completed',
+    cancelled: 'cancelled',
+    'no-show': 'cancelled'
+};
+
+/**
+ * Keeps the booking request that created an appointment in step with it, so the request queue
+ * never shows a visit as confirmed after it was completed, cancelled, missed or deleted.
+ */
+const syncLinkedRequest = (appointmentId, appointmentStatus, transaction) =>
+    AppointmentRequest.update(
+        { status: REQUEST_STATUS_FOR[appointmentStatus] },
+        { where: { appointmentId }, transaction }
+    );
 
 const loadWithIncludes = (id, transaction) =>
     Appointment.findByPk(id, { include: appointmentIncludes(), transaction });
@@ -88,6 +109,7 @@ const createAppointment = async (req, res) => {
         });
 
         logger.info('Appointment created', { id: appointment.id, hn: appointment.patientHN, userId: req.user.userId });
+        recordAudit(req, { action: 'CREATE', entityType: 'appointment', entityId: appointment.id, after: appointment, metadata: { patientHN: appointment.patientHN } });
 
         return res.status(201).json({ success: true, data: appointment });
     } catch (error) {
@@ -100,6 +122,7 @@ const updateAppointment = async (req, res) => {
         const { id } = req.params;
         const changes = validateInput(updateAppointmentSchema, req.body);
 
+        let before;
         const appointment = await sequelize.transaction(async (transaction) => {
             const existing = await Appointment.findOne({
                 where: { id, active: true },
@@ -109,11 +132,17 @@ const updateAppointment = async (req, res) => {
             if (!existing) {
                 throw notFound('Appointment not found');
             }
+            before = snapshot(existing);
+            const previousStatus = existing.status;
             await rescheduleAppointment(existing, changes, { userId: req.user.userId, transaction });
+            if (changes.status && changes.status !== previousStatus) {
+                await syncLinkedRequest(id, changes.status, transaction);
+            }
             return loadWithIncludes(id, transaction);
         });
 
         logger.info('Appointment updated', { id, userId: req.user.userId, fields: Object.keys(changes) });
+        recordAudit(req, { action: 'UPDATE', entityType: 'appointment', entityId: id, before, after: appointment, fields: Object.keys(changes), metadata: { patientHN: appointment.patientHN } });
 
         return res.status(200).json({ success: true, data: appointment });
     } catch (error) {
@@ -124,15 +153,23 @@ const updateAppointment = async (req, res) => {
 const deleteAppointment = async (req, res) => {
     try {
         const { id } = req.params;
-        const [updated] = await Appointment.update(
-            { active: false, updatedBy: req.user.userId },
-            { where: { id, active: true } }
-        );
-        if (!updated) {
-            throw notFound('Appointment not found');
-        }
+        await sequelize.transaction(async (transaction) => {
+            const [updated] = await Appointment.update(
+                { active: false, updatedBy: req.user.userId },
+                { where: { id, active: true }, transaction }
+            );
+            if (!updated) {
+                throw notFound('Appointment not found');
+            }
+            // A deleted visit no longer exists for the queue: its request is closed, never left "confirmed".
+            await AppointmentRequest.update(
+                { status: 'cancelled' },
+                { where: { appointmentId: id, status: { [Op.in]: ['pending', 'contacted', 'confirmed'] } }, transaction }
+            );
+        });
 
         logger.info('Appointment deleted (soft)', { id, userId: req.user.userId });
+        recordAudit(req, { action: 'DELETE', entityType: 'appointment', entityId: id, before: { active: true }, after: { active: false }, fields: ['active'] });
 
         return res.status(200).json({ success: true, message: 'Appointment deleted successfully' });
     } catch (error) {

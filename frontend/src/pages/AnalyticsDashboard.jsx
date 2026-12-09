@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
-    DollarSign, Users, Calendar, TrendingUp, RefreshCw, BarChart3, FileText
+    DollarSign, Users, Calendar, TrendingUp, RefreshCw, BarChart3, FileText, ArrowUpRight, ArrowDownRight, Minus
 } from 'lucide-react';
 import {
     LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer
@@ -12,6 +12,7 @@ import ErrorNotice from '../components/ui/ErrorNotice';
 import { BUTTON_PRIMARY, CARD, ICON_BUTTON, INPUT, LABEL } from '../components/ui/styles';
 import { getDashboardAnalytics } from '../services/api';
 import { formatTHB } from '../utils/money';
+import { formatCount, formatDate, formatMonthLabel, localeFor } from '../components/clinical/format';
 import tailwindConfig from '../../tailwind.config.js';
 
 // Chart colours come from the Tailwind brand tokens so the charts can never drift off-palette.
@@ -45,7 +46,53 @@ const TOOLTIP_STYLE = {
     borderRadius: '8px'
 };
 
-const KPICard = ({ title, value, icon, loading }) => (
+const TREND_STYLES = {
+    up: { className: 'text-status-success', Icon: ArrowUpRight },
+    down: { className: 'text-status-danger', Icon: ArrowDownRight },
+    flat: { className: 'text-body', Icon: Minus }
+};
+
+const roundOne = (value) => Math.round(value * 10) / 10;
+
+/**
+ * Change against the preceding period of equal length: a percentage for amounts and counts,
+ * percentage points for rates. Returns null when there is nothing to compare against.
+ */
+const computeTrend = (current, previous, { points = false } = {}) => {
+    const now = Number(current);
+    const before = previous === null || previous === undefined ? NaN : Number(previous);
+    if (!Number.isFinite(now) || !Number.isFinite(before)) return null;
+    let change;
+    if (points) {
+        change = roundOne(now - before);
+    } else if (before === 0) {
+        if (now !== 0) return null;
+        change = 0;
+    } else {
+        change = roundOne(((now - before) / before) * 100);
+    }
+    return { change, direction: change > 0 ? 'up' : change < 0 ? 'down' : 'flat', points };
+};
+
+const TrendLine = ({ trend, previousRange, language, t }) => {
+    if (!trend) {
+        return <p className="text-xs text-body mt-1">{t('executiveDashboard.trend.noPrevious', { range: previousRange })}</p>;
+    }
+    const { className, Icon } = TREND_STYLES[trend.direction];
+    const magnitude = Math.abs(trend.change).toLocaleString(localeFor(language), { maximumFractionDigits: 1 });
+    const sign = trend.direction === 'up' ? '+' : trend.direction === 'down' ? '−' : '';
+    const change = trend.points
+        ? t('executiveDashboard.trend.points', { value: `${sign}${magnitude}` })
+        : `${sign}${magnitude}%`;
+    return (
+        <p className={`text-xs mt-1 flex items-center gap-1 ${className}`}>
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t('executiveDashboard.trend.vsPrevious', { change, range: previousRange })}</span>
+        </p>
+    );
+};
+
+const KPICard = ({ title, value, icon, loading, caption, footer }) => (
     <div className={`${CARD} p-6`}>
         {loading ? (
             <div className="animate-pulse" aria-hidden="true">
@@ -56,9 +103,13 @@ const KPICard = ({ title, value, icon, loading }) => (
             <>
                 <div className="flex items-center gap-3 mb-2">
                     <div className="bg-brand-light p-2 rounded-lg">{icon}</div>
-                    <span className="text-body text-sm font-semibold">{title}</span>
+                    <div className="min-w-0">
+                        <span className="block text-body text-sm font-medium">{title}</span>
+                        {caption && <span className="block text-xs text-brand">{caption}</span>}
+                    </div>
                 </div>
-                <p className="text-3xl font-bold text-brand-dark">{value}</p>
+                <p className="text-3xl font-semibold tracking-tight text-brand-dark">{value}</p>
+                {footer}
             </>
         )}
     </div>
@@ -66,7 +117,7 @@ const KPICard = ({ title, value, icon, loading }) => (
 
 const ChartCard = ({ title, loading, isEmpty, emptyText, className = '', children }) => (
     <section className={`${CARD} p-6 ${className}`}>
-        <h2 className="text-lg font-semibold text-brand-dark mb-4">{title}</h2>
+        <h2 className="text-lg font-medium text-brand-dark mb-4">{title}</h2>
         {loading ? (
             <div className="animate-pulse bg-brand-light/50 rounded-lg h-64 w-full" aria-hidden="true"></div>
         ) : isEmpty ? (
@@ -76,7 +127,7 @@ const ChartCard = ({ title, loading, isEmpty, emptyText, className = '', childre
 );
 
 const AnalyticsDashboard = () => {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState('');
     const [dateRange, setDateRange] = useState('6months');
@@ -100,8 +151,23 @@ const AnalyticsDashboard = () => {
     }, [fetchData]);
 
     const kpis = data?.kpis || {};
-    const monthlyRevenue = data?.charts?.monthlyRevenue || [];
-    const patientGrowth = data?.charts?.patientGrowth || [];
+    const comparison = data?.comparison || {};
+    const language = i18n.language;
+    const formatRange = (range) => (range
+        ? t('executiveDashboard.kpi.periodRange', {
+            start: formatDate(range.startDate, language),
+            end: formatDate(range.endDate, language)
+        })
+        : '');
+    const periodCaption = formatRange(data?.period);
+    const previousRange = formatRange(data?.previousPeriod);
+    const trendFooter = (current, previous, options) => (data?.previousPeriod ? (
+        <TrendLine trend={computeTrend(current, previous, options)} previousRange={previousRange} language={language} t={t} />
+    ) : null);
+    // The API labels months in English ("Dec 26"); show them in the active language
+    const localizeMonths = (rows) => rows.map(row => ({ ...row, month: formatMonthLabel(row.month, i18n.language) }));
+    const monthlyRevenue = localizeMonths(data?.charts?.monthlyRevenue || []);
+    const patientGrowth = localizeMonths(data?.charts?.patientGrowth || []);
     const statusBreakdown = (data?.charts?.statusBreakdown || []).map(item => ({
         ...item,
         label: t(`executiveDashboard.appointmentStatus.${item.status}`, { defaultValue: item.status })
@@ -113,7 +179,7 @@ const AnalyticsDashboard = () => {
             <div className="flex flex-col h-full">
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
                     <div>
-                        <h1 className="text-3xl font-bold text-brand-dark flex items-center gap-3">
+                        <h1 className="text-3xl font-semibold tracking-tight text-brand-dark flex items-center gap-3">
                             <BarChart3 className="text-brand" aria-hidden="true" />
                             {t('executiveDashboard.title')}
                         </h1>
@@ -153,32 +219,39 @@ const AnalyticsDashboard = () => {
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
                             <KPICard
                                 title={t('executiveDashboard.kpi.revenue')}
+                                caption={periodCaption}
                                 value={formatTHB(kpis.totalRevenue)}
                                 icon={<DollarSign className="h-5 w-5 text-brand" aria-hidden="true" />}
                                 loading={loading}
+                                footer={trendFooter(kpis.totalRevenue, comparison.totalRevenue)}
                             />
                             <KPICard
                                 title={t('executiveDashboard.kpi.activePatients')}
-                                value={(kpis.activePatients ?? 0).toLocaleString()}
+                                caption={t('executiveDashboard.kpi.asOfToday')}
+                                value={formatCount(kpis.activePatients, i18n.language)}
                                 icon={<Users className="h-5 w-5 text-brand" aria-hidden="true" />}
                                 loading={loading}
                             />
                             <KPICard
                                 title={t('executiveDashboard.kpi.appointments')}
-                                value={(kpis.appointmentsThisMonth ?? 0).toLocaleString()}
+                                caption={periodCaption}
+                                value={formatCount(kpis.appointments, i18n.language)}
                                 icon={<Calendar className="h-5 w-5 text-brand" aria-hidden="true" />}
                                 loading={loading}
+                                footer={trendFooter(kpis.appointments, comparison.appointments)}
                             />
                             <KPICard
                                 title={t('executiveDashboard.kpi.fillRate')}
+                                caption={periodCaption}
                                 value={`${kpis.fillRate ?? 0}%`}
                                 icon={<TrendingUp className="h-5 w-5 text-brand" aria-hidden="true" />}
                                 loading={loading}
+                                footer={trendFooter(kpis.fillRate, comparison.fillRate, { points: true })}
                             />
                         </div>
 
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            <ChartCard title={t('executiveDashboard.charts.monthlyRevenue')} loading={loading} isEmpty={monthlyRevenue.length === 0} emptyText={noData}>
+                            <ChartCard title={t('executiveDashboard.charts.monthlyRevenue')} loading={loading} isEmpty={monthlyRevenue.every(row => !row.revenue)} emptyText={noData}>
                                 <ResponsiveContainer width="100%" height={280}>
                                     <LineChart data={monthlyRevenue}>
                                         <XAxis dataKey="month" {...AXIS_PROPS} />
@@ -196,12 +269,12 @@ const AnalyticsDashboard = () => {
                                 </ResponsiveContainer>
                             </ChartCard>
 
-                            <ChartCard title={t('executiveDashboard.charts.newPatients')} loading={loading} isEmpty={patientGrowth.length === 0} emptyText={noData}>
+                            <ChartCard title={t('executiveDashboard.charts.newPatients')} loading={loading} isEmpty={patientGrowth.every(row => !row.count)} emptyText={noData}>
                                 <ResponsiveContainer width="100%" height={280}>
                                     <BarChart data={patientGrowth}>
                                         <XAxis dataKey="month" {...AXIS_PROPS} />
                                         <YAxis {...AXIS_PROPS} allowDecimals={false} />
-                                        <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(value) => [value, t('executiveDashboard.charts.newPatientsSeries')]} />
+                                        <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(value) => [formatCount(value, i18n.language), t('executiveDashboard.charts.newPatientsSeries')]} />
                                         <Bar dataKey="count" fill={brand.dark} radius={[4, 4, 0, 0]} />
                                     </BarChart>
                                 </ResponsiveContainer>
@@ -245,7 +318,7 @@ const AnalyticsDashboard = () => {
                                                         <circle cx="8" cy="8" r="7" fill={swatch.fill} fillOpacity={swatch.fillOpacity ?? 1} stroke={brand.light} />
                                                     </svg>
                                                     <span className="text-sm text-body">
-                                                        {item.label}: <span className="font-semibold">{item.count}</span>
+                                                        {item.label}: <span className="font-medium">{item.count}</span>
                                                     </span>
                                                 </li>
                                             );

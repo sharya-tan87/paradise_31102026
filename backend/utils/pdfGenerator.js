@@ -3,11 +3,14 @@ const PDFDocument = require('pdfkit');
 const { clinic } = require('../config/business');
 const { toDecimalString } = require('./money');
 const { nowInClinic } = require('./clinicTime');
+const { labelsFor, formatDate, formatMonth, paymentMethodLabel, expenseCategoryLabel } = require('./reportLocale');
 
 /*
  * Reports embed the brand font Prompt (SIL Open Font License, see assets/fonts/OFL.txt). The
- * built-in PDF fonts (Helvetica etc.) have no Thai glyphs and no ฿ sign. All amounts in `data`
- * are integer satang.
+ * built-in PDF fonts (Helvetica etc.) have no Thai glyphs and no ฿ sign; PDFKit's font engine
+ * (fontkit) applies Prompt's OpenType mark positioning, so Thai vowels and tone marks stack
+ * correctly. All amounts in `data` are integer satang. Each generator takes `lang` ('th' default,
+ * 'en'); wording comes from reportLocale.js.
  */
 const FONT_DIR = path.join(__dirname, '..', 'assets', 'fonts');
 const FONTS = {
@@ -35,9 +38,57 @@ const baht = (satang) => {
     return `${sign}฿${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`;
 };
 
+const UNI_NAME = /^uni((?:[0-9A-F]{4})+)$/;
+const LATIN_LIGATURE = /^f[fil]+$/; // fi, fl, ffi, ...
+
+/**
+ * Unicode code points a glyph stands for: from the cmap, else from its name ('uni0E4D0E49',
+ * 'fi', 'yoYingthai.less' = a variant of the cmap glyph 'yoYingthai', 'ru_lakkhangyaothai' =
+ * the glyphs 'ruthai' + 'lakkhangyaothai').
+ */
+const codePointsOfGlyph = (font, id, byName) => {
+    const mapped = font._cmapProcessor.codePointsForGlyph(id);
+    if (mapped.length > 0) return mapped;
+    const base = (font.getGlyph(id).name || '').split('.')[0];
+    const uni = UNI_NAME.exec(base);
+    if (uni) return uni[1].match(/.{4}/g).map((hex) => parseInt(hex, 16));
+    if (LATIN_LIGATURE.test(base)) return [...base].map((char) => char.codePointAt(0));
+    const parts = base.split('_').map((part) => byName.get(part) || byName.get(`${part}thai`));
+    return parts.every(Boolean) ? parts.flat() : [];
+};
+
+/**
+ * Keeps Thai text copyable/searchable in the PDF. fontkit caches each glyph with the code points of
+ * its first use, and PDFKit builds the ToUnicode map from that. Prompt decomposes sara am (ำ) into
+ * nikhahit + sara aa, so the first ำ in a document would leave the shared sara aa glyph (า) with no
+ * code points and every later า would extract as garbage. Giving every glyph its own code points
+ * up front fixes that (ำ then extracts as the equivalent ํ + า); it also maps ligatures (fi) and
+ * the short/less Thai consonant variants. Rendering is unaffected.
+ */
+const primeGlyphCodePoints = (doc) => {
+    const font = doc._font && doc._font.font; // PDFKit's EmbeddedFont wraps a fontkit font
+    if (!font || !font._cmapProcessor || font.__codePointsPrimed) return;
+    const byName = new Map();
+    for (let id = 0; id < font.numGlyphs; id += 1) {
+        const mapped = font._cmapProcessor.codePointsForGlyph(id);
+        if (mapped.length > 0) byName.set(font.getGlyph(id).name, mapped);
+    }
+    for (let id = 0; id < font.numGlyphs; id += 1) {
+        const glyph = font.getGlyph(id);
+        if (glyph.codePoints.length === 0) {
+            glyph.codePoints = codePointsOfGlyph(font, id, byName);
+        }
+    }
+    font.__codePointsPrimed = true;
+};
+
 const createDocument = (options) => {
     const doc = new PDFDocument({ margin: MARGIN, bufferPages: true, ...options });
-    Object.values(FONTS).forEach(({ name, file }) => doc.registerFont(name, file));
+    Object.values(FONTS).forEach(({ name, file }) => {
+        doc.registerFont(name, file);
+        doc.font(name);
+        primeGlyphCodePoints(doc);
+    });
     doc.font(FONTS.regular.name);
     return doc;
 };
@@ -45,14 +96,18 @@ const createDocument = (options) => {
 const contentWidth = (doc) => doc.page.width - MARGIN * 2;
 const pageBottom = (doc) => doc.page.height - MARGIN - FOOTER_SPACE;
 
-const addHeader = (doc, title, dateRange) => {
+const clinicNameFor = (L) => L.clinicName || clinic.name;
+
+const addHeader = (doc, title, dateRange, lang) => {
+    const L = labelsFor(lang);
     const width = contentWidth(doc);
     doc.font(FONTS.semibold.name).fontSize(22).fillColor(COLORS.deepNavy)
         .text(title, MARGIN, MARGIN, { width, align: 'center' });
     doc.font(FONTS.regular.name).fontSize(12).fillColor(COLORS.tealBlue)
-        .text(clinic.name, { width, align: 'center' });
+        .text(clinicNameFor(L), { width, align: 'center' });
     doc.fontSize(10).fillColor(COLORS.body)
-        .text(`Period: ${dateRange.startDate} to ${dateRange.endDate}`, { width, align: 'center' });
+        .text(L.period(formatDate(dateRange.startDate, lang), formatDate(dateRange.endDate, lang)),
+            { width, align: 'center' });
     doc.moveDown(1);
     doc.strokeColor(COLORS.lightBlue).lineWidth(2)
         .moveTo(MARGIN, doc.y).lineTo(MARGIN + width, doc.y).stroke();
@@ -60,7 +115,8 @@ const addHeader = (doc, title, dateRange) => {
 };
 
 // Footers are drawn on every buffered page once the content is complete.
-const addFooters = (doc) => {
+const addFooters = (doc, lang) => {
+    const L = labelsFor(lang);
     const { date, time } = nowInClinic();
     const range = doc.bufferedPageRange();
     for (let i = range.start; i < range.start + range.count; i += 1) {
@@ -69,21 +125,21 @@ const addFooters = (doc) => {
         doc.page.margins.bottom = 0;
         const bottom = doc.page.height - MARGIN - 20;
         doc.font(FONTS.regular.name).fontSize(8).fillColor(COLORS.body)
-            .text(`Generated on ${date} ${time} (${clinic.timezone})  ·  Page ${i + 1} of ${range.count}`,
+            .text(L.generatedOn(formatDate(date, lang), time, clinic.timezone, i + 1, range.count),
                 MARGIN, bottom, { width: contentWidth(doc), align: 'center', lineBreak: false })
-            .text(`${clinic.name} - Confidential`, MARGIN, bottom + 11,
+            .text(L.confidential(clinicNameFor(L)), MARGIN, bottom + 11,
                 { width: contentWidth(doc), align: 'center', lineBreak: false });
     }
 };
 
-const toBuffer = (build) => new Promise((resolve, reject) => {
+const toBuffer = (build, lang) => new Promise((resolve, reject) => {
     try {
         const doc = build();
         const chunks = [];
         doc.on('data', (chunk) => chunks.push(chunk));
         doc.on('end', () => resolve(Buffer.concat(chunks)));
         doc.on('error', reject);
-        addFooters(doc);
+        addFooters(doc, lang);
         doc.end();
     } catch (error) {
         reject(error);
@@ -151,65 +207,70 @@ const table = (doc, columns, rows) => {
     doc.x = MARGIN;
 };
 
-exports.generatePandLPDF = (data) => toBuffer(() => {
+exports.generatePandLPDF = (data, lang) => toBuffer(() => {
+    const L = labelsFor(lang).pAndL;
     const doc = createDocument();
-    addHeader(doc, 'Profit & Loss Report', data.dateRange);
+    addHeader(doc, L.title, data.dateRange, lang);
 
-    sectionTitle(doc, 'Revenue (payments collected)');
-    line(doc, 'Payments collected', baht(data.totalRevenue));
-    doc.fontSize(9).fillColor(COLORS.body).text(`Invoices with payments in period: ${data.invoiceCount}`, MARGIN);
+    sectionTitle(doc, L.revenueSection);
+    line(doc, L.paymentsCollected, baht(data.totalRevenue));
+    doc.fontSize(9).fillColor(COLORS.body).text(L.invoicesWithPayments(data.invoiceCount), MARGIN);
     doc.moveDown(1);
 
-    sectionTitle(doc, 'Expenses');
-    data.expensesByCategory.forEach((row) => line(doc, row.category, baht(row.amount), { size: 10 }));
-    line(doc, 'Total Expenses', baht(data.totalExpenses));
+    sectionTitle(doc, L.expensesSection);
+    data.expensesByCategory.forEach((row) =>
+        line(doc, expenseCategoryLabel(row.category, lang), baht(row.amount), { size: 10 }));
+    line(doc, L.totalExpenses, baht(data.totalExpenses));
     doc.moveDown(0.8);
 
-    sectionTitle(doc, 'Summary');
-    line(doc, 'Net Profit', baht(data.netProfit), { size: 12, color: COLORS.tealBlue });
+    sectionTitle(doc, L.summarySection);
+    line(doc, L.netProfit, baht(data.netProfit), { size: 12, color: COLORS.tealBlue });
     return doc;
-});
+}, lang);
 
-exports.generateDailyCollectionsPDF = (data) => toBuffer(() => {
+exports.generateDailyCollectionsPDF = (data, lang) => toBuffer(() => {
+    const L = labelsFor(lang).dailyCollections;
+    const unknown = labelsFor(lang).unknownPatient;
     const doc = createDocument({ size: 'A4', layout: 'landscape' });
-    addHeader(doc, 'Daily Collections Report', data.dateRange);
+    addHeader(doc, L.title, data.dateRange, lang);
 
     table(doc, [
-        { header: 'Payment Date', width: 0.15 },
-        { header: 'Invoice #', width: 0.19 },
-        { header: 'Patient', width: 0.34 },
-        { header: 'Method', width: 0.14 },
-        { header: 'Collected', width: 0.18, align: 'right' }
+        { header: L.date, width: 0.15 },
+        { header: L.invoice, width: 0.19 },
+        { header: L.patient, width: 0.34 },
+        { header: L.method, width: 0.14 },
+        { header: L.collected, width: 0.18, align: 'right' }
     ], data.collections.map((row) => [
-        row.date,
+        formatDate(row.date, lang),
         row.invoiceNumber,
-        row.patientName,
-        row.paymentMethod,
+        row.patientName || unknown,
+        paymentMethodLabel(row.paymentMethod, lang),
         baht(row.amount)
     ]));
 
     doc.moveDown(1);
-    line(doc, 'Total Collections', baht(data.totalAmount), { size: 12, color: COLORS.tealBlue });
+    line(doc, L.total, baht(data.totalAmount), { size: 12, color: COLORS.tealBlue });
     return doc;
-});
+}, lang);
 
-exports.generateMonthlySummaryPDF = (data) => toBuffer(() => {
+exports.generateMonthlySummaryPDF = (data, lang) => toBuffer(() => {
+    const L = labelsFor(lang).monthlySummary;
     const doc = createDocument();
-    addHeader(doc, 'Monthly Collections Summary', data.dateRange);
+    addHeader(doc, L.title, data.dateRange, lang);
 
     table(doc, [
-        { header: 'Month', width: 0.25 },
-        { header: 'Collected', width: 0.27, align: 'right' },
-        { header: 'Invoices', width: 0.18, align: 'right' },
-        { header: 'Average per Invoice', width: 0.30, align: 'right' }
+        { header: L.month, width: 0.25 },
+        { header: L.collected, width: 0.27, align: 'right' },
+        { header: L.invoices, width: 0.18, align: 'right' },
+        { header: L.average, width: 0.30, align: 'right' }
     ], data.months.map((row) => [
-        row.month,
+        formatMonth(row.month, lang),
         baht(row.revenue),
         String(row.invoiceCount),
         baht(row.averageInvoice)
     ]));
 
     doc.moveDown(1);
-    line(doc, 'Grand Total', baht(data.grandTotal), { size: 12, color: COLORS.tealBlue });
+    line(doc, L.grandTotal, baht(data.grandTotal), { size: 12, color: COLORS.tealBlue });
     return doc;
-});
+}, lang);

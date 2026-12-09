@@ -37,7 +37,7 @@ const Footer = () => {
                                         href={businessConfig.clinic.lineUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-2 bg-brand text-white px-4 py-2 rounded-lg hover:bg-brand-dark transition-colors text-sm font-medium"
+                                        className="inline-flex items-center gap-2 min-h-[44px] bg-brand text-white px-4 py-2 rounded-lg hover:bg-brand-dark transition-colors text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                                     >
                                         <svg className="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
                                             <path d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.105.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.282.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"/>
@@ -48,7 +48,7 @@ const Footer = () => {
                                         href={businessConfig.clinic.facebookUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-2 bg-brand text-white px-4 py-2 rounded-lg hover:bg-brand-dark transition-colors text-sm font-medium"
+                                        className="inline-flex items-center gap-2 min-h-[44px] bg-brand text-white px-4 py-2 rounded-lg hover:bg-brand-dark transition-colors text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                                     >
                                         <svg className="w-4 h-4" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
                                             <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
@@ -60,52 +60,58 @@ const Footer = () => {
 
                         {/* Center Column: Quick Links */}
                         <div className="space-y-4">
-                            <h3 className="text-lg font-bold text-brand-dark mb-4">
+                            <h3 className="text-lg font-medium text-brand-dark mb-4">
                                 {t('footer.quick_links_title')}
                             </h3>
-                            <nav aria-label={t('footer.quick_links_title')} className="flex flex-col space-y-3">
+                            <nav aria-label={t('footer.quick_links_title')} className="flex flex-col">
                                 <Link
                                     to="/"
-                                    className="text-text-secondary hover:text-brand transition-colors text-sm"
+                                    className="inline-flex items-center min-h-[44px] rounded-md text-text-secondary hover:text-brand transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                                 >
                                     {t('footer.links.home')}
                                 </Link>
                                 <Link
                                     to="/services"
-                                    className="text-text-secondary hover:text-brand transition-colors text-sm"
+                                    className="inline-flex items-center min-h-[44px] rounded-md text-text-secondary hover:text-brand transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                                 >
                                     {t('footer.links.services')}
                                 </Link>
                                 <Link
                                     to="/about"
-                                    className="text-text-secondary hover:text-brand transition-colors text-sm"
+                                    className="inline-flex items-center min-h-[44px] rounded-md text-text-secondary hover:text-brand transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                                 >
                                     {t('footer.links.about')}
                                 </Link>
                                 <Link
                                     to="/blog"
-                                    className="text-text-secondary hover:text-brand transition-colors text-sm"
+                                    className="inline-flex items-center min-h-[44px] rounded-md text-text-secondary hover:text-brand transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                                 >
                                     {t('footer.links.blog')}
                                 </Link>
                                 <Link
                                     to="/contact"
-                                    className="text-text-secondary hover:text-brand transition-colors text-sm"
+                                    className="inline-flex items-center min-h-[44px] rounded-md text-text-secondary hover:text-brand transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                                 >
                                     {t('footer.links.contact')}
                                 </Link>
                                 <Link
                                     to="/booking"
-                                    className="text-text-secondary hover:text-brand transition-colors text-sm"
+                                    className="inline-flex items-center min-h-[44px] rounded-md text-text-secondary hover:text-brand transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                                 >
                                     {t('footer.links.booking')}
+                                </Link>
+                                <Link
+                                    to="/booking/status"
+                                    className="inline-flex items-center min-h-[44px] rounded-md text-text-secondary hover:text-brand transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                                >
+                                    {t('bookingStatus.links.footer')}
                                 </Link>
                             </nav>
                         </div>
 
                         {/* Right Column: Contact Info */}
                         <div className="space-y-4">
-                            <h3 className="text-lg font-bold text-brand-dark mb-4">
+                            <h3 className="text-lg font-medium text-brand-dark mb-4">
                                 {t('footer.contact_title')}
                             </h3>
 
@@ -122,7 +128,7 @@ const Footer = () => {
                                 <Phone className="h-5 w-5 text-brand flex-shrink-0" aria-hidden="true" />
                                 <a
                                     href={businessConfig.clinic.phoneHref}
-                                    className="text-text-secondary hover:text-brand transition-colors text-sm"
+                                    className="inline-flex items-center min-h-[44px] rounded-md text-text-secondary hover:text-brand transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                                 >
                                     {t('footer.phone')}
                                 </a>
@@ -138,8 +144,8 @@ const Footer = () => {
                         {t('footer.copyright', { year: currentYear })}
                     </p>
                     <div className="flex space-x-6">
-                        <Link to="/privacy" className="hover:text-brand transition-colors">{t('footer.privacy')}</Link>
-                        <Link to="/terms" className="hover:text-brand transition-colors">{t('footer.terms')}</Link>
+                        <Link to="/privacy" className="inline-flex items-center min-h-[44px] rounded-md hover:text-brand transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">{t('footer.privacy')}</Link>
+                        <Link to="/terms" className="inline-flex items-center min-h-[44px] rounded-md hover:text-brand transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">{t('footer.terms')}</Link>
                     </div>
                 </div>
             </div>
