@@ -1,22 +1,27 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { LocalizedLink as Link } from '../utils/localizedRouting';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Calendar, ChevronRight, Clock } from 'lucide-react';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
+import MobileBookingBar from '../components/MobileBookingBar';
 import NotFoundPage from './NotFoundPage';
 import BlockRenderer from '../components/blog/BlockRenderer';
 import BlogCard from '../components/blog/BlogCard';
 import TableOfContents from '../components/blog/TableOfContents';
 import { blogImageUrl, getImageSize, getReadingMinutes, getTocItems } from '../components/blog/blogUtils';
-import { getPostBySlug, getPostMeta, getRelatedPosts, normalizeLanguage } from '../content/blog';
+import { getLoadedPost, getPostBySlug, getPostMeta, getRelatedPosts, normalizeLanguage } from '../content/blog';
 import usePageMeta from '../utils/usePageMeta';
 import businessConfig from '../config/business';
+import { SITE_URL } from '../seo/site';
+import { buildPostSeo } from '../seo/blogSeo';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../components/ui/styles';
 
-const absoluteUrl = (path) => new URL(path, window.location.origin).href;
+const FOCUS_RING = 'rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-brand';
+const CRUMB_LINK = `hover:text-brand ${FOCUS_RING}`;
 
-const formatPublishedDate = (isoDate, language) =>
+const formatPublishedDate =(isoDate, language) =>
     new Intl.DateTimeFormat(language === 'th' ? 'th-TH-u-ca-buddhist' : 'en-GB', {
         dateStyle: 'long',
         timeZone: 'UTC'
@@ -42,13 +47,17 @@ const ArticleView = ({ slug, meta }) => {
     const contentLanguage = meta.language ?? 'th';
     const untranslated = contentLanguage !== language;
     const [attempt, setAttempt] = useState(0);
-    const [result, setResult] = useState({ key: null, post: null, failed: false });
     const key = `${slug}:${contentLanguage}:${attempt}`;
+    // A body that is already loaded (the prerendered HTML contains it) is used from the very first render
+    const [result, setResult] = useState(() => {
+        const cached = getLoadedPost(slug, contentLanguage);
+        return cached ? { key, post: cached, failed: false } : { key: null, post: null, failed: false };
+    });
 
     useEffect(() => {
         let cancelled = false;
         getPostBySlug(slug, contentLanguage)
-            .then((post) => !cancelled && setResult({ key, post, failed: false }))
+            .then((post) => !cancelled && setResult((previous) => (previous.key === key ? previous : { key, post, failed: false })))
             .catch(() => !cancelled && setResult({ key, post: null, failed: true }));
         return () => {
             cancelled = true;
@@ -64,35 +73,26 @@ const ArticleView = ({ slug, meta }) => {
     const cover = meta.coverImage;
     const coverSize = cover ? getImageSize(cover.src) : null;
 
-    usePageMeta({
-        title: `${meta.title} | ${businessConfig.clinic.name}`,
-        description: meta.metaDescription || meta.excerpt,
-        image: cover ? absoluteUrl(blogImageUrl(cover.src)) : undefined,
-        type: 'article',
-        publishedTime: meta.publishedAt,
-        jsonLd: {
-            '@context': 'https://schema.org',
-            '@type': 'Article',
-            headline: meta.title,
-            description: meta.metaDescription || meta.excerpt,
-            datePublished: meta.publishedAt,
-            inLanguage: contentLanguage,
-            ...(cover ? { image: [absoluteUrl(blogImageUrl(cover.src))] } : {}),
-            mainEntityOfPage: absoluteUrl(`${import.meta.env.BASE_URL}blog/${slug}`),
-            publisher: { '@type': 'Organization', name: businessConfig.clinic.name }
-        }
-    });
+    // Head metadata, BlogPosting + BreadcrumbList (+ FAQPage once the body has loaded) come from seo/blogSeo.js
+    usePageMeta(
+        buildPostSeo(businessConfig, SITE_URL, { ...meta, slug }, {
+            blocks,
+            homeLabel: t('blog.home'),
+            blogLabel: t('blog.title'),
+            hasEnglish: getPostMeta(slug, 'en')?.language === 'en'
+        })
+    );
 
     return (
         <article className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 md:pt-10">
             <nav aria-label={t('blog.breadcrumb')} className="mb-6">
                 <ol className="flex flex-wrap items-center gap-1 text-sm text-body">
                     <li>
-                        <Link to="/" className="hover:text-brand">{t('blog.home')}</Link>
+                        <Link to="/" className={CRUMB_LINK}>{t('blog.home')}</Link>
                     </li>
                     <li aria-hidden="true"><ChevronRight className="h-4 w-4" /></li>
                     <li>
-                        <Link to="/blog" className="hover:text-brand">{t('blog.title')}</Link>
+                        <Link to="/blog" className={CRUMB_LINK}>{t('blog.title')}</Link>
                     </li>
                     <li aria-hidden="true"><ChevronRight className="h-4 w-4" /></li>
                     <li aria-current="page" lang={contentLanguage} className="font-medium text-brand-dark">{meta.title}</li>
@@ -104,11 +104,11 @@ const ArticleView = ({ slug, meta }) => {
                     <header className="mb-8">
                         <Link
                             to={`/blog?category=${meta.category}`}
-                            className="mb-3 inline-block text-sm font-medium text-brand hover:text-brand-dark"
+                            className={`mb-3 inline-block text-sm font-medium text-brand hover:text-brand-dark ${FOCUS_RING}`}
                         >
                             {t(`blog.categories.${meta.category}`, meta.category)}
                         </Link>
-                        <h1 lang={contentLanguage} className="mb-4 text-3xl font-bold leading-snug tracking-tight text-brand-dark md:text-4xl">{meta.title}</h1>
+                        <h1 lang={contentLanguage} className="mb-4 text-3xl font-bold leading-[1.35] text-brand-dark md:text-4xl">{meta.title}</h1>
                         <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-body">
                             <span className="inline-flex items-center gap-1.5">
                                 <Calendar className="h-4 w-4 text-brand" aria-hidden="true" />
@@ -171,12 +171,17 @@ const ArticleView = ({ slug, meta }) => {
                     </div>
 
                     <aside className="mt-12 rounded-xl border border-brand-light bg-brand-light/30 p-6 text-center md:p-8">
-                        <h2 className="mb-2 text-xl font-medium text-brand-dark">{t('blog.ctaTitle')}</h2>
+                        <h2 className="mb-2 text-lg font-semibold leading-[1.4] text-brand-dark">{t('blog.ctaTitle')}</h2>
                         <p className="mb-5 text-body">{t('blog.ctaText')}</p>
-                        <Link to="/booking" className={BUTTON_PRIMARY}>
-                            <Calendar className="h-5 w-5" aria-hidden="true" />
-                            {t('blog.ctaButton')}
-                        </Link>
+                        <div className="flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+                            <Link to="/booking" data-booking-cta className={BUTTON_PRIMARY}>
+                                <Calendar className="h-5 w-5" aria-hidden="true" />
+                                {t('blog.ctaButton')}
+                            </Link>
+                            <Link to="/services" className={BUTTON_SECONDARY}>
+                                {t('services.view_all')}
+                            </Link>
+                        </div>
                     </aside>
                 </div>
 
@@ -189,7 +194,7 @@ const ArticleView = ({ slug, meta }) => {
 
             {related.length > 0 && (
                 <section aria-labelledby="related-heading" className="mt-16 border-t border-brand-light pt-10">
-                    <h2 id="related-heading" className="mb-6 text-2xl font-semibold text-brand-dark">{t('blog.related')}</h2>
+                    <h2 id="related-heading" className="mb-6 text-2xl font-semibold leading-[1.4] text-brand-dark">{t('blog.related')}</h2>
                     <ul className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
                         {related.map((post) => (
                             <li key={post.slug}>
@@ -201,7 +206,7 @@ const ArticleView = ({ slug, meta }) => {
             )}
 
             <div className="mt-12">
-                <Link to="/blog" className="inline-flex min-h-[44px] items-center gap-2 font-medium text-brand hover:text-brand-dark">
+                <Link to="/blog" className={`inline-flex min-h-[44px] items-center gap-2 font-medium text-brand hover:text-brand-dark ${FOCUS_RING}`}>
                     <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                     {t('blog.back')}
                 </Link>
@@ -219,12 +224,13 @@ const BlogPostPage = () => {
     if (!meta) return <NotFoundPage />;
 
     return (
-        <div className="min-h-screen bg-white font-prompt flex flex-col">
+        <div className="min-h-screen bg-white font-prompt flex flex-col pb-20 lg:pb-0">
             <Header />
-            <main className="flex-grow pb-20">
+            <main className="flex-grow pb-16 md:pb-20">
                 {/* A new content language means a different body file: remount and fetch it */}
                 <ArticleView key={`${slug}:${meta.language}`} slug={slug} meta={meta} />
             </main>
+            <MobileBookingBar />
             <Footer />
         </div>
     );

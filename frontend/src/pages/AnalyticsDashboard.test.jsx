@@ -91,3 +91,37 @@ describe('AnalyticsDashboard charts', () => {
     expect(screen.getAllByText(i18n.t('executiveDashboard.noData'))).toHaveLength(3)
   })
 })
+
+describe('AnalyticsDashboard accessibility', () => {
+  it('announces each loading skeleton with a label', () => {
+    api.getDashboardAnalytics.mockReturnValue(new Promise(() => {}))
+    renderPage()
+    const revenueLoading = i18n.t('executiveDashboard.loading', { item: i18n.t('executiveDashboard.kpi.revenue') })
+    expect(screen.getAllByRole('status').map((node) => node.textContent)).toContain(revenueLoading)
+    expect(screen.getAllByRole('status')).toHaveLength(7) // 4 KPI tiles + 3 charts
+  })
+
+  it('gives every chart a data table and labels each appointment status with its count and share', async () => {
+    api.getDashboardAnalytics.mockResolvedValue(response({
+      charts: {
+        monthlyRevenue: [{ month: 'Dec 26', revenue: 1500 }],
+        patientGrowth: [{ month: 'Dec 26', count: 3 }],
+        statusBreakdown: [
+          { status: 'scheduled', count: 1 }, { status: 'confirmed', count: 1 }, { status: 'in-progress', count: 1 },
+          { status: 'completed', count: 3 }, { status: 'cancelled', count: 2 }, { status: 'no-show', count: 2 },
+        ],
+      },
+    }))
+    renderPage()
+    await screen.findByText('฿15,000.00')
+
+    const caption = (key) => i18n.t('executiveDashboard.charts.dataTable', { chart: i18n.t(`executiveDashboard.charts.${key}`) })
+    ;['monthlyRevenue', 'newPatients', 'appointmentStatus'].forEach((key) => {
+      expect(screen.getByRole('table', { name: caption(key) })).toBeInTheDocument()
+    })
+    const statusTable = screen.getByRole('table', { name: caption('appointmentStatus') })
+    const completedRow = within(statusTable).getByRole('row', { name: new RegExp(i18n.t('executiveDashboard.appointmentStatus.completed')) })
+    expect(completedRow).toHaveTextContent('30%')
+    expect(within(statusTable).getAllByRole('row')).toHaveLength(7) // header + 6 statuses
+  })
+})

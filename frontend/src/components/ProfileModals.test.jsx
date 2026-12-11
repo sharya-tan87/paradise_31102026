@@ -27,7 +27,7 @@ describe('StaffProfileModal', () => {
         <StaffProfileModal isOpen onClose={vi.fn()} user={{ id: 'u1', username: 'owner', email: 'owner@clinic.test' }} />
       </MemoryRouter>,
     )
-    fireEvent.change(screen.getByLabelText(i18n.t('staffProfile.email')), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText(i18n.t('staffProfile.email'), { exact: false }), { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: i18n.t('staffProfile.save') }))
 
     expect(await screen.findByText(i18n.t('staffProfile.error.emailRequired'))).toBeInTheDocument()

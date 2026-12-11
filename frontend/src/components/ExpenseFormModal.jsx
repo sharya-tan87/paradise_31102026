@@ -12,6 +12,7 @@ import { roundMoney } from '../utils/money';
 const FORM_ID = 'expense-form';
 const MAX_AMOUNT = 99999999.99; // DECIMAL(10, 2)
 const MAX_TEXT = 255;
+const REQUIRED_FIELDS = ['expenseDate', 'category', 'description', 'amount'];
 
 const emptyExpense = () => ({
     expenseDate: todayLocal(),
@@ -86,6 +87,7 @@ const ExpenseFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, e
 
     const fieldProps = (name) => ({
         id: `expense-${name}`,
+        'aria-required': REQUIRED_FIELDS.includes(name) ? 'true' : undefined,
         'aria-invalid': Boolean(errors[name]),
         'aria-describedby': errors[name] ? `expense-${name}-error` : undefined,
         ...register(name)
@@ -114,14 +116,15 @@ const ExpenseFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, e
             )}
         >
             <form id={FORM_ID} onSubmit={handleSubmit(submit)} className="space-y-4" noValidate>
+                <p className="text-sm text-body">{t('common.requiredNote')}</p>
                 <div>
-                    <label htmlFor="expense-expenseDate" className={LABEL}>{t('expenseInventory.expenseForm.date')} *</label>
+                    <label htmlFor="expense-expenseDate" className={LABEL}>{t('expenseInventory.expenseForm.date')}<span aria-hidden="true"> *</span></label>
                     <input type="date" {...fieldProps('expenseDate')} className={inputClass('expenseDate')} />
                     {renderError('expenseDate')}
                 </div>
 
                 <div>
-                    <label htmlFor="expense-category" className={LABEL}>{t('expenseInventory.expenseForm.category')} *</label>
+                    <label htmlFor="expense-category" className={LABEL}>{t('expenseInventory.expenseForm.category')}<span aria-hidden="true"> *</span></label>
                     <select {...fieldProps('category')} className={inputClass('category')}>
                         {categories.map(cat => (
                             <option key={cat} value={cat}>{t(`expenseInventory.categories.${cat}`)}</option>
@@ -131,13 +134,13 @@ const ExpenseFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, e
                 </div>
 
                 <div>
-                    <label htmlFor="expense-description" className={LABEL}>{t('expenseInventory.expenseForm.description')} *</label>
+                    <label htmlFor="expense-description" className={LABEL}>{t('expenseInventory.expenseForm.description')}<span aria-hidden="true"> *</span></label>
                     <textarea rows="3" {...fieldProps('description')} className={inputClass('description')} placeholder={t('expenseInventory.expenseForm.descriptionPlaceholder')} />
                     {renderError('description')}
                 </div>
 
                 <div>
-                    <label htmlFor="expense-amount" className={LABEL}>{t('expenseInventory.expenseForm.amount')} *</label>
+                    <label htmlFor="expense-amount" className={LABEL}>{t('expenseInventory.expenseForm.amount')}<span aria-hidden="true"> *</span></label>
                     <input type="number" inputMode="decimal" step="0.01" min="0.01" {...fieldProps('amount')} className={`${inputClass('amount')} tabular-nums`} placeholder="0.00" />
                     {renderError('amount')}
                 </div>

@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Public doctors/packages/reviews copied from the API at build time (scripts/fetchSiteSnapshot.mjs)
+src/content/siteSnapshot.generated.json

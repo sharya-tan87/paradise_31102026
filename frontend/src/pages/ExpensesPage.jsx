@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
     DollarSign, Package, Plus, Search, Loader2, Trash2, Edit, AlertCircle, AlertTriangle, CheckCircle,
     ArrowDownToLine, ArrowUpFromLine, History, Receipt
@@ -59,7 +60,17 @@ const TabButton = ({ id, active, onClick, icon, children, controls }) => (
 
 const ExpensesPage = () => {
     const { t, i18n } = useTranslation();
-    const [activeTab, setActiveTab] = useState('expenses');
+    // The tab lives in the URL (?tab=inventory) so it can be linked to and bookmarked.
+    const [searchParams, setSearchParams] = useSearchParams();
+    const activeTab = TABS.includes(searchParams.get('tab')) ? searchParams.get('tab') : TABS[0];
+    const setActiveTab = useCallback((tab) => {
+        setSearchParams((previous) => {
+            const next = new URLSearchParams(previous);
+            if (tab === TABS[0]) next.delete('tab');
+            else next.set('tab', tab);
+            return next;
+        }, { replace: true });
+    }, [setSearchParams]);
     const [notice, setNotice] = useState('');
 
     const [expenses, setExpenses] = useState([]);
@@ -253,7 +264,7 @@ const ExpensesPage = () => {
             <button
                 type="button"
                 onClick={() => openStockMovement(item, 'in')}
-                className={`${STOCK_BUTTON} flex-1 md:flex-none`}
+                className={`${STOCK_BUTTON} flex-1 lg:flex-none`}
                 aria-label={`${t('expenseInventory.stock.in')}: ${item.itemName}`}
             >
                 <ArrowDownToLine size={18} className="text-brand" aria-hidden="true" />
@@ -262,7 +273,7 @@ const ExpensesPage = () => {
             <button
                 type="button"
                 onClick={() => openStockMovement(item, 'out')}
-                className={`${STOCK_BUTTON} flex-1 md:flex-none`}
+                className={`${STOCK_BUTTON} flex-1 lg:flex-none`}
                 aria-label={`${t('expenseInventory.stock.out')}: ${item.itemName}`}
             >
                 <ArrowUpFromLine size={18} className="text-brand" aria-hidden="true" />
@@ -334,7 +345,7 @@ const ExpensesPage = () => {
         }
         return (
             <>
-                <div className={`hidden md:block ${CARD} overflow-x-auto`}>
+                <div className={`hidden lg:block ${CARD} overflow-x-auto`}>
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-brand-light text-brand-dark text-sm">
@@ -351,7 +362,7 @@ const ExpensesPage = () => {
                                 <tr key={exp.id} className="hover:bg-brand-light/30 transition-colors">
                                     <td className="px-4 py-4 text-sm text-body whitespace-nowrap">{formatDate(exp.expenseDate)}</td>
                                     <td className="px-4 py-4 text-sm">
-                                        <span className="whitespace-nowrap border border-brand-light text-brand-dark px-2 py-1 rounded text-xs font-medium">{t(`expenseInventory.categories.${exp.category}`, { defaultValue: exp.category })}</span>
+                                        <span className="whitespace-nowrap border border-brand-light text-brand-dark px-2 py-1 rounded-lg text-xs font-medium">{t(`expenseInventory.categories.${exp.category}`, { defaultValue: exp.category })}</span>
                                     </td>
                                     <td className="px-4 py-4 text-sm text-body max-w-xs truncate">{exp.description}</td>
                                     <td className="px-4 py-4 text-sm text-body">{exp.vendor || '-'}</td>
@@ -363,7 +374,7 @@ const ExpensesPage = () => {
                     </table>
                 </div>
 
-                <ul className="md:hidden space-y-3">
+                <ul className="lg:hidden space-y-3">
                     {expenses.map(exp => (
                         <li key={exp.id} className={`${CARD} p-4`}>
                             <div className="flex justify-between items-start gap-3">
@@ -406,7 +417,7 @@ const ExpensesPage = () => {
 
         return (
             <>
-                <div className={`hidden md:block ${CARD} overflow-x-auto`}>
+                <div className={`hidden lg:block ${CARD} overflow-x-auto`}>
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-brand-light text-brand-dark text-sm">
@@ -440,7 +451,7 @@ const ExpensesPage = () => {
                     </table>
                 </div>
 
-                <ul className="md:hidden space-y-3">
+                <ul className="lg:hidden space-y-3">
                     {visibleInventory.map(item => {
                         const isLow = isLowStock(item);
                         return (
@@ -477,7 +488,7 @@ const ExpensesPage = () => {
         <DashboardLayout title={t('expenseInventory.title')}>
             <div className="flex flex-col h-full">
                 <div className="mb-8">
-                    <h1 className="text-3xl font-semibold tracking-tight text-brand-dark flex items-center gap-3">
+                    <h1 className="text-2xl sm:text-3xl font-semibold leading-[1.4] text-brand-dark flex items-center gap-3">
                         {activeTab === 'expenses' ? <DollarSign className="text-brand" aria-hidden="true" /> : <Package className="text-brand" aria-hidden="true" />}
                         {t('expenseInventory.title')}
                     </h1>
@@ -493,12 +504,19 @@ const ExpensesPage = () => {
                     </TabButton>
                 </div>
 
-                {notice && (
-                    <div role="status" className="mb-6 p-4 rounded-lg border border-status-success bg-white text-status-success flex items-center gap-3">
-                        <CheckCircle size={20} aria-hidden="true" />
-                        {notice}
-                    </div>
-                )}
+                {/* Always mounted so screen readers hear each new message; only its text changes. */}
+                <div
+                    role="status"
+                    aria-live="polite"
+                    className={notice ? 'mb-6 p-4 rounded-lg border border-status-success bg-white text-status-success flex items-center gap-3' : 'sr-only'}
+                >
+                    {notice && (
+                        <>
+                            <CheckCircle size={20} aria-hidden="true" />
+                            {notice}
+                        </>
+                    )}
+                </div>
 
                 {activeTab === 'expenses' && (
                     <section id="expenses-panel" role="tabpanel" aria-labelledby="expenses-tab">

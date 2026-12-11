@@ -7,6 +7,7 @@ import { Save, Loader2, User, Mail, Lock, Eye, EyeOff, Camera, CheckCircle } fro
 import { useTranslation } from 'react-i18next';
 import Modal from './ui/Modal';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, INPUT, INPUT_INVALID, LABEL } from './ui/styles';
+import { RequiredMark, RequiredNote } from './forms/RequiredMark';
 import { clearSession, updateStoredUser, updateUserProfile } from '../services/api';
 import { IMAGE_ACCEPT, assetUrl, imageFileError } from './clinical/format';
 
@@ -205,14 +206,16 @@ const StaffProfileDialog = ({ onClose, onSaved, user }) => {
                 </div>
 
                 <div className="space-y-4">
+                    <RequiredNote />
                     <div>
                         <label htmlFor={fieldId('username')} className={`${LABEL} flex items-center gap-2`}>
                             <User size={14} className="text-brand" aria-hidden="true" />
-                            {t('staffProfile.username')}
+                            <span>{t('staffProfile.username')}<RequiredMark /></span>
                         </label>
                         <input
                             id={fieldId('username')}
                             type="text"
+                            aria-required="true"
                             autoComplete="username"
                             {...register('username')}
                             className={`${INPUT} ${errors.username ? INPUT_INVALID : ''}`}
@@ -225,11 +228,12 @@ const StaffProfileDialog = ({ onClose, onSaved, user }) => {
                     <div>
                         <label htmlFor={fieldId('email')} className={`${LABEL} flex items-center gap-2`}>
                             <Mail size={14} className="text-brand" aria-hidden="true" />
-                            {t('staffProfile.email')}
+                            <span>{t('staffProfile.email')}<RequiredMark /></span>
                         </label>
                         <input
                             id={fieldId('email')}
                             type="email"
+                            aria-required="true"
                             autoComplete="email"
                             {...register('email')}
                             className={`${INPUT} ${errors.email ? INPUT_INVALID : ''}`}

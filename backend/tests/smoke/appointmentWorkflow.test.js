@@ -7,7 +7,7 @@ process.env.ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || crypto.randomBytes(32
 process.env.JWT_SECRET = 'appointment-workflow-test-secret';
 
 const app = require('../../app');
-const { Appointment, AppointmentRequest, Patient, TokenBlacklist, Treatment, User, sequelize } = require('../../models');
+const { Appointment, AppointmentRequest, Patient, Procedure, TokenBlacklist, Treatment, User, sequelize } = require('../../models');
 const { STATUS_TRANSITIONS, createAppointment, updateAppointment } = require('../../services/appointmentService');
 
 afterAll(() => sequelize.close());
@@ -166,7 +166,10 @@ describe('PATCH /api/appointments/:requestId/status respects the booked appointm
 });
 
 describe('POST /api/treatments date rules', () => {
-    beforeEach(stubAuth);
+    beforeEach(() => {
+        stubAuth();
+        jest.spyOn(Procedure, 'findAll').mockResolvedValue([{ code: 'D0120', label: 'Periodic Oral Evaluation', price: '500.00', active: true }]);
+    });
 
     const body = (overrides) => ({
         patientHN: 'HN-09999', treatmentDate: '2999-01-01', procedureCodes: ['D0120'], performedBy: dentist.id, ...overrides

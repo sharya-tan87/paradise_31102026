@@ -2,13 +2,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
     User, Calendar, Clock, Activity, ClipboardList, ChevronRight, UserCog, Stethoscope,
     Users, Mail, GraduationCap, Award, Quote, Hash, Wallet, Edit3, Loader2, Shield, BarChart3, FileText, Package,
-    CheckCircle
+    CheckCircle, UserPlus, CalendarPlus, Inbox
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
 import DentistProfileModal from '../components/DentistProfileModal';
 import StaffProfileModal from '../components/StaffProfileModal';
+import CreateRequestModal from '../components/CreateRequestModal';
 import ErrorNotice from '../components/ui/ErrorNotice';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD } from '../components/ui/styles';
 import { getDentistProfileByUserId, getDentistDashboardMetrics, getCalendarAppointments } from '../services/api';
@@ -70,7 +71,7 @@ const ProfileHeader = ({ imagePath, name, onEdit, editLabel, editIcon }) => {
     <div className="relative">
         <div className="h-24 bg-brand-light" aria-hidden="true" />
         <div className="relative -mt-12 mb-4 flex items-end justify-between px-6">
-            <div className="h-24 w-24 overflow-hidden rounded-2xl border-4 border-white bg-white shadow-soft">
+            <div className="h-24 w-24 overflow-hidden rounded-xl border-4 border-white bg-white shadow-soft">
                 {showImage ? (
                     <img src={assetUrl(imagePath)} alt={name} onError={() => setFailedPath(imagePath)} className="h-full w-full object-cover" />
                 ) : (
@@ -144,7 +145,7 @@ const DentistDashboard = ({ user }) => {
     return (
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
             <div className="space-y-8 lg:col-span-2">
-                <h1 className="sr-only">{t('staffDashboard.welcome', { name: user.username })}</h1>
+                <h1 className="text-2xl font-semibold leading-[1.4] text-brand-dark sm:text-3xl">{t('staffDashboard.welcome', { name: user.username })}</h1>
                 <ErrorNotice error={metricsError} title={t('dentistDashboard.metricsFailed')} onRetry={loadMetrics} />
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -158,7 +159,7 @@ const DentistDashboard = ({ user }) => {
                         label={t('dentistDashboard.waitingQueue')}
                         value={metricValue(metrics?.waitingQueue)}
                         icon={<Users className="h-5 w-5" />}
-                        action={<TileLink onClick={() => navigate('/dashboard/treatments')}>{t('dentistDashboard.startTreatment')}</TileLink>}
+                        action={<TileLink onClick={() => navigate('/dashboard/treatments')}>{t('clinicalFlow.dashboard.openTodaysQueue')}</TileLink>}
                     />
                     <StatTile
                         label={t('dentistDashboard.workSchedule')}
@@ -178,7 +179,7 @@ const DentistDashboard = ({ user }) => {
                                 {metricsLoading ? '…' : nextPatient ? (
                                     <>
                                         {nextPatient.name}
-                                        <span className="rounded bg-white/20 px-2 py-1 text-xs font-normal">{nextPatient.id}</span>
+                                        <span className="rounded-lg bg-white/20 px-2 py-1 text-xs font-normal">{nextPatient.id}</span>
                                     </>
                                 ) : t('dentistDashboard.noAppointments')}
                             </p>
@@ -216,7 +217,7 @@ const DentistDashboard = ({ user }) => {
                 </section>
 
                 <section aria-labelledby="dentist-quick-actions">
-                    <h2 id="dentist-quick-actions" className="mb-4 text-lg font-medium text-brand-dark">{t('dentistDashboard.quickActions')}</h2>
+                    <h2 id="dentist-quick-actions" className="mb-4 text-lg font-semibold leading-[1.4] text-brand-dark">{t('dentistDashboard.quickActions')}</h2>
                     <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                         <QuickAction onClick={() => navigate('/dashboard/treatments')} icon={<ClipboardList size={20} />} label={t('staffDashboard.nav.treatments')} />
                         <QuickAction onClick={() => navigate('/dashboard/my-appointments')} icon={<Calendar size={20} />} label={t('dentistAppointments.title')} />
@@ -237,13 +238,13 @@ const DentistDashboard = ({ user }) => {
                     />
                     <div className="space-y-6 px-6 pb-6">
                         <div>
-                            <h2 className="text-2xl font-medium tracking-tight text-brand-dark">{user.username}</h2>
+                            <h2 className="text-lg font-semibold leading-[1.4] text-brand-dark">{user.username}</h2>
                             <div className="mt-2 flex flex-wrap items-center gap-2">
-                                <span className="rounded-md bg-brand-dark px-2.5 py-1 text-xs font-medium uppercase tracking-wide text-white">
+                                <span className="rounded-lg bg-brand-dark px-2.5 py-1 text-xs font-medium uppercase tracking-wide text-white">
                                     {t('staffDashboard.role.dentist')}
                                 </span>
                                 {profile?.licenseNumber && (
-                                    <span className="flex items-center gap-1 rounded-md border border-brand-light px-2 py-1 text-xs font-medium text-body">
+                                    <span className="flex items-center gap-1 rounded-lg border border-brand-light px-2 py-1 text-xs font-medium text-body">
                                         <Hash size={12} className="text-brand" aria-hidden="true" />
                                         {profile.licenseNumber}
                                     </span>
@@ -266,8 +267,8 @@ const DentistDashboard = ({ user }) => {
                                     </h3>
                                     <div className="flex flex-wrap gap-2">
                                         {profile?.specializations?.length > 0 ? profile.specializations.map((spec) => (
-                                            <span key={spec} className="rounded-lg bg-brand-light px-3 py-1.5 text-xs font-medium capitalize text-brand-dark">
-                                                {spec.replace(/_/g, ' ')}
+                                            <span key={spec} className="rounded-lg bg-brand-light px-3 py-1.5 text-xs font-medium text-brand-dark">
+                                                {t(`about.team.specializations.${spec}`, { defaultValue: spec.replace(/_/g, ' ') })}
                                             </span>
                                         )) : <span className="px-2 text-xs italic text-body">{t('dentistDashboard.noSpecializations')}</span>}
                                     </div>
@@ -281,7 +282,7 @@ const DentistDashboard = ({ user }) => {
                                         </h3>
                                         <div className="flex flex-wrap gap-2">
                                             {profile.services.map((service) => (
-                                                <span key={service.id} className="rounded-md border border-brand-light px-2 py-1 text-xs font-medium text-brand-dark">
+                                                <span key={service.id} className="rounded-lg border border-brand-light px-2 py-1 text-xs font-medium text-brand-dark">
                                                     {i18n.language === 'th' && service.nameTh ? service.nameTh : service.name}
                                                 </span>
                                             ))}
@@ -320,7 +321,7 @@ const DentistDashboard = ({ user }) => {
                                                     return (
                                                         <li
                                                             key={day}
-                                                            className={`flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-medium ${isActive ? 'bg-brand text-white' : 'border border-brand-light text-body'}`}
+                                                            className={`flex h-6 w-6 items-center justify-center rounded-lg text-[10px] font-medium ${isActive ? 'bg-brand text-white' : 'border border-brand-light text-body'}`}
                                                         >
                                                             <span aria-hidden="true">{weekdayInitial(day, i18n.language)}</span>
                                                             <span className="sr-only">
@@ -374,6 +375,7 @@ const FrontDeskDashboard = ({ user }) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+    const [isWalkInOpen, setIsWalkInOpen] = useState(false);
     const [notice, setNotice] = useState('');
 
     useEffect(() => {
@@ -417,7 +419,7 @@ const FrontDeskDashboard = ({ user }) => {
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
             <div className="space-y-8 lg:col-span-2">
                 <div>
-                    <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold tracking-tight text-brand-dark sm:text-3xl">
+                    <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold leading-[1.4] text-brand-dark sm:text-3xl">
                         {t('staffDashboard.welcome', { name: user.username })}
                         <span className="rounded-full bg-brand-dark px-3 py-1 text-sm font-medium text-white">{roleLabel}</span>
                     </h1>
@@ -447,7 +449,7 @@ const FrontDeskDashboard = ({ user }) => {
                         label={t('staffDashboard.widgets.queueStatus')}
                         value={statValue('waiting')}
                         icon={<ClipboardList className="h-6 w-6" />}
-                        action={<TileLink onClick={() => navigate('/dashboard/queue')}>{t('staffDashboard.widgets.manageQueue')}</TileLink>}
+                        action={<TileLink onClick={() => navigate('/dashboard/treatments')}>{t('clinicalFlow.dashboard.openTodaysQueue')}</TileLink>}
                     />
                     <StatTile
                         label={t('staffDashboard.widgets.patientsToday')}
@@ -458,21 +460,22 @@ const FrontDeskDashboard = ({ user }) => {
                 </div>
 
                 <section className={`${CARD} p-6`} aria-labelledby="quick-actions-heading">
-                    <h2 id="quick-actions-heading" className="mb-4 flex items-center gap-2 text-lg font-medium text-brand-dark">
+                    <h2 id="quick-actions-heading" className="mb-4 flex items-center gap-2 text-lg font-semibold leading-[1.4] text-brand-dark">
                         <Activity className="h-5 w-5 text-brand" aria-hidden="true" />
                         {t('staffDashboard.widgets.quickActions')}
                     </h2>
-                    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                        <QuickAction onClick={() => navigate('/dashboard/appointments')} icon={<Calendar className="h-5 w-5" />} label={t('staffDashboard.widgets.newAppointment')} />
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+                        <QuickAction onClick={() => setIsWalkInOpen(true)} icon={<UserPlus className="h-5 w-5" />} label={t('clinicalFlow.dashboard.walkIn')} />
+                        <QuickAction onClick={() => navigate('/dashboard/appointments', { state: { openCreate: true } })} icon={<CalendarPlus className="h-5 w-5" />} label={t('staffDashboard.widgets.newAppointment')} />
                         <QuickAction onClick={() => navigate('/dashboard/patients', { state: { openCreate: true } })} icon={<Users className="h-5 w-5" />} label={t('staffDashboard.widgets.registerPatient')} />
-                        <QuickAction onClick={() => navigate('/dashboard/queue')} icon={<ClipboardList className="h-5 w-5" />} label={t('staffDashboard.widgets.manageQueue')} />
+                        <QuickAction onClick={() => navigate('/dashboard/queue')} icon={<Inbox className="h-5 w-5" />} label={t('clinicalFlow.dashboard.bookingRequests')} />
                         <QuickAction onClick={() => navigate('/dashboard/billing')} icon={<Wallet className="h-5 w-5" />} label={t('staffDashboard.widgets.billing')} />
                     </div>
                 </section>
 
                 {MANAGEMENT_ROLES.includes(user.role) && (
                     <section className={`${CARD} p-6`} aria-labelledby="management-tools-heading">
-                        <h2 id="management-tools-heading" className="mb-4 flex items-center gap-2 text-lg font-medium text-brand-dark">
+                        <h2 id="management-tools-heading" className="mb-4 flex items-center gap-2 text-lg font-semibold leading-[1.4] text-brand-dark">
                             <Shield className="h-5 w-5 text-brand" aria-hidden="true" />
                             {t('staffDashboard.widgets.managementTools')}
                         </h2>
@@ -486,7 +489,7 @@ const FrontDeskDashboard = ({ user }) => {
                 )}
 
                 <section className={`${CARD} p-6`} aria-labelledby="today-summary-heading">
-                    <h2 id="today-summary-heading" className="mb-4 flex items-center gap-2 text-lg font-medium text-brand-dark">
+                    <h2 id="today-summary-heading" className="mb-4 flex items-center gap-2 text-lg font-semibold leading-[1.4] text-brand-dark">
                         <Clock className="h-5 w-5 text-brand" aria-hidden="true" />
                         {t('staffDashboard.widgets.todaySummary')}
                     </h2>
@@ -516,8 +519,8 @@ const FrontDeskDashboard = ({ user }) => {
                     />
                     <div className="space-y-6 px-6 pb-6">
                         <div>
-                            <h2 className="text-2xl font-medium tracking-tight text-brand-dark">{user.username}</h2>
-                            <span className="mt-2 inline-block rounded-md bg-brand-dark px-2.5 py-1 text-xs font-medium uppercase tracking-wide text-white">{roleLabel}</span>
+                            <h2 className="text-lg font-semibold leading-[1.4] text-brand-dark">{user.username}</h2>
+                            <span className="mt-2 inline-block rounded-lg bg-brand-dark px-2.5 py-1 text-xs font-medium uppercase tracking-wide text-white">{roleLabel}</span>
                         </div>
                         <dl className="space-y-4">
                             {[
@@ -543,6 +546,15 @@ const FrontDeskDashboard = ({ user }) => {
                 onClose={() => setIsProfileModalOpen(false)}
                 onSaved={() => setNotice(t('staffProfile.saved'))}
                 user={user}
+            />
+
+            <CreateRequestModal
+                isOpen={isWalkInOpen}
+                onClose={() => setIsWalkInOpen(false)}
+                onSuccess={(appointment, message) => {
+                    setNotice(message);
+                    loadStats();
+                }}
             />
         </div>
     );

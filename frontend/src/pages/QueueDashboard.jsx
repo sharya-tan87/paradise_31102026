@@ -8,6 +8,8 @@ import ViewDetailsModal from '../components/ViewDetailsModal';
 import UpdateStatusModal from '../components/UpdateStatusModal';
 import CreateRequestModal from '../components/CreateRequestModal';
 import ErrorNotice from '../components/ui/ErrorNotice';
+import LiveNotice from '../components/LiveNotice';
+import useNotice from '../utils/useNotice';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, ICON_BUTTON, INPUT } from '../components/ui/styles';
 import { getAppointmentRequests } from '../services/api';
 import { formatDate, personName, toTime24h } from '../components/clinical/format';
@@ -32,6 +34,7 @@ const QueueDashboard = () => {
     // modal: null | 'view' | 'update' | 'create'
     const [modal, setModal] = useState(null);
     const [selectedRequest, setSelectedRequest] = useState(null);
+    const { notice, show: showNotice, clear: clearNotice } = useNotice();
 
     const fetchRequests = useCallback(async () => {
         setLoading(true);
@@ -110,7 +113,7 @@ const QueueDashboard = () => {
     } else {
         content = (
             <>
-                <div className={`${CARD} hidden overflow-hidden md:block`}>
+                <div className={`${CARD} hidden overflow-hidden lg:block`}>
                     <div className="overflow-x-auto">
                         <table className="w-full border-collapse text-left">
                             <thead>
@@ -131,7 +134,9 @@ const QueueDashboard = () => {
                                         <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-body">{request.requestId}</td>
                                         <td className="px-4 py-4 text-sm text-body">{request.name}</td>
                                         <td className="px-4 py-4 text-sm text-body">
-                                            <span className="block">{request.phone}</span>
+                                            {request.phone
+                                                ? <a href={`tel:${request.phone}`} className="block whitespace-nowrap text-brand-dark underline-offset-2 hover:text-brand hover:underline">{request.phone}</a>
+                                                : <span className="block">-</span>}
                                             <span className="block text-xs">{request.email}</span>
                                         </td>
                                         <td className="px-4 py-4 text-sm text-body">
@@ -158,7 +163,7 @@ const QueueDashboard = () => {
                     </div>
                 </div>
 
-                <ul className="space-y-4 md:hidden">
+                <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:hidden">
                     {requests.map((request) => (
                         <li key={request.id} className={`${CARD} p-5`}>
                             <div className="mb-4 flex items-start justify-between gap-3">
@@ -182,7 +187,16 @@ const QueueDashboard = () => {
                                 <div className="flex items-center gap-2">
                                     <dt className="sr-only">{t('queueDashboard.table.contact')}</dt>
                                     <Phone className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
-                                    <dd>{request.phone}</dd>
+                                    <dd>
+                                        {request.phone ? (
+                                            <a
+                                                href={`tel:${request.phone}`}
+                                                className="inline-flex min-h-[44px] items-center text-brand-dark underline underline-offset-2 hover:text-brand"
+                                            >
+                                                {request.phone}
+                                            </a>
+                                        ) : '-'}
+                                    </dd>
                                 </div>
                             </dl>
                             <div className="flex flex-wrap gap-2 border-t border-brand-light pt-4">
@@ -221,7 +235,7 @@ const QueueDashboard = () => {
         <DashboardLayout title={t('queueDashboard.title')}>
             <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
-                    <h1 className="text-2xl font-semibold tracking-tight text-brand-dark sm:text-3xl">{t('queueDashboard.header')}</h1>
+                    <h1 className="text-2xl font-semibold leading-[1.4] text-brand-dark sm:text-3xl">{t('queueDashboard.header')}</h1>
                     <p className="mt-1 text-body">{t('queueDashboard.subtitle')}</p>
                 </div>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -250,12 +264,20 @@ const QueueDashboard = () => {
                 </div>
             </div>
 
+            <LiveNotice notice={notice} onDismiss={clearNotice} />
             <ErrorNotice error={error} title={t('queueDashboard.loadFailed')} onRetry={fetchRequests} />
             {content}
 
             <ViewDetailsModal isOpen={modal === 'view'} onClose={closeModal} request={selectedRequest} />
             <UpdateStatusModal isOpen={modal === 'update'} onClose={closeModal} request={selectedRequest} onStatusUpdate={fetchRequests} />
-            <CreateRequestModal isOpen={modal === 'create'} onClose={closeModal} onSuccess={fetchRequests} />
+            <CreateRequestModal
+                isOpen={modal === 'create'}
+                onClose={closeModal}
+                onSuccess={(appointment, message) => showNotice({
+                    message,
+                    actions: [{ label: t('clinicalFlow.dashboard.openTodaysQueue'), onClick: () => navigate('/dashboard/treatments') }],
+                }, 10000)}
+            />
         </DashboardLayout>
     );
 };

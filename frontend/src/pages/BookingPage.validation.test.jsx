@@ -52,7 +52,8 @@ describe('BookingPage validation', () => {
     await waitFor(() => expect(screen.getAllByText('This field is required')).toHaveLength(4))
     expect(screen.getByText('Please choose a time from the list')).toBeInTheDocument()
     expect(screen.getByText('Please choose a service from the list')).toBeInTheDocument()
-    for (const id of ['name', 'phone', 'email', 'preferredDate', 'preferredTime', 'serviceType']) {
+    expect(screen.getByText('Please tick this box to agree before sending your request')).toBeInTheDocument()
+    for (const id of ['name', 'phone', 'email', 'preferredDate', 'preferredTime', 'serviceType', 'consent']) {
       expect(field(id)).toHaveAttribute('aria-invalid', 'true')
     }
     expect(api.submitAppointmentRequest).not.toHaveBeenCalled()

@@ -2,10 +2,15 @@ import React from 'react';
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+/**
+ * Visual loading placeholder for one section. It is hidden from assistive technology: the page
+ * announces loading once (one polite live region) and each loading region sets aria-busy, so
+ * several sections loading together do not each announce.
+ */
 export const SectionLoading = ({ label }) => {
     const { t } = useTranslation();
     return (
-        <div role="status" className="flex items-center justify-center gap-3 py-10 text-brand">
+        <div aria-hidden="true" data-testid="section-loading" className="flex items-center justify-center gap-3 py-10 text-brand">
             <Loader2 className="h-6 w-6 animate-spin motion-reduce:animate-none" aria-hidden="true" />
             <span className="text-body">{label || t('patientDashboard.loading')}</span>
         </div>

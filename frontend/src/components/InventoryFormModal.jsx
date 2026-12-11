@@ -13,6 +13,7 @@ const DEFAULT_REORDER_LEVEL = 10;
 const MAX_AMOUNT = 99999999.99; // DECIMAL(10, 2)
 const MAX_QUANTITY = 2147483647; // INTEGER
 const MAX_TEXT = 255;
+const REQUIRED_FIELDS = ['itemName', 'quantity', 'reorderLevel', 'unitCost'];
 
 const emptyItem = { itemName: '', quantity: 0, reorderLevel: DEFAULT_REORDER_LEVEL, unitCost: '', supplier: '' };
 
@@ -75,6 +76,7 @@ const InventoryFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading,
 
     const fieldProps = (name) => ({
         id: `inventory-${name}`,
+        'aria-required': REQUIRED_FIELDS.includes(name) ? 'true' : undefined,
         'aria-invalid': Boolean(errors[name]),
         'aria-describedby': errors[name] ? `inventory-${name}-error` : undefined,
         ...register(name)
@@ -103,8 +105,9 @@ const InventoryFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading,
             )}
         >
             <form id={FORM_ID} onSubmit={handleSubmit(submit)} className="space-y-4" noValidate>
+                <p className="text-sm text-body">{t('common.requiredNote')}</p>
                 <div>
-                    <label htmlFor="inventory-itemName" className={LABEL}>{t('expenseInventory.inventoryForm.itemName')} *</label>
+                    <label htmlFor="inventory-itemName" className={LABEL}>{t('expenseInventory.inventoryForm.itemName')}<span aria-hidden="true"> *</span></label>
                     <input type="text" {...fieldProps('itemName')} className={inputClass('itemName')} placeholder={t('expenseInventory.inventoryForm.itemNamePlaceholder')} />
                     {renderError('itemName')}
                 </div>
@@ -125,20 +128,20 @@ const InventoryFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading,
                         </div>
                     ) : (
                         <div>
-                            <label htmlFor="inventory-quantity" className={LABEL}>{t('expenseInventory.inventoryForm.initialQuantity')} *</label>
+                            <label htmlFor="inventory-quantity" className={LABEL}>{t('expenseInventory.inventoryForm.initialQuantity')}<span aria-hidden="true"> *</span></label>
                             <input type="number" inputMode="numeric" step="1" min="0" {...fieldProps('quantity')} className={inputClass('quantity')} />
                             {renderError('quantity')}
                         </div>
                     )}
                     <div>
-                        <label htmlFor="inventory-reorderLevel" className={LABEL}>{t('expenseInventory.inventoryForm.reorderLevel')} *</label>
+                        <label htmlFor="inventory-reorderLevel" className={LABEL}>{t('expenseInventory.inventoryForm.reorderLevel')}<span aria-hidden="true"> *</span></label>
                         <input type="number" inputMode="numeric" step="1" min="0" {...fieldProps('reorderLevel')} className={inputClass('reorderLevel')} />
                         {renderError('reorderLevel')}
                     </div>
                 </div>
 
                 <div>
-                    <label htmlFor="inventory-unitCost" className={LABEL}>{t('expenseInventory.inventoryForm.unitCost')} *</label>
+                    <label htmlFor="inventory-unitCost" className={LABEL}>{t('expenseInventory.inventoryForm.unitCost')}<span aria-hidden="true"> *</span></label>
                     <input type="number" inputMode="decimal" step="0.01" min="0" {...fieldProps('unitCost')} className={`${inputClass('unitCost')} tabular-nums`} placeholder="0.00" />
                     {renderError('unitCost')}
                 </div>

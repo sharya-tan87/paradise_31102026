@@ -3,6 +3,7 @@ import { ArrowLeft, Calendar, Check, ChevronRight, Loader2, Search, User, UserPl
 import { useTranslation } from 'react-i18next';
 import Modal from './ui/Modal';
 import PatientForm from './PatientForm';
+import { RequiredMark, RequiredNote } from './forms/RequiredMark';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, INPUT, INPUT_INVALID, LABEL } from './ui/styles';
 import { updateAppointmentStatus, getDentists, searchPatients, createPatient } from '../services/api';
 import { addMinutesToTime, formatDate, personName, toDateOnly, toTime24h } from './clinical/format';
@@ -11,6 +12,7 @@ import { REQUEST_STATUSES, getStatusDefinition } from './clinical/status';
 
 const STATUS_FORM_ID = 'request-status-form';
 const SCHEDULE_FORM_ID = 'request-schedule-form';
+const PATIENT_FORM_ID = 'request-patient-form';
 const SEARCH_MIN_LENGTH = 2;
 
 const splitName = (name = '') => {
@@ -71,7 +73,11 @@ const UpdateStatusDialog = ({ onClose, request, onStatusUpdate }) => {
         let cancelled = false;
         getDentists()
             .then((response) => {
-                if (!cancelled) setDentists(response?.data || []);
+                if (cancelled) return;
+                const list = response?.data || [];
+                setDentists(list);
+                // With a single dentist there is nothing to choose: preselect them
+                if (list.length === 1) setSchedule((current) => (current.dentistId ? current : { ...current, dentistId: list[0].id }));
             })
             .catch((loadError) => {
                 if (!cancelled) setError(loadError);
@@ -285,12 +291,11 @@ const UpdateStatusDialog = ({ onClose, request, onStatusUpdate }) => {
                 <p className="mb-4 text-sm text-body">{t('updateStatus.createIntro')}</p>
                 <PatientForm
                     compact
+                    formId={PATIENT_FORM_ID}
                     defaultValues={{ firstName, lastName, phone: request.phone || '', email: request.email || '' }}
                     onSubmit={handleCreatePatient}
                     onCancel={() => goTo('patient-search')}
                     isLoading={isLoading}
-                    submitLabel={t('updateStatus.createAndContinue')}
-                    cancelLabel={t('updateStatus.back')}
                 />
             </div>
         );
@@ -313,6 +318,8 @@ const UpdateStatusDialog = ({ onClose, request, onStatusUpdate }) => {
                 </span>
             </div>
 
+            <RequiredNote />
+
             <div>
                 <label htmlFor={fieldId('dentist')} className={LABEL}>{t('staffDashboard.updateStatus.assignDentist')}</label>
                 <select
@@ -329,12 +336,13 @@ const UpdateStatusDialog = ({ onClose, request, onStatusUpdate }) => {
             </div>
 
             <div>
-                <label htmlFor={fieldId('appointmentDate')} className={LABEL}>{t('staffDashboard.updateStatus.appointmentDate')}</label>
+                <label htmlFor={fieldId('appointmentDate')} className={LABEL}>{t('staffDashboard.updateStatus.appointmentDate')}<RequiredMark /></label>
                 <div className="relative">
                     <Calendar size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand" aria-hidden="true" />
                     <input
                         id={fieldId('appointmentDate')}
                         type="date"
+                        aria-required="true"
                         className={`${scheduleInputClass('appointmentDate')} pl-10`}
                         value={schedule.appointmentDate}
                         onChange={(event) => setSchedule((current) => ({ ...current, appointmentDate: event.target.value }))}
@@ -352,10 +360,11 @@ const UpdateStatusDialog = ({ onClose, request, onStatusUpdate }) => {
 
             <div className="grid grid-cols-2 gap-3">
                 <div>
-                    <label htmlFor={fieldId('startTime')} className={LABEL}>{t('staffDashboard.updateStatus.startTime')}</label>
+                    <label htmlFor={fieldId('startTime')} className={LABEL}>{t('staffDashboard.updateStatus.startTime')}<RequiredMark /></label>
                     <input
                         id={fieldId('startTime')}
                         type="time"
+                        aria-required="true"
                         className={scheduleInputClass('startTime')}
                         value={schedule.startTime}
                         onChange={(event) => updateStartTime(event.target.value)}
@@ -364,10 +373,11 @@ const UpdateStatusDialog = ({ onClose, request, onStatusUpdate }) => {
                     {scheduleFieldError('startTime')}
                 </div>
                 <div>
-                    <label htmlFor={fieldId('endTime')} className={LABEL}>{t('staffDashboard.updateStatus.endTime')}</label>
+                    <label htmlFor={fieldId('endTime')} className={LABEL}>{t('staffDashboard.updateStatus.endTime')}<RequiredMark /></label>
                     <input
                         id={fieldId('endTime')}
                         type="time"
+                        aria-required="true"
                         className={scheduleInputClass('endTime')}
                         value={schedule.endTime}
                         onChange={(event) => setSchedule((current) => ({ ...current, endTime: event.target.value }))}
@@ -402,7 +412,7 @@ const UpdateStatusDialog = ({ onClose, request, onStatusUpdate }) => {
     const footers = {
         status: <>{cancelButton}{submitButton(STATUS_FORM_ID, isConfirming ? t('updateStatus.next') : t('staffDashboard.updateStatus.confirm'))}</>,
         'patient-search': <>{backButton('status')}{cancelButton}</>,
-        'patient-create': null,
+        'patient-create': <>{backButton('patient-search')}{cancelButton}{submitButton(PATIENT_FORM_ID, t('updateStatus.createAndContinue'))}</>,
         schedule: <>{backButton('patient-search')}{cancelButton}{submitButton(SCHEDULE_FORM_ID, t('staffDashboard.updateStatus.confirmAndSchedule'))}</>,
     };
 

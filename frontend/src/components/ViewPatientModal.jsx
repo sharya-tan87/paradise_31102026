@@ -1,20 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { Tab, TabGroup, TabList, TabPanel, TabPanels } from '@headlessui/react';
-import { User, Phone, Mail, MapPin, Calendar, Heart, AlertCircle, Pill, FileText, Banknote, Loader2, KeyRound } from 'lucide-react';
+import { User, Phone, Mail, MapPin, Calendar, Heart, AlertCircle, Pill, FileText, Banknote, Loader2, KeyRound, CalendarPlus, Stethoscope } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Modal from './ui/Modal';
 import ErrorNotice from './ui/ErrorNotice';
 import StatusBadge from './StatusBadge';
-import { BUTTON_SECONDARY } from './ui/styles';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY } from './ui/styles';
 import { getTreatments, getInvoices } from '../services/api';
 import useSession from '../utils/useSession';
 import { ageInYears, formatCurrency, formatDate, patientTitle, personName } from './clinical/format';
-import { PROCEDURE_CODES } from '../config/procedureCodes';
+import useProcedures from '../utils/useProcedures';
+import { useToothNumbering } from '../utils/useClinicSettings';
 import PortalAccountValue from './portal/PortalAccountValue';
 
 const asList = (response) => (Array.isArray(response) ? response : response?.data || []);
-
-const procedureLabel = (code) => PROCEDURE_CODES.find((procedure) => procedure.code === code)?.label || code;
 
 const InfoRow = ({ icon, label, children }) => (
     <div className="flex gap-3">
@@ -31,8 +30,10 @@ const ICON_SIZE = 16;
 const BILLING_ROLES = ['staff', 'manager', 'admin'];
 
 // Mounted only while open: history is loaded fresh for every open and never shows another patient's data
-const ViewPatientDialog = ({ onClose, patient }) => {
+const ViewPatientDialog = ({ onClose, patient, onBookAppointment, onAddTreatment }) => {
     const { t, i18n } = useTranslation();
+    const { labelFor: procedureLabel } = useProcedures();
+    const { formatTeeth } = useToothNumbering();
     const canBill = BILLING_ROLES.includes(useSession()?.role);
     const [treatments, setTreatments] = useState([]);
     const [invoices, setInvoices] = useState([]);
@@ -114,7 +115,23 @@ const ViewPatientDialog = ({ onClose, patient }) => {
             onClose={onClose}
             title={title}
             size="xl"
-            footer={<button type="button" onClick={onClose} className={BUTTON_SECONDARY}>{t('viewPatient.close')}</button>}
+            footer={(
+                <>
+                    <button type="button" onClick={onClose} className={`${BUTTON_SECONDARY} sm:mr-auto`}>{t('viewPatient.close')}</button>
+                    {onAddTreatment && (
+                        <button type="button" onClick={() => onAddTreatment(patient)} className={BUTTON_SECONDARY}>
+                            <Stethoscope size={18} aria-hidden="true" />
+                            {t('clinicalFlow.patient.addTreatment')}
+                        </button>
+                    )}
+                    {onBookAppointment && (
+                        <button type="button" onClick={() => onBookAppointment(patient)} className={BUTTON_PRIMARY}>
+                            <CalendarPlus size={18} aria-hidden="true" />
+                            {t('clinicalFlow.patient.bookAppointment')}
+                        </button>
+                    )}
+                </>
+            )}
         >
             <p className="mb-4 text-sm text-body">
                 {patient.gender ? t(`patientForm.options.${patient.gender}`) : '-'} • {age === null ? '-' : t('viewPatient.age', { count: age })}
@@ -191,7 +208,7 @@ const ViewPatientDialog = ({ onClose, patient }) => {
                                     <p className="mt-1 text-sm text-body">
                                         {t('viewPatient.dentist')}: {personName(treatment.dentist) || na}
                                         {' • '}
-                                        {t('viewPatient.teeth')}: {treatment.toothNumbers?.length ? treatment.toothNumbers.join(', ') : '-'}
+                                        {t('viewPatient.teeth')}: {formatTeeth(treatment.toothNumbers) || '-'}
                                     </p>
                                 </div>
                                 {canBill && (
@@ -232,8 +249,18 @@ const ViewPatientDialog = ({ onClose, patient }) => {
     );
 };
 
-const ViewPatientModal = ({ isOpen, onClose, patient }) => (
-    isOpen && patient ? <ViewPatientDialog key={patient.hn} onClose={onClose} patient={patient} /> : null
+/** Patient overview with treatment / billing history; `onBookAppointment(patient)` and
+ * `onAddTreatment(patient)` add those actions to the footer. */
+const ViewPatientModal = ({ isOpen, onClose, patient, onBookAppointment, onAddTreatment }) => (
+    isOpen && patient ? (
+        <ViewPatientDialog
+            key={patient.hn}
+            onClose={onClose}
+            patient={patient}
+            onBookAppointment={onBookAppointment}
+            onAddTreatment={onAddTreatment}
+        />
+    ) : null
 );
 
 export default ViewPatientModal;

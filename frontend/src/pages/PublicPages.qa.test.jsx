@@ -19,7 +19,7 @@ describe('public page QA fixes', () => {
     const { container } = renderAt('/contact', <ContactPage />)
 
     // Plain text/selector queries: role queries are slow on this large page under load
-    const addressText = screen.getByText('ที่อยู่', { selector: 'h3' }).parentElement.textContent
+    const addressText = screen.getByText('ที่อยู่', { selector: 'h2' }).parentElement.textContent
     expect(addressText).toContain('63/1-2 ซอย 4 ถ.เทศบาล 3')
     expect(addressText).not.toMatch(/หมู่\s*–|หมู่บ้าน\s*–/)
 

@@ -1,11 +1,14 @@
 <!DOCTYPE html>
-<html>
+<html lang="th">
   <head>
     <meta charset="utf-8">
+    <meta name="robots" content="noindex">
     <title>Paradise Dental Clinic</title>
     <script>
       // Single Page App redirect for GitHub Pages
       // Converts path to query string so index.html can restore it
+      // GitHub Pages only. 1 keeps the /paradise_31102026/ project prefix, so it must be 0 when the site
+      // is served from a domain root and this file is ever reached there (Apache falls back to index.html instead).
       var pathSegmentsToKeep = 1; // Keep /paradise_31102026/ prefix
       var l = window.location;
       l.replace(

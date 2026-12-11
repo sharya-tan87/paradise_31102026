@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import LanguageSync from '../components/LanguageSync'
 import i18n from '../i18n'
+import { localizePath } from '../seo/localePaths'
 import BlogIndexPage from './BlogIndexPage'
 import BlogPostPage from './BlogPostPage'
 
@@ -20,6 +22,9 @@ vi.mock('../content/blog', async (importOriginal) => {
       { type: 'heading', level: 2, text: 'ขูดหินปูนคืออะไร' },
       { type: 'paragraph', content: ['เนื้อหา'] },
       { type: 'heading', level: 2, text: 'ขั้นตอน' },
+      { type: 'heading', level: 2, text: 'คำถามที่พบบ่อย' },
+      { type: 'heading', level: 3, text: 'ขูดหินปูนเจ็บไหม' },
+      { type: 'paragraph', content: ['เจ็บเล็กน้อย'] },
     ],
     veneers: [],
     dentures: [{ type: 'paragraph', content: ['ฟันปลอม'] }],
@@ -48,23 +53,24 @@ vi.mock('../content/blog', async (importOriginal) => {
   }
 })
 
+// The page is opened at the URL of the current interface language, as a visitor would reach it
 const renderAt = (path) =>
   render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={[localizePath(path, i18n.language)]}>
+      <LanguageSync />
       <Routes>
-        <Route path="/blog" element={<BlogIndexPage />} />
-        <Route path="/blog/:slug" element={<BlogPostPage />} />
+        <Route path="/en?/blog" element={<BlogIndexPage />} />
+        <Route path="/en?/blog/:slug" element={<BlogPostPage />} />
       </Routes>
     </MemoryRouter>
   )
 
-const articleJsonLd = () => {
-  const script = [...document.head.querySelectorAll('script[type="application/ld+json"]')].at(-1)
-  return script ? JSON.parse(script.textContent) : null
-}
+const allJsonLd = () => [...document.head.querySelectorAll('script[type="application/ld+json"]')].map((script) => JSON.parse(script.textContent))
+const articleJsonLd = () => allJsonLd().find((schema) => schema['@type'] === 'BlogPosting') ?? null
+const robotsMeta = () => document.head.querySelector('meta[name="robots"]')?.getAttribute('content')
 
-// Clicks the header's language toggle (desktop and mobile render one each)
-const clickLanguageToggle = (name) => fireEvent.click(screen.getAllByRole('button', { name })[0])
+// Clicks the header's language toggle, a link to the page's URL in the other language (desktop and mobile render one each)
+const clickLanguageToggle = (name) => fireEvent.click(screen.getAllByRole('link', { name })[0])
 
 afterEach(async () => {
   await act(() => i18n.changeLanguage('th'))
@@ -140,6 +146,16 @@ describe('BlogIndexPage', () => {
 
     expect(await screen.findByRole('link', { name: 'การขูดหินปูน' })).toBeInTheDocument()
   })
+
+  it('uses the localized title and description and canonicalises every category view to /blog', async () => {
+    await i18n.changeLanguage('th')
+    renderAt('/blog?category=preventive')
+
+    expect(document.title).toBe(i18n.t('pageMeta.blog.title'))
+    expect(document.head.querySelector('meta[name="description"]')).toHaveAttribute('content', i18n.t('pageMeta.blog.description'))
+    expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute('href', 'https://paradisedental.com/blog')
+    expect(robotsMeta()).toBeUndefined()
+  })
 })
 
 describe('BlogPostPage', () => {
@@ -153,9 +169,36 @@ describe('BlogPostPage', () => {
     expect(within(breadcrumb).getByRole('link', { name: 'บทความ' })).toHaveAttribute('href', '/blog')
     expect(screen.getByText('3 ธันวาคม 2569')).toBeInTheDocument()
     expect(screen.getAllByRole('navigation', { name: 'สารบัญ' }).length).toBeGreaterThan(0)
-    expect(screen.getByRole('link', { name: 'จองคิวนัดหมาย' })).toHaveAttribute('href', '/booking')
+    // The header's booking link uses the same label ("one booking term per language"), so look inside the article CTA
     expect(screen.getByRole('link', { name: 'วีเนียร์' })).toBeInTheDocument()
-    expect(document.title).toContain('การขูดหินปูน')
+    expect(document.title).toBe('การขูดหินปูน แกลง ระยอง | พาราไดซ์ เด็นทัล คลินิก')
+    // Next steps for the reader: booking and the services overview
+    const cta = screen.getByRole('link', { name: 'ดูบริการทั้งหมด' }).closest('aside')
+    expect(within(cta).getByRole('link', { name: i18n.t('blog.ctaButton') })).toHaveAttribute('href', '/booking')
+    expect(within(cta).getByRole('link', { name: 'ดูบริการทั้งหมด' })).toHaveAttribute('href', '/services')
+    expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute('href', 'https://paradisedental.com/blog/scaling')
+  })
+
+  it('emits BlogPosting, BreadcrumbList and a FAQPage built from the visible FAQ once the body has loaded', async () => {
+    await i18n.changeLanguage('th')
+    renderAt('/blog/scaling')
+    await screen.findByRole('heading', { level: 3, name: 'ขูดหินปูนเจ็บไหม' })
+
+    await waitFor(() => expect(allJsonLd().map((schema) => schema['@type'])).toEqual(['BlogPosting', 'BreadcrumbList', 'FAQPage']))
+    const [post, crumbs, faq] = allJsonLd()
+    expect(post).toMatchObject({ url: 'https://paradisedental.com/blog/scaling', dateModified: '2026-12-03', author: { '@type': 'Organization' } })
+    expect(crumbs.itemListElement.map((item) => item.name)).toEqual(['หน้าแรก', 'บทความ', 'การขูดหินปูน'])
+    expect(faq.mainEntity).toEqual([
+      { '@type': 'Question', name: 'ขูดหินปูนเจ็บไหม', acceptedAnswer: { '@type': 'Answer', text: 'เจ็บเล็กน้อย' } },
+    ])
+  })
+
+  it('emits no FAQPage for an article without FAQ pairs', async () => {
+    await i18n.changeLanguage('th')
+    renderAt('/blog/dentures')
+    await screen.findByText('ฟันปลอม', { selector: 'p' })
+
+    expect(allJsonLd().map((schema) => schema['@type'])).toEqual(['BlogPosting', 'BreadcrumbList'])
   })
 
   it('does not crash on an article with zero blocks', async () => {
@@ -168,6 +211,9 @@ describe('BlogPostPage', () => {
     renderAt('/blog/does-not-exist')
 
     await waitFor(() => expect(screen.getByText('404')).toBeInTheDocument())
+    expect(robotsMeta()).toBe('noindex, follow')
+    expect(document.head.querySelector('link[rel="canonical"]')).toBeNull()
+    expect(allJsonLd()).toEqual([])
   })
 
   it('renders a translated article in English with matching language metadata', async () => {
@@ -180,7 +226,7 @@ describe('BlogPostPage', () => {
     expect(screen.getByText('3 December 2026')).toBeInTheDocument()
     expect(screen.getByText('1 min read')).toBeInTheDocument()
     expect(screen.queryByText(i18n.t('blog.thaiOnlyNote'))).not.toBeInTheDocument()
-    expect(document.title).toContain('Dental Scaling')
+    expect(document.title).toBe('Dental Scaling in Klaeng, Rayong | Paradise Dental Clinic')
     expect(articleJsonLd()).toMatchObject({ headline: 'Dental Scaling', inLanguage: 'en' })
   })
 

@@ -8,6 +8,7 @@ const { dateOnly, toDetails, sendValidationError } = require('../utils/validatio
 const { moneySchema, positiveMoneySchema, toSatang, toDecimalString, toBaht, applyRate } = require('../utils/money');
 const { todayInClinic } = require('../utils/clinicTime');
 const { badRequest, notFound, conflict, sendError } = require('../services/errors');
+const { labelsForCodes } = require('../services/procedureService');
 
 const PAYMENT_STATUSES = Invoice.rawAttributes.paymentStatus.values;
 const PAYMENT_METHODS = Payment.rawAttributes.paymentMethod.values;
@@ -184,9 +185,11 @@ exports.createInvoice = async (req, res) => {
             const treatments = await loadInvoiceableTreatments(patientHN, treatmentIds, transaction);
             const costs = treatments.map((treatment) => toSatang(treatment.estimatedCost));
             const totals = calculateTotals(costs, toSatang(discount), addVat);
+            // Without a description the line names its procedures (clinic-maintained names, not raw codes).
+            const labelsOf = await labelsForCodes(treatments.flatMap((treatment) => treatment.procedureCodes || []), { transaction });
             const lineItems = treatments.map((treatment, index) => ({
                 treatmentId: treatment.id,
-                description: treatment.description || treatment.procedureCodes?.join(', ') || 'Treatment',
+                description: treatment.description || labelsOf(treatment.procedureCodes).join(', ') || 'Treatment',
                 date: treatment.treatmentDate,
                 cost: toBaht(costs[index])
             }));

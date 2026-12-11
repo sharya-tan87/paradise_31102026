@@ -109,23 +109,25 @@ const PATIENTS = [
 /*
  * Appointments. p: patient n (0 = the demo portal patient), d: day offset from today (moved off
  * Mondays), dent: dentist username, slot: half-hour slot index per dentist (unique per dentist, so
- * no two appointments of one dentist overlap). tx: treatment created for the visit.
+ * no two appointments of one dentist overlap). tx: treatment created for the visit; tx.teeth are
+ * UNIVERSAL tooth numbers (1-32), as the API stores them (19 = FDI 36, 5 = FDI 14, 14 = FDI 26,
+ * 31 = FDI 47, 4 = FDI 15).
  */
 const APPOINTMENTS = [
     // past
     { n: 1, p: 1, d: -40, dent: 'dentist', slot: 2, service: 'General Checkup', status: 'completed', tx: { codes: ['D0120', 'D1110'], desc: 'Check-up and scaling', teeth: [] } },
-    { n: 2, p: 3, d: -33, dent: 'dentist', slot: 3, service: 'Root Canal Treatment', status: 'completed', tx: { codes: ['D3330'], desc: 'Root canal, lower left molar', teeth: [36] } },
+    { n: 2, p: 3, d: -33, dent: 'dentist', slot: 3, service: 'Root Canal Treatment', status: 'completed', tx: { codes: ['D3330'], desc: 'Root canal, lower left molar', teeth: [19] } },
     { n: 3, p: 4, d: -26, dent: 'dentist2', slot: 1, service: 'Teeth Whitening', status: 'completed', tx: { codes: ['D0140'], desc: 'Whitening consultation and shade check', teeth: [] } },
-    { n: 4, p: 6, d: -20, dent: 'dentist3', slot: 1, service: 'Tooth Extraction', status: 'completed', tx: { codes: ['D7140', 'D0220'], desc: 'Extraction of upper right premolar', teeth: [14] } },
-    { n: 5, p: 0, d: -45, dent: 'dentist', slot: 4, service: 'Dental Filling', status: 'completed', tx: { codes: ['D2150'], desc: 'Composite filling', teeth: [26] } },
+    { n: 4, p: 6, d: -20, dent: 'dentist3', slot: 1, service: 'Tooth Extraction', status: 'completed', tx: { codes: ['D7140', 'D0220'], desc: 'Extraction of upper right premolar', teeth: [5] } },
+    { n: 5, p: 0, d: -45, dent: 'dentist', slot: 4, service: 'Dental Filling', status: 'completed', tx: { codes: ['D2150'], desc: 'Composite filling', teeth: [14] } },
     { n: 6, p: 0, d: -20, dent: 'dentist', slot: 5, service: 'General Checkup', status: 'completed', tx: { codes: ['D0120', 'D0272'], desc: 'Check-up with bitewing X-rays', teeth: [] } },
     { n: 7, p: 2, d: -12, dent: 'dentist', slot: 6, service: 'Teeth Cleaning', status: 'no-show' },
     { n: 8, p: 5, d: -9, dent: 'dentist2', slot: 2, service: 'Clear Aligners', status: 'cancelled' },
     { n: 9, p: 8, d: -6, dent: 'dentist', slot: 7, service: 'Gum Treatment', status: 'completed', tx: { codes: ['D4341'], desc: 'Scaling and root planing, upper arch', teeth: [] } },
-    { n: 10, p: 10, d: -3, dent: 'dentist2', slot: 3, service: 'Dental Filling', status: 'completed', tx: { codes: ['D2140'], desc: 'Amalgam filling', teeth: [47] } },
+    { n: 10, p: 10, d: -3, dent: 'dentist2', slot: 3, service: 'Dental Filling', status: 'completed', tx: { codes: ['D2140'], desc: 'Amalgam filling', teeth: [31] } },
     { n: 11, p: 7, d: -2, dent: 'dentist3', slot: 2, service: 'Pediatric Checkup', status: 'completed', tx: { codes: ['D0120', 'D1206'], desc: 'Child check-up and fluoride varnish', teeth: [] } },
     // today
-    { n: 12, p: 1, d: 0, dent: 'dentist', slot: 8, service: 'Dental Filling', status: 'completed', tx: { codes: ['D2150'], desc: 'Composite filling', teeth: [15] } },
+    { n: 12, p: 1, d: 0, dent: 'dentist', slot: 8, service: 'Dental Filling', status: 'completed', tx: { codes: ['D2150'], desc: 'Composite filling', teeth: [4] } },
     { n: 13, p: 9, d: 0, dent: 'dentist', slot: 9, service: 'Teeth Cleaning', status: 'in-progress', tx: { codes: ['D1110'], desc: 'Scaling and polishing', teeth: [], status: 'in-progress' } },
     { n: 14, p: 11, d: 0, dent: 'dentist', slot: 10, service: 'General Checkup', status: 'confirmed' },
     { n: 15, p: 12, d: 0, dent: 'dentist2', slot: 4, service: 'Braces (Metal)', status: 'scheduled' },
@@ -136,7 +138,7 @@ const APPOINTMENTS = [
     { n: 19, p: 2, d: 1, dent: 'dentist', slot: 12, service: 'Teeth Cleaning', status: 'confirmed' },
     { n: 20, p: 4, d: 2, dent: 'dentist2', slot: 5, service: 'Teeth Whitening', status: 'scheduled' },
     { n: 21, p: 5, d: 4, dent: 'dentist2', slot: 6, service: 'Clear Aligners', status: 'confirmed', tx: { codes: ['D0140'], desc: 'Clear aligner treatment plan', teeth: [], status: 'planned' } },
-    { n: 22, p: 3, d: 6, dent: 'dentist', slot: 13, service: 'Root Canal Treatment', status: 'scheduled', tx: { codes: ['D2750'], desc: 'Crown after root canal', teeth: [36], status: 'planned' } },
+    { n: 22, p: 3, d: 6, dent: 'dentist', slot: 13, service: 'Root Canal Treatment', status: 'scheduled', tx: { codes: ['D2750'], desc: 'Crown after root canal', teeth: [19], status: 'planned' } },
     { n: 23, p: 8, d: 8, dent: 'dentist3', slot: 5, service: 'Wisdom Tooth Removal', status: 'confirmed' },
     { n: 24, p: 10, d: 9, dent: 'dentist', slot: 14, service: 'General Checkup', status: 'cancelled' },
     { n: 25, p: 11, d: 11, dent: 'dentist2', slot: 7, service: 'Porcelain Veneer', status: 'scheduled' },
@@ -236,7 +238,7 @@ module.exports = {
             InventoryItem, InventoryMovement, DentistProfile, DentistService, Service, sequelize
         } = models;
         const calendar = require('../services/clinicCalendar');
-        const procedures = require('../config/procedureCodes');
+        const procedures = require('../seedData/demoProcedurePrices');
         const { tax } = require('../config/business');
         const { toSatang, toDecimalString, toBaht, applyRate } = require('../utils/money');
 

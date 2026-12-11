@@ -10,7 +10,21 @@ const config = {
         address: '63/1-2 Soi 4, Thetsaban 3 Rd., Thang Kwian, Klaeng District, Rayong 21110',
         addressThai: '63/1-2 ซอย 4 ถ.เทศบาล 3 ต.ทางเกวียน อ.แกลง จ.ระยอง 21110',
         phone: '088-665-1546',
-        phoneHref: 'tel:0886651546',
+        // International format so the link also works from abroad and from LINE/Google; the display format above is unchanged
+        phoneInternational: '+66886651546',
+        phoneHref: 'tel:+66886651546',
+        // Structured form of the address above, for schema.org markup (Thai strings stay in `address`/`addressThai`)
+        addressParts: {
+            streetAddress: '63/1-2 Soi 4, Thetsaban 3 Rd., Thang Kwian',
+            locality: 'Klaeng',
+            region: 'Rayong',
+            postalCode: '21110',
+            country: 'TH'
+        },
+        // From the Google Maps embed on the contact page (place "Paradise dental")
+        geo: { latitude: 12.775648, longitude: 101.64978 },
+        mapUrl: 'https://www.google.com/maps/search/?api=1&query=12.775648%2C101.64978',
+        directionsUrl: 'https://www.google.com/maps/dir/?api=1&destination=12.775648%2C101.64978',
         lineUrl: 'https://line.me/ti/p/~paradisedental',
         facebookUrl: 'https://facebook.com/paradisedental'
     },

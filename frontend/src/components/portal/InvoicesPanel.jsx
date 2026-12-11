@@ -1,12 +1,13 @@
 import React from 'react';
 import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/react';
-import { ChevronDown, Link2Off, Receipt } from 'lucide-react';
+import { AlertCircle, ChevronDown, Link2Off, Receipt } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import StatusBadge from '../StatusBadge';
 import ErrorNotice from '../ui/ErrorNotice';
 import { formatCurrency, formatDate } from '../clinical/format';
+import businessConfig from '../../config/business';
 import { SectionLoading, EmptyState } from './PortalStates';
-import { normalizeLineItem } from './portalFormat';
+import { isOverdue, normalizeLineItem } from './portalFormat';
 
 const byDateDescending = (a, b) => String(b.invoiceDate || '').localeCompare(String(a.invoiceDate || ''));
 
@@ -21,6 +22,8 @@ const InvoiceCard = ({ invoice }) => {
     const tax = Number(invoice.taxAmount) || 0;
     // Older responses carry no breakdown: show it only when the server sent a subtotal
     const hasBreakdown = invoice.subtotal !== undefined && invoice.subtotal !== null && Number.isFinite(subtotal);
+    const overdue = isOverdue(invoice);
+    const { phone, phoneHref } = businessConfig.clinic;
 
     return (
         <Disclosure as="li" className="rounded-xl border border-brand-light bg-white">
@@ -37,7 +40,15 @@ const InvoiceCard = ({ invoice }) => {
                                     {invoice.dueDate && ` • ${t('patientDashboard.invoices.due', { date: formatDate(invoice.dueDate, language) })}`}
                                 </p>
                             </div>
-                            <StatusBadge status={invoice.paymentStatus} type="invoice" />
+                            <div className="flex flex-wrap items-center justify-end gap-2">
+                                {overdue && (
+                                    <span className="inline-flex items-center gap-1 text-sm font-medium text-status-danger">
+                                        <AlertCircle className="h-4 w-4" aria-hidden="true" />
+                                        {t('patientDashboard.invoices.overdue')}
+                                    </span>
+                                )}
+                                <StatusBadge status={invoice.paymentStatus} type="invoice" size="md" audience="patient" />
+                            </div>
                         </div>
 
                         <dl className="mt-3 grid grid-cols-2 gap-3">
@@ -50,6 +61,17 @@ const InvoiceCard = ({ invoice }) => {
                                 <dd className={`font-medium ${balance > 0 ? 'text-brand-dark' : 'text-body'}`}>{formatCurrency(balance, language)}</dd>
                             </div>
                         </dl>
+                        {balance > 0 && (
+                            <p className="mt-2 text-sm text-body">
+                                {t('patientDashboard.invoices.howToPay')}{' '}
+                                <a
+                                    href={phoneHref}
+                                    className="font-medium text-brand underline-offset-2 transition-colors hover:text-brand-dark hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-lg"
+                                >
+                                    {phone}
+                                </a>
+                            </p>
+                        )}
 
                         <DisclosureButton className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-lg px-2 -mx-2 font-medium text-brand transition-colors hover:text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand">
                             {open ? t('patientDashboard.invoices.hideDetails') : t('patientDashboard.invoices.showDetails')}
@@ -60,7 +82,7 @@ const InvoiceCard = ({ invoice }) => {
 
                     <DisclosurePanel className="space-y-5 border-t border-brand-light p-4">
                         <section>
-                            <h4 className="mb-2 text-sm font-medium text-brand-dark">{t('patientDashboard.invoices.items')}</h4>
+                            <h3 className="mb-2 text-sm font-medium text-brand-dark">{t('patientDashboard.invoices.items')}</h3>
                             {items.length > 0 ? (
                                 <ul className="divide-y divide-brand-light">
                                     {items.map((item, index) => (
@@ -109,7 +131,7 @@ const InvoiceCard = ({ invoice }) => {
                         )}
 
                         <section>
-                            <h4 className="mb-2 text-sm font-medium text-brand-dark">{t('patientDashboard.invoices.payments')}</h4>
+                            <h3 className="mb-2 text-sm font-medium text-brand-dark">{t('patientDashboard.invoices.payments')}</h3>
                             {payments.length > 0 ? (
                                 <ul className="divide-y divide-brand-light">
                                     {payments.map((payment, index) => (

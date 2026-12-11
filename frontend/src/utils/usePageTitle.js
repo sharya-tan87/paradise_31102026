@@ -8,9 +8,10 @@ export const formatPageTitle = (page) =>
  * Sets document.title to "<page> | Paradise Dental Clinic" while the page is mounted.
  * Pass the already translated page name (e.g. `t('pageTitles.about')`): the component
  * re-renders on a language change, so the title follows the active language.
+ * `options` are passed to usePageMeta (for example `{ robots }`).
  */
-const usePageTitle = (page) => {
-    usePageMeta({ title: formatPageTitle(page) });
+const usePageTitle = (page, options = {}) => {
+    usePageMeta({ ...options, title: formatPageTitle(page) });
 };
 
 export default usePageTitle;

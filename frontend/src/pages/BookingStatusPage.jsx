@@ -15,7 +15,7 @@ import { getAppointmentRequestStatus } from '../services/api';
 import businessConfig from '../config/business';
 import { formatThaiPhone, isValidThaiPhone, toPhoneDigits } from '../utils/phone';
 import useBookableServices from '../utils/useBookableServices';
-import usePageTitle from '../utils/usePageTitle';
+import useRouteMeta from '../utils/useRouteMeta';
 import { applyServerFieldErrors } from '../utils/serverFieldErrors';
 
 const REFERENCE_PATTERN = /^[A-Za-z0-9-]{3,50}$/;
@@ -36,7 +36,7 @@ const LookupNotice = ({ icon, title, children }) => {
                 <p className="mt-1 text-body">{children}</p>
                 <a
                     href={phoneHref}
-                    className="mt-2 inline-flex min-h-[44px] items-center gap-2 rounded-lg font-medium text-brand transition-colors hover:text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    className="mt-2 inline-flex min-h-[44px] items-center gap-2 rounded-lg font-medium text-brand-dark underline underline-offset-2 transition-colors hover:decoration-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
                     <Phone className="h-5 w-5" aria-hidden="true" />
                     {t('bookingStatus.call', { phone })}
@@ -49,7 +49,7 @@ const LookupNotice = ({ icon, title, children }) => {
 /** Public page: look up a booking request by its reference number and the phone used to book. */
 const BookingStatusPage = () => {
     const { t } = useTranslation();
-    usePageTitle(t('bookingStatus.pageTitle'));
+    useRouteMeta('bookingStatus', { pageName: t('bookingStatus.pageTitle') });
     const [searchParams] = useSearchParams();
     const initialReference = normalizeReference(searchParams.get('ref'));
     const { labelFor } = useBookableServices();
@@ -105,8 +105,8 @@ const BookingStatusPage = () => {
             <main className="flex-grow px-4 py-12 sm:px-6 lg:px-8">
                 <div className="mx-auto max-w-2xl space-y-8">
                     <div className="text-center">
-                        <h1 className="mb-4 text-balance text-3xl font-bold tracking-tight text-brand-dark md:text-4xl">{t('bookingStatus.title')}</h1>
-                        <p className="mx-auto max-w-xl text-lg text-text-secondary">{t('bookingStatus.subtitle')}</p>
+                        <h1 className="mb-4 text-balance text-3xl font-bold leading-[1.35] text-brand-dark md:text-4xl">{t('bookingStatus.title')}</h1>
+                        <p className="mx-auto max-w-xl text-lg text-body">{t('bookingStatus.subtitle')}</p>
                     </div>
 
                     <div className={`${CARD} p-6 md:p-8`}>

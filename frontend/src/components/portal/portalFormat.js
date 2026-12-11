@@ -1,5 +1,6 @@
 import { toAmount } from '../../utils/money';
 import { toDateOnly, toTime24h } from '../clinical/format';
+import { todayLocal } from '../../utils/date';
 
 /** "First Last" or '' (never the username). */
 export const fullName = (person) => [person?.firstName, person?.lastName].filter(Boolean).join(' ').trim();
@@ -37,4 +38,10 @@ export const normalizeLineItem = (item) => {
         quantity: Number.isFinite(quantity) && quantity > 1 ? quantity : null,
         amount,
     };
+};
+
+/** Something is still owed and the due date has passed (dates compared on the clinic calendar). */
+export const isOverdue = (invoice, today = todayLocal()) => {
+    const due = toDateOnly(invoice?.dueDate);
+    return Boolean(due) && due < today && (Number(invoice?.balance) || 0) > 0;
 };

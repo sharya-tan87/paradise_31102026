@@ -2,15 +2,36 @@
 <html lang="th">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/img/fav.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/img/icon-192.png" />
+    <link rel="apple-touch-icon" href="/img/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Paradise Dental Clinic - Caring Smiles, Modern Excellence. Dental care in Klaeng, Rayong. พาราไดซ์ เด็นทัล คลินิก ทันตกรรมครบวงจร อ.แกลง จ.ระยอง" />
+    <!-- Static defaults for crawlers that do not run JavaScript; the app overrides them per route (usePageMeta).
+         The site-URL placeholder in the URLs below is filled in at build time by seo/vitePlugin.js, which also
+         injects the site-wide JSON-LD. -->
+    <meta name="description" content="คลินิกทำฟัน อ.แกลง จ.ระยอง ขูดหินปูน อุดฟัน ถอนฟัน ผ่าฟันคุด รักษารากฟัน จัดฟัน รากฟันเทียม รับสิทธิประกันสังคม เปิดอังคาร–อาทิตย์ 10:00–20:00 จองคิวออนไลน์" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Paradise Dental Clinic" />
+    <meta property="og:locale" content="th_TH" />
+    <meta property="og:title" content="คลินิกทันตกรรม แกลง ระยอง เปิดวันอาทิตย์ | พาราไดซ์ เด็นทัล" />
+    <meta property="og:description" content="คลินิกทำฟัน อ.แกลง จ.ระยอง ขูดหินปูน อุดฟัน ถอนฟัน ผ่าฟันคุด รักษารากฟัน จัดฟัน รากฟันเทียม รับสิทธิประกันสังคม เปิดอังคาร–อาทิตย์ 10:00–20:00 จองคิวออนไลน์" />
+    <meta property="og:image" content="%SITE_URL%/img/og-default.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="คลินิกทันตกรรม แกลง ระยอง เปิดวันอาทิตย์ | พาราไดซ์ เด็นทัล" />
+    <meta name="twitter:description" content="คลินิกทำฟัน อ.แกลง จ.ระยอง ขูดหินปูน อุดฟัน ถอนฟัน ผ่าฟันคุด รักษารากฟัน จัดฟัน รากฟันเทียม รับสิทธิประกันสังคม เปิดอังคาร–อาทิตย์ 10:00–20:00 จองคิวออนไลน์" />
+    <meta name="twitter:image" content="%SITE_URL%/img/og-default.png" />
     <meta name="theme-color" content="#FFFFFF" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <title>Paradise Dental Clinic - Caring Smiles, Modern Excellence</title>
+    <title>คลินิกทันตกรรม แกลง ระยอง เปิดวันอาทิตย์ | พาราไดซ์ เด็นทัล</title>
     <!-- GitHub Pages SPA redirect handler -->
+    <!-- Signed-in visitors: hide the prerendered "log in" link before first paint (Header swaps in the account menu) -->
+    <script>
+      try { if (localStorage.getItem('user')) document.documentElement.classList.add('has-session') } catch (e) {}
+    </script>
     <script>
       (function(l) {
         if (l.search[1] === '/' ) {

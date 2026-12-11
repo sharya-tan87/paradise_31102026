@@ -162,6 +162,10 @@ const MESSAGE_CODES = Object.freeze({
     'You can only edit your own dentist profile': 'DENTIST_PROFILE_FORBIDDEN',
     'User is not a dentist': 'USER_NOT_DENTIST',
     'One or more services do not exist': 'SERVICES_NOT_FOUND',
+    'Procedure not found': 'PROCEDURE_NOT_FOUND',
+    'A procedure with this code already exists': 'PROCEDURE_CODE_TAKEN',
+    'Promotion not found': 'PROMOTION_NOT_FOUND',
+    'Testimonial not found': 'TESTIMONIAL_NOT_FOUND',
 
     // Expenses and inventory
     'Expense not found': 'EXPENSE_NOT_FOUND',
@@ -179,6 +183,7 @@ const MESSAGE_PATTERNS = Object.freeze([
     [/^The linked appointment is already \w+ and cannot be cancelled$/, () => 'APPOINTMENT_ALREADY_CLOSED'],
     [/^The dentist already has an appointment from /, () => 'APPOINTMENT_SLOT_TAKEN'],
     [/^A patient with the same name, date of birth and phone already exists/, () => 'DUPLICATE_PATIENT'],
+    [/^This procedure code is used by \d+ treatment/, () => 'PROCEDURE_CODE_IN_USE'],
     [/^This service is offered by \d+ dentist profile\(s\)/, () => 'SERVICE_IN_USE'],
     [/^\S+ must be an active dentist$/, () => 'DENTIST_NOT_ACTIVE'],
     [/^(Not enough stock|Cannot issue more than the \d+ in stock)/, () => 'INSUFFICIENT_STOCK'],

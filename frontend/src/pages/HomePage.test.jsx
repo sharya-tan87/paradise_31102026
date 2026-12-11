@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
@@ -6,6 +6,8 @@ import businessConfig from '../config/business'
 import useSession from '../utils/useSession'
 import th from '../locales/th.json'
 import en from '../locales/en.json'
+import * as api from '../services/api'
+import { resetSiteContentCache } from '../utils/useSiteContent'
 import HomePage from './HomePage'
 
 vi.mock('../utils/useSession', () => ({ default: vi.fn() }))
@@ -13,7 +15,49 @@ vi.mock('../services/api', async (importOriginal) => ({
   ...(await importOriginal()),
   logout: vi.fn(),
   getPublicDentists: vi.fn().mockResolvedValue([]),
+  getPublicSiteContent: vi.fn(),
 }))
+
+// What GET /site-content/public returns: published entries only, display fields only
+const SITE_CONTENT = {
+  promotions: [
+    {
+      id: 'p1', icon: 'shield', featured: false, badgeTh: 'Health Package', badgeEn: 'Health Package',
+      titleTh: 'สายเคลียร์ช่องปาก (General)', titleEn: 'General Oral Health Care',
+      itemsTh: 'ขูดหินปูน + ขัดฟัน + ตรวจสุขภาพ', itemsEn: 'Scaling + Polishing + Check-up',
+      priceLabelTh: 'ราคาพิเศษ', priceLabelEn: 'Special Price', priceAmount: 2990,
+      highlightTh: null, highlightEn: null, finePrintTh: null, finePrintEn: null,
+    },
+    {
+      id: 'p2', icon: 'star', featured: true, badgeTh: 'New Smile Package', badgeEn: 'New Smile Package',
+      titleTh: 'สายจัดฟัน (Orthodontics)', titleEn: 'Orthodontics (Braces)',
+      itemsTh: 'ติดเครื่องมือครั้งแรก\nแถมฟรี! X-Ray + พิมพ์ปาก + ถ่ายรูป', itemsEn: 'Initial Braces Installation\nFree! X-Ray + Impression + Photos',
+      priceLabelTh: 'เริ่มต้น', priceLabelEn: 'Starting from', priceAmount: 15990,
+      highlightTh: null, highlightEn: null, finePrintTh: 'รับ 10 เคส/เดือน เท่านั้น', finePrintEn: 'Only 10 cases per month',
+    },
+    {
+      // Thai only: the English page must fall back to these
+      id: 'p3', icon: 'sparkles', featured: false, badgeTh: 'Bright Package', badgeEn: null,
+      titleTh: 'สายขาวใส (Whitening)', titleEn: null, itemsTh: 'ฟอกสีฟัน (Cool Light/Zoom)', itemsEn: null,
+      priceLabelTh: 'พิเศษ', priceLabelEn: null, priceAmount: null,
+      highlightTh: 'ส่วนลดพิเศษ 20%', highlightEn: null, finePrintTh: 'ฟันขาวขึ้นทันทีหลังทำ', finePrintEn: '',
+    },
+  ],
+  testimonials: [
+    {
+      id: 't1', authorNameTh: 'คุณสมหญิง', authorNameEn: 'Somying K.', serviceTh: 'จัดฟันแบบใส', serviceEn: 'Clear Aligners',
+      quoteTh: 'หมอมือเบามาก ไม่เจ็บเลย', quoteEn: 'Very gentle dentist, no pain at all.', rating: 5,
+    },
+    {
+      id: 't2', authorNameTh: 'คุณวิทยา', authorNameEn: 'Wittaya S.', serviceTh: 'รากฟันเทียม', serviceEn: 'Dental Implants',
+      quoteTh: 'คลินิกสวยมาก ทันสมัย', quoteEn: 'Beautiful modern clinic.', rating: 4,
+    },
+    {
+      id: 't3', authorNameTh: 'คุณนภัสสร', authorNameEn: null, serviceTh: null, serviceEn: null,
+      quoteTh: 'บริการดีเยี่ยม', quoteEn: null, rating: null,
+    },
+  ],
+}
 
 const LOCALES = { th, en }
 const LINE_URL = businessConfig.clinic.lineUrl
@@ -27,23 +71,20 @@ const renderHome = () =>
 
 const get = (obj, path) => path.split('.').reduce((o, k) => o?.[k], obj)
 const hrefOf = (a) => a.getAttribute('href')
-const bookingLinksIn = (el) => within(el).queryAllByRole('link').filter((a) => hrefOf(a) === '/booking')
+// Internal links follow the page language: /booking in Thai, /en/booking in English
+const isBookingHref = (href) => href === '/booking' || href === '/en/booking'
+const bookingLinksIn = (el) => within(el).queryAllByRole('link').filter((a) => isBookingHref(hrefOf(a)))
+// The LINE link opens a new tab and says so to screen readers: its name is the label followed by "(opens in a new tab)"
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const lineLinkName = () =>
+  new RegExp(`^${escapeRegExp(i18n.t('hero.cta_secondary'))}\\s*${escapeRegExp(i18n.t('contact.opens_new_tab'))}$`)
 
-// Sections have no accessible handle (no aria-labelledby / landmark name), so find them from their heading.
-const sectionByHeading = (key) => {
-  const heading = screen.getByRole('heading', { name: i18n.t(key) })
+// A clinic-managed section (pricing, reviews) once its content has arrived from the API
+const contentSection = async (key) => {
+  const heading = await screen.findByRole('heading', { name: i18n.t(key) })
   const section = heading.closest('section')
-  expect(section, `heading "${key}" must sit inside a <section>`).not.toBeNull()
+  await waitFor(() => expect(section).toHaveAttribute('aria-busy', 'false'))
   return section
-}
-
-// Walk up from a node to the largest ancestor (inside `root`) that still contains exactly one of `marker` hits.
-const cardAround = (node, root, hitsIn) => {
-  let card = node
-  while (card.parentElement && card.parentElement !== root && hitsIn(card.parentElement).length === 1) {
-    card = card.parentElement
-  }
-  return card
 }
 
 const flattenKeys = (obj, prefix = '') =>
@@ -55,6 +96,8 @@ describe('HomePage simplification', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('th')
     useSession.mockReturnValue(null)
+    resetSiteContentCache()
+    api.getPublicSiteContent.mockResolvedValue(SITE_CONTENT)
   })
 
   afterEach(async () => {
@@ -67,7 +110,7 @@ describe('HomePage simplification', () => {
     it('secondary CTA is the LINE link, opening in a new tab', { timeout: 15000 }, () => {
       renderHome()
       const main = screen.getByRole('main')
-      const line = within(main).getByRole('link', { name: i18n.t('hero.cta_secondary') })
+      const line = within(main).getByRole('link', { name: lineLinkName() })
 
       expect(hrefOf(line)).toBe(LINE_URL)
       expect(line).toHaveAttribute('target', '_blank')
@@ -80,7 +123,7 @@ describe('HomePage simplification', () => {
       expect(hero).not.toBeNull()
 
       expect(bookingLinksIn(hero).length).toBeGreaterThanOrEqual(1)
-      expect(within(hero).getByRole('link', { name: i18n.t('hero.cta_secondary') })).not.toHaveAttribute('href', '/services')
+      expect(within(hero).getByRole('link', { name: lineLinkName() })).not.toHaveAttribute('href', '/services')
     })
 
     it('shows the primary booking label', () => {
@@ -101,96 +144,170 @@ describe('HomePage simplification', () => {
     })
   })
 
-  describe.each(['th', 'en'])('pricing (%s)', (lng) => {
-    it('has exactly three package cards, each with one /booking link and the same label', async () => {
+  describe.each(['th', 'en'])('pricing packages from the API (%s)', (lng) => {
+    it('shows one card per published promotion, in API order, each with one /booking link', async () => {
       await i18n.changeLanguage(lng)
       renderHome()
-      const section = sectionByHeading('pricing.title')
+      const section = await contentSection('pricing.title')
       const links = bookingLinksIn(section)
       expect(links).toHaveLength(3)
-
-      const cards = links.map((a) => cardAround(a, section, bookingLinksIn))
-      expect(new Set(cards).size).toBe(3)
-      cards.forEach((card) => expect(bookingLinksIn(card)).toHaveLength(1))
-
       links.forEach((a) => expect(a).toHaveTextContent(i18n.t('common.bookNow')))
-      expect(new Set(links.map((a) => a.textContent.trim())).size).toBe(1)
 
-      // Each card carries its own package title
-      ;['health', 'orthodontics', 'whitening'].forEach((pkg, i) => {
-        expect(cards[i]).toHaveTextContent(i18n.t(`pricing.${pkg}.title`))
+      const cards = within(section).getAllByRole('article')
+      expect(cards).toHaveLength(3)
+      cards.forEach((card) => expect(bookingLinksIn(card)).toHaveLength(1))
+      const titles = lng === 'th'
+        ? ['สายเคลียร์ช่องปาก (General)', 'สายจัดฟัน (Orthodontics)', 'สายขาวใส (Whitening)']
+        // The third promotion has no English text: the English page falls back to the Thai text
+        : ['General Oral Health Care', 'Orthodontics (Braces)', 'สายขาวใส (Whitening)']
+      expect(cards.map((card) => within(card).getByRole('heading', { level: 3 }).textContent)).toEqual(titles)
+    })
+
+    it('shows badge, included items (one per line), price, highlight and fine print', async () => {
+      await i18n.changeLanguage(lng)
+      renderHome()
+      const [health, ortho, whitening] = within(await contentSection('pricing.title')).getAllByRole('article')
+      const pick = (thai, english) => (lng === 'th' ? thai : english)
+
+      expect(health).toHaveTextContent('Health Package')
+      expect(health).toHaveTextContent(pick('ราคาพิเศษ', 'Special Price'))
+      expect(health).toHaveTextContent('฿2,990')
+
+      expect(within(ortho).getAllByRole('listitem').map((li) => li.textContent)).toEqual(
+        pick(['ติดเครื่องมือครั้งแรก', 'แถมฟรี! X-Ray + พิมพ์ปาก + ถ่ายรูป'], ['Initial Braces Installation', 'Free! X-Ray + Impression + Photos']),
+      )
+      expect(ortho).toHaveTextContent('฿15,990')
+      expect(ortho).toHaveTextContent(pick('รับ 10 เคส/เดือน เท่านั้น', 'Only 10 cases per month'))
+
+      // No amount: the highlight takes the price slot, and nothing invents a ฿ figure
+      expect(whitening).toHaveTextContent('ส่วนลดพิเศษ 20%')
+      expect(whitening).toHaveTextContent('ฟันขาวขึ้นทันทีหลังทำ')
+      expect(whitening.textContent).not.toContain('฿')
+    })
+  })
+
+  describe('clinic-managed sections: empty, failed and loading states', () => {
+    const headings = () => ({
+      pricing: screen.queryByRole('heading', { name: i18n.t('pricing.title') }),
+      reviews: screen.queryByRole('heading', { name: i18n.t('reviews.title') }),
+    })
+    // The request has settled once the skeleton (the only aria-busy sections of ours) is gone
+    const settled = () => waitFor(() => {
+      expect(api.getPublicSiteContent).toHaveBeenCalled()
+      expect(document.querySelector('section[aria-labelledby$="-heading"][aria-busy="true"]')).toBeNull()
+    })
+
+    it('does not render the Pricing section when no promotion is published', async () => {
+      api.getPublicSiteContent.mockResolvedValue({ ...SITE_CONTENT, promotions: [] })
+      renderHome()
+      await contentSection('reviews.title')
+      expect(headings().pricing).toBeNull()
+      expect(screen.queryByText('Health Package')).toBeNull()
+    })
+
+    it('does not render the Reviews section when no testimonial is published', async () => {
+      api.getPublicSiteContent.mockResolvedValue({ ...SITE_CONTENT, testimonials: [] })
+      renderHome()
+      await contentSection('pricing.title')
+      expect(headings().reviews).toBeNull()
+    })
+
+    it.each([
+      ['the request fails', () => api.getPublicSiteContent.mockRejectedValue(new Error('Network Error'))],
+      ['the response is not the expected shape', () => api.getPublicSiteContent.mockResolvedValue('<html>502</html>')],
+      ['both lists are empty', () => api.getPublicSiteContent.mockResolvedValue({ promotions: [], testimonials: [] })],
+    ])('hides both sections quietly when %s', async (_, arrange) => {
+      arrange()
+      renderHome()
+      await settled()
+      expect(headings()).toEqual({ pricing: null, reviews: null })
+      expect(screen.queryByRole('alert')).toBeNull()
+      // Nothing comes back from bundled copy
+      expect(document.body.textContent).not.toMatch(/2,990|15,990|Health Package|คุณสมหญิง|Somying/)
+    })
+
+    it('reserves the space with a skeleton while loading, without any content', async () => {
+      api.getPublicSiteContent.mockReturnValue(new Promise(() => {}))
+      renderHome()
+      const { pricing, reviews } = headings()
+      ;[pricing, reviews].forEach((heading) => {
+        const section = heading.closest('section')
+        expect(section).toHaveAttribute('aria-busy', 'true')
+        expect(section.querySelectorAll('.animate-pulse')).toHaveLength(3)
+        expect(within(section).queryAllByRole('link')).toEqual([])
       })
     })
 
-    it('has no "Best Seller" text and no 3,xxx placeholder', async () => {
-      await i18n.changeLanguage(lng)
+    it('asks the API once for both sections', async () => {
       renderHome()
-      const text = document.body.textContent
-      expect(text).not.toMatch(/best\s*seller/i)
-      expect(text).not.toMatch(/\d,x{3}/i)
+      await contentSection('reviews.title')
+      expect(api.getPublicSiteContent).toHaveBeenCalledTimes(1)
+    })
+
+    it('renders markup typed by staff as plain text, never as HTML', async () => {
+      api.getPublicSiteContent.mockResolvedValue({
+        promotions: [{ ...SITE_CONTENT.promotions[0], titleTh: '<img src=x onerror=alert(1)>', itemsTh: '<b>bold</b>' }],
+        testimonials: [{ ...SITE_CONTENT.testimonials[0], quoteTh: '<script>alert(1)</script>' }],
+      })
+      renderHome()
+      const pricing = await contentSection('pricing.title')
+      const reviews = await contentSection('reviews.title')
+      expect(pricing).toHaveTextContent('<img src=x onerror=alert(1)>')
+      expect(pricing).toHaveTextContent('<b>bold</b>')
+      expect(pricing.querySelector('img, b')).toBeNull()
+      expect(reviews).toHaveTextContent('<script>alert(1)</script>')
+      expect(reviews.querySelector('script')).toBeNull()
     })
   })
 
-  describe('pricing locale keys', () => {
-    it.each(Object.keys(LOCALES))('%s no longer defines pricing.*.bookingNote or pricing.orthodontics.subtitle', (lng) => {
-      const keys = flattenKeys(LOCALES[lng].pricing)
-      expect(keys.filter((k) => k.endsWith('.bookingNote'))).toEqual([])
-      expect(get(LOCALES[lng], 'pricing.orthodontics.subtitle')).toBeUndefined()
+  describe('moved locale keys', () => {
+    it.each(Object.keys(LOCALES))('%s keeps the section headings but no package or testimonial copy', (lng) => {
+      const locale = LOCALES[lng]
+      expect(Object.keys(locale.pricing).sort()).toEqual(['loading', 'subtitle', 'title'])
+      ;['health', 'orthodontics', 'whitening'].forEach((pkg) => expect(get(locale, `pricing.${pkg}`)).toBeUndefined())
+      expect(flattenKeys(locale.reviews).filter((key) => /review\d+/.test(key))).toEqual([])
+      expect(typeof locale.reviews.title).toBe('string')
+      expect(typeof locale.reviews.ratingLabel).toBe('string')
     })
 
-    it.each(Object.keys(LOCALES))('%s has no 3,xxx placeholder or Best Seller string anywhere in pricing', (lng) => {
-      const blob = JSON.stringify(LOCALES[lng].pricing)
-      expect(blob).not.toMatch(/\d,x{3}/i)
-      expect(blob).not.toMatch(/best\s*seller/i)
+    it.each(Object.keys(LOCALES))('%s has no price figure, discount or reviewer name left in the home-page copy', (lng) => {
+      const blob = JSON.stringify([LOCALES[lng].pricing, LOCALES[lng].reviews])
+      expect(blob).not.toMatch(/\d,\d{3}|\d,x{3}|20%|best\s*seller|Somying|คุณสมหญิง/i)
     })
   })
 
-  describe.each(['th', 'en'])('reviews (%s)', (lng) => {
-    const nameKeys = [1, 2, 3, 4, 5].map((n) => `reviews.testimonials.review${n}.name`)
-
-    it('shows exactly three review cards', async () => {
+  describe.each(['th', 'en'])('reviews from the API (%s)', (lng) => {
+    it('shows one card per published testimonial in the page language', async () => {
       await i18n.changeLanguage(lng)
       renderHome()
-      const section = sectionByHeading('reviews.title')
-      const shown = nameKeys.map((k) => i18n.t(k)).filter((name) => within(section).queryAllByText(name).length > 0)
-      expect(shown).toHaveLength(3)
+      const section = await contentSection('reviews.title')
+      const cards = within(section).getAllByRole('figure')
+      expect(cards).toHaveLength(3)
+      const pick = (thai, english) => (lng === 'th' ? thai : english)
+      expect(cards[0]).toHaveTextContent(pick('คุณสมหญิง', 'Somying K.'))
+      expect(cards[0]).toHaveTextContent(pick('จัดฟันแบบใส', 'Clear Aligners'))
+      expect(cards[0]).toHaveTextContent(pick('หมอมือเบามาก ไม่เจ็บเลย', 'Very gentle dentist, no pain at all.'))
+      // No English text: Thai fallback
+      expect(cards[2]).toHaveTextContent('คุณนภัสสร')
+    })
+
+    it('exposes a text alternative for each star rating and shows no stars without a rating', async () => {
+      await i18n.changeLanguage(lng)
+      renderHome()
+      const cards = within(await contentSection('reviews.title')).getAllByRole('figure')
+
+      expect(within(cards[0]).getByRole('img')).toHaveAccessibleName(i18n.t('reviews.ratingLabel', { rating: 5 }))
+      expect(within(cards[1]).getByRole('img')).toHaveAccessibleName(i18n.t('reviews.ratingLabel', { rating: 4 }))
+      expect(cards[1].querySelectorAll('svg')).toHaveLength(4)
+      expect(within(cards[2]).queryByRole('img')).toBeNull()
+      expect(cards[2].querySelectorAll('svg')).toHaveLength(0)
     })
 
     it('has no before/after block', async () => {
       await i18n.changeLanguage(lng)
       renderHome()
-      const section = sectionByHeading('reviews.title')
-      const text = section.textContent
-      if (lng === 'th') {
-        expect(text).not.toMatch(/ก่อน|หลัง/)
-      } else {
-        expect(text).not.toMatch(/\b(before|after)\b/i)
-      }
+      const section = await contentSection('reviews.title')
       expect(within(section).queryAllByRole('img').filter((img) => /before|after|ก่อน|หลัง/i.test(img.getAttribute('alt') || ''))).toEqual([])
-    })
-
-    it('exposes a text alternative for each star rating', async () => {
-      await i18n.changeLanguage(lng)
-      renderHome()
-      const section = sectionByHeading('reviews.title')
-      const shown = nameKeys.map((k) => i18n.t(k)).filter((name) => within(section).queryAllByText(name).length > 0)
-      expect(shown.length).toBeGreaterThan(0)
-
-      shown.forEach((name) => {
-        const nameNode = within(section).getByText(name)
-        // A card = the ancestor that holds this reviewer but no other reviewer
-        const othersIn = (el) => shown.filter((n) => within(el).queryAllByText(n).length > 0)
-        let card = nameNode
-        while (card.parentElement && card.parentElement !== section && othersIn(card.parentElement).length === 1) {
-          card = card.parentElement
-        }
-        const alternatives = [
-          ...card.querySelectorAll('[role="img"][aria-label]'),
-          ...card.querySelectorAll('.sr-only'),
-          ...card.querySelectorAll('svg > title'),
-        ].map((el) => (el.getAttribute('aria-label') || el.textContent || '').trim())
-        expect(alternatives.some((s) => /5/.test(s)), `${name}: card needs a rating text alternative mentioning the score`).toBe(true)
-      })
     })
   })
 
@@ -222,18 +339,17 @@ describe('HomePage simplification', () => {
     const findBar = () =>
       screen
         .getAllByRole('link')
-        .filter((a) => hrefOf(a) === '/booking')
+        .filter((a) => isBookingHref(hrefOf(a)))
         .map((a) => a.closest('[class*="bottom-0"]'))
         .find((el) => el && /(^|\s)(fixed|sticky)(\s|$)/.test(el.getAttribute('class')))
       ?? null
 
-    it('is rendered for a guest with exactly one link, to /booking', () => {
+    it('is rendered for a guest with a /booking link and a call link', () => {
       renderHome()
       const bar = findBar()
       expect(bar, 'a fixed/sticky element wrapping a /booking link').not.toBeNull()
       const links = within(bar).getAllByRole('link')
-      expect(links).toHaveLength(1)
-      expect(hrefOf(links[0])).toBe('/booking')
+      expect(links.map(hrefOf)).toEqual([expect.stringMatching(/^(\/en)?\/booking$/), businessConfig.clinic.phoneHref])
     })
 
     it('has no link to the LINE URL', () => {

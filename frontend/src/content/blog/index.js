@@ -49,6 +49,7 @@ const byNewestThenTitle = (language) => (a, b) =>
 export const createBlogContent = ({ index, enIndex = [], loaders, enLoaders = {} }) => {
     const thaiLoaders = loadersBySlug(loaders);
     const englishLoaders = loadersBySlug(enLoaders);
+    const loaded = new Map();
     const englishMeta = new Map(enIndex.filter((entry) => englishLoaders.has(entry.slug)).map((entry) => [entry.slug, entry]));
 
     const thai = index.filter((post) => thaiLoaders.has(post.slug)).map((post) => ({ ...post, language: 'th' }));
@@ -59,6 +60,8 @@ export const createBlogContent = ({ index, enIndex = [], loaders, enLoaders = {}
         return {
             ...post,
             title: translation.title,
+            // The Thai seoTitle must not leak into the English page
+            seoTitle: translation.seoTitle,
             excerpt: translation.excerpt,
             metaDescription: translation.metaDescription,
             coverImage: translation.coverImage ?? post.coverImage,
@@ -87,8 +90,17 @@ export const createBlogContent = ({ index, enIndex = [], loaders, enLoaders = {}
         if (!meta) return null;
         const load = (meta.language === 'en' ? englishLoaders : thaiLoaders).get(slug);
         const post = await load();
-        return { ...post, slug, language: meta.language, blocks: Array.isArray(post.blocks) ? post.blocks : [] };
+        const result = { ...post, slug, language: meta.language, blocks: Array.isArray(post.blocks) ? post.blocks : [] };
+        loaded.set(`${meta.language}:${slug}`, result);
+        return result;
     };
+
+    /**
+     * The article body if getPostBySlug() has already fetched it, else null. Synchronous: the prerender
+     * and the first client render of a prerendered article need the body in hand to produce matching markup.
+     * `language` is the language the article is shown in (see `meta.language` of getPostMeta).
+     */
+    const getLoadedPost = (slug, language = 'th') => loaded.get(`${normalizeLanguage(language)}:${slug}`) ?? null;
 
     /** Up to `count` other articles, same category first, then the rest in list order. */
     const getRelatedPosts = (slug, count = 3, language = 'th') => {
@@ -100,7 +112,7 @@ export const createBlogContent = ({ index, enIndex = [], loaders, enLoaders = {}
         return [...sameCategory, ...rest].slice(0, count);
     };
 
-    return { getAllPosts, getPostMeta, getPostBySlug, getRelatedPosts };
+    return { getAllPosts, getPostMeta, getPostBySlug, getLoadedPost, getRelatedPosts };
 };
 
 const blogContent = createBlogContent({
@@ -110,4 +122,4 @@ const blogContent = createBlogContent({
     enLoaders: import.meta.glob('./posts-en/*.json', { import: 'default' })
 });
 
-export const { getAllPosts, getPostMeta, getPostBySlug, getRelatedPosts } = blogContent;
+export const { getAllPosts, getPostMeta, getPostBySlug, getLoadedPost, getRelatedPosts } = blogContent;

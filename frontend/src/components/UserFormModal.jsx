@@ -101,8 +101,12 @@ const UserFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, allo
         });
     };
 
+    // Username and password are required only when creating; email and role always (role is hidden on one's own account).
+    const isRequired = (name) => ['email', 'role'].includes(name) || (!isEditMode && ['username', 'password'].includes(name));
+
     const fieldProps = (name) => ({
         id: `user-${name}`,
+        'aria-required': isRequired(name) ? 'true' : undefined,
         'aria-invalid': Boolean(errors[name]),
         'aria-describedby': errors[name] ? `user-${name}-error` : undefined,
         ...register(name)
@@ -131,8 +135,9 @@ const UserFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, allo
             )}
         >
             <form id={FORM_ID} onSubmit={handleSubmit(submit)} className="space-y-4" noValidate>
+                <p className="text-sm text-body">{t('common.requiredNote')}</p>
                 <div>
-                    <label htmlFor="user-username" className={LABEL}>{t('adminTools.userForm.username')}{!isEditMode && ' *'}</label>
+                    <label htmlFor="user-username" className={LABEL}>{t('adminTools.userForm.username')}{!isEditMode && <span aria-hidden="true"> *</span>}</label>
                     <input
                         type="text"
                         autoComplete="off"
@@ -145,7 +150,7 @@ const UserFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, allo
                 </div>
 
                 <div>
-                    <label htmlFor="user-email" className={LABEL}>{t('adminTools.userForm.email')} *</label>
+                    <label htmlFor="user-email" className={LABEL}>{t('adminTools.userForm.email')}<span aria-hidden="true"> *</span></label>
                     <input type="email" autoComplete="off" {...fieldProps('email')} className={inputClass('email')} placeholder="user@example.com" />
                     {renderError('email')}
                 </div>
@@ -155,7 +160,9 @@ const UserFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, allo
                 ) : (
                     <div>
                         <label htmlFor="user-password" className={LABEL}>
-                            {isEditMode ? t('adminTools.userForm.passwordOptional') : `${t('adminTools.userForm.password')} *`}
+                            {isEditMode
+                                ? t('adminTools.userForm.passwordOptional')
+                                : <>{t('adminTools.userForm.password')}<span aria-hidden="true"> *</span></>}
                         </label>
                         <div className="flex gap-2">
                             <input
@@ -190,7 +197,7 @@ const UserFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, allo
                         </>
                     ) : (
                         <>
-                            <label htmlFor="user-role" className={LABEL}>{t('adminTools.userForm.role')} *</label>
+                            <label htmlFor="user-role" className={LABEL}>{t('adminTools.userForm.role')}<span aria-hidden="true"> *</span></label>
                             <select {...fieldProps('role')} className={inputClass('role')}>
                                 {roleOptions.map(role => (
                                     <option key={role} value={role}>{t(`staffDashboard.role.${role}`)}</option>

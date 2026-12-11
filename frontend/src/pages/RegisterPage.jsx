@@ -2,7 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
-import { Link, Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
+import { LocalizedLink as Link } from '../utils/localizedRouting';
 import { useTranslation } from 'react-i18next';
 import { Info, Loader2, UserPlus } from 'lucide-react';
 import AuthCard from '../components/auth/AuthCard';
@@ -12,7 +13,7 @@ import { BUTTON_PRIMARY } from '../components/ui/styles';
 import { registerAccount, saveSession } from '../services/api';
 import useSession from '../utils/useSession';
 import { getDashboardPath } from '../utils/routes';
-import usePageTitle from '../utils/usePageTitle';
+import useRouteMeta from '../utils/useRouteMeta';
 import { USERNAME_PATTERN, fitsPasswordMaxBytes, meetsPasswordPolicy } from '../utils/password';
 import { applyServerFieldErrors } from '../utils/serverFieldErrors';
 
@@ -47,7 +48,7 @@ const buildSchema = (t) => yup.object({
 /** Public sign-up for patients; a successful sign-up signs the patient in like the login page does. */
 const RegisterPage = () => {
     const { t } = useTranslation();
-    usePageTitle(t('register.pageTitle'));
+    useRouteMeta('register', { pageName: t('register.pageTitle') });
     const session = useSession();
     const [submitError, setSubmitError] = useState(null);
     const schema = useMemo(() => buildSchema(t), [t]);
@@ -104,6 +105,7 @@ const RegisterPage = () => {
             <ErrorNotice error={submitError} title={t('register.errors.submitTitle')} />
 
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
+                <p className="text-sm text-body">{t('common.requiredNote')}</p>
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <TextField
                         id="register-firstName"

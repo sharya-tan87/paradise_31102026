@@ -15,8 +15,9 @@ const EMPTY_FILTERS = { from: '', to: '', actor: '', action: '', entityType: '' 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 // Login failures stand out; everything else uses the calm brand colours.
+// Same pill as StatusBadge (rounded-full, px-2.5 py-0.5, text-xs, half-opacity status border).
 const ACTION_BADGE = {
-    LOGIN_FAILURE: 'bg-white text-status-danger border-status-danger',
+    LOGIN_FAILURE: 'bg-white text-status-danger border-status-danger/50',
     DELETE: 'bg-white text-brand-dark border-brand-dark',
     SUSPEND: 'bg-white text-brand-dark border-brand-dark'
 };
@@ -86,7 +87,7 @@ const ChangeSummary = ({ entry }) => {
     });
 
     if (lines.length === 0) {
-        return <span className="text-body/70">{t('auditLog.details.none')}</span>;
+        return <span className="text-body">{t('auditLog.details.none')}</span>;
     }
     return (
         <ul className="space-y-0.5">
@@ -98,7 +99,7 @@ const ChangeSummary = ({ entry }) => {
 const ActionBadge = ({ action }) => {
     const { t } = useTranslation();
     return (
-        <span className={`inline-block whitespace-nowrap rounded-lg border px-2.5 py-1 text-sm font-medium ${ACTION_BADGE[action] || DEFAULT_BADGE}`}>
+        <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${ACTION_BADGE[action] || DEFAULT_BADGE}`}>
             {t(`auditLog.actions.${action}`, { defaultValue: action })}
         </span>
     );
@@ -107,7 +108,7 @@ const ActionBadge = ({ action }) => {
 const ActorCell = ({ actor }) => {
     const { t } = useTranslation();
     if (!actor || !actor.username) {
-        return <span className="text-body/70">{t('auditLog.unknownActor')}</span>;
+        return <span className="text-body">{t('auditLog.unknownActor')}</span>;
     }
     return (
         <div>
@@ -122,7 +123,7 @@ const EntityCell = ({ entry }) => {
     return (
         <div>
             <div className="text-body">{t(`auditLog.entities.${entry.entityType}`, { defaultValue: entry.entityType })}</div>
-            {entry.entityId && <div className="text-xs text-body/70 break-all tabular-nums">{entry.entityId}</div>}
+            {entry.entityId && <div className="text-xs text-body break-all tabular-nums">{entry.entityId}</div>}
         </div>
     );
 };
@@ -177,7 +178,7 @@ const AuditLogPage = () => {
     return (
         <DashboardLayout title={t('auditLog.title')}>
             <div className="mb-8">
-                <h1 className="text-3xl font-semibold tracking-tight text-brand-dark flex items-center gap-3">
+                <h1 className="text-2xl sm:text-3xl font-semibold leading-[1.4] text-brand-dark flex items-center gap-3">
                     <History className="text-brand" aria-hidden="true" />
                     {t('auditLog.title')}
                 </h1>
@@ -248,7 +249,7 @@ const AuditLogPage = () => {
                 </div>
             ) : (
                 <>
-                    <div className={`hidden md:block ${CARD} overflow-x-auto`}>
+                    <div className={`hidden lg:block ${CARD} overflow-x-auto`}>
                         <table className="w-full text-left border-collapse">
                             <caption className="sr-only">{t('auditLog.title')}</caption>
                             <thead>
@@ -276,7 +277,7 @@ const AuditLogPage = () => {
                         </table>
                     </div>
 
-                    <ul className="md:hidden space-y-4" aria-label={t('auditLog.title')}>
+                    <ul className="lg:hidden space-y-4" aria-label={t('auditLog.title')}>
                         {entries.map((entry) => (
                             <li key={entry.id} className={`${CARD} p-4`}>
                                 <div className="flex items-start justify-between gap-3 mb-3">

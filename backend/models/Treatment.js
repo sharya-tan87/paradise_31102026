@@ -46,7 +46,8 @@ module.exports = (sequelize) => {
             allowNull: true
         },
         toothNumbers: {
-            type: DataTypes.JSON, // JSON array of numbers/strings e.g. [14, 15] or ['14', '15']
+            // JSON array of UNIVERSAL tooth numbers (1-32), e.g. [14, 15]; never FDI (utils/toothNumbering.js)
+            type: DataTypes.JSON,
             allowNull: true,
             defaultValue: []
         },

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Plus, Search, Edit, Trash2, Eye, User, Phone, ChevronLeft, ChevronRight, Loader2, CheckCircle, CalendarX } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Eye, User, Phone, ChevronLeft, ChevronRight, Loader2, CalendarX, CalendarPlus, Stethoscope } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import DashboardLayout from '../components/DashboardLayout';
 import PatientForm from '../components/PatientForm';
@@ -8,11 +8,15 @@ import ViewPatientModal from '../components/ViewPatientModal';
 import PatientEditForm from '../components/portal/PatientEditForm';
 import Modal from '../components/ui/Modal';
 import ErrorNotice from '../components/ui/ErrorNotice';
+import LiveNotice from '../components/LiveNotice';
+import useNotice from '../utils/useNotice';
 import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, ICON_BUTTON, INPUT } from '../components/ui/styles';
 import { searchPatients, createPatient, updatePatient, deletePatient, getPatientDeactivationImpact } from '../services/api';
 import { ageInYears, formatDate, patientTitle, personName } from '../components/clinical/format';
 
 const PAGE_SIZE = 20;
+const CREATE_FORM_ID = 'patient-create-form';
+const EDIT_FORM_ID = 'patient-edit-form';
 
 const PatientsPage = () => {
     const { t, i18n } = useTranslation();
@@ -37,10 +41,12 @@ const PatientsPage = () => {
     const [pendingDuplicate, setPendingDuplicate] = useState(null);
     // Upcoming appointments a deactivation would cancel: undefined while unknown (loading or failed)
     const [upcomingCount, setUpcomingCount] = useState(undefined);
-    const [notice, setNotice] = useState('');
+    const { notice, show: showNotice, clear: clearNotice } = useNotice();
 
     const requestId = useRef(0);
     const impactRequest = useRef(0);
+    const createBodyTop = useRef(null);
+    const createAnywayButton = useRef(null);
 
     const fetchPatients = useCallback(async () => {
         const currentRequest = ++requestId.current;
@@ -92,7 +98,7 @@ const PatientsPage = () => {
         setSelectedPatient(patient);
         setActionError(null);
         setPendingDuplicate(null);
-        setNotice('');
+        clearNotice();
         setModal(type);
         if (type === 'delete' && patient) loadDeactivationImpact(patient.hn);
     };
@@ -102,48 +108,81 @@ const PatientsPage = () => {
         setActionLoading(true);
         setActionError(null);
         try {
-            await action();
+            const result = await action();
             setModal(null);
             fetchPatients();
+            return { result };
         } catch (error) {
             setActionError(error);
-            return error;
+            return { error };
         } finally {
             setActionLoading(false);
         }
-        return null;
+    };
+
+    const bookAppointment = (patient) => {
+        navigate('/dashboard/appointments', { state: { openCreate: true, patient } });
+    };
+    const addTreatment = (patient) => {
+        navigate('/dashboard/treatments', { state: { patientHN: patient.hn, openAdd: true } });
+    };
+
+    // The new HN, with the two things staff usually do next one click away
+    const announceRegistered = (patient) => {
+        if (!patient?.hn) return;
+        const name = personName(patient);
+        showNotice({
+            message: t('clinicalFlow.patient.registered', { name, hn: patient.hn }),
+            actions: [
+                { label: t('clinicalFlow.patient.bookAppointment'), onClick: () => bookAppointment(patient) },
+                { label: t('clinicalFlow.patient.addTreatment'), onClick: () => addTreatment(patient) },
+            ],
+        }, null);
     };
 
     const handleCreate = async (data) => {
         setPendingDuplicate(null);
-        const error = await runAction(() => createPatient(data));
+        const { result, error } = await runAction(() => createPatient(data));
         if (error?.status === 409) setPendingDuplicate(data);
+        else if (!error) announceRegistered(result?.data);
     };
 
-    const handleCreateDuplicate = () => {
+    const handleCreateDuplicate = async () => {
         const data = pendingDuplicate;
         setPendingDuplicate(null);
-        runAction(() => createPatient({ ...data, force: true }));
+        const { result, error } = await runAction(() => createPatient({ ...data, force: true }));
+        if (!error) announceRegistered(result?.data);
     };
 
+    // A server error or the duplicate prompt appears where staff can see it: the error at the top
+    // of the scrolled form, the "register anyway" choice in the pinned footer (focused).
+    useEffect(() => {
+        if (modal !== 'create' || !actionError) return;
+        const body = createBodyTop.current?.closest('.overflow-y-auto');
+        if (body) body.scrollTop = 0;
+    }, [modal, actionError]);
+    useEffect(() => {
+        if (pendingDuplicate) createAnywayButton.current?.focus();
+    }, [pendingDuplicate]);
+
     const handleUpdate = async (data) => {
-        const error = await runAction(() => updatePatient(selectedPatient.hn, data));
+        const patient = selectedPatient;
+        const { error } = await runAction(() => updatePatient(patient.hn, data));
         // 409 on an update means the chosen login account already belongs to another patient
         if (error?.status === 409 && 'userId' in data) {
             setActionError({ ...error, message: t('patientsPage.portalConflict') });
+        } else if (!error) {
+            showNotice(t('clinicalFlow.patient.updated', { name: personName(patient) }));
         }
     };
     const handleDelete = async () => {
         const patient = selectedPatient;
-        let response;
-        const error = await runAction(async () => {
-            response = await deletePatient(patient.hn);
-        });
+        const { result: response, error } = await runAction(() => deletePatient(patient.hn));
         if (error) return;
         const cancelled = response?.data?.cancelledAppointments ?? 0;
-        setNotice(cancelled > 0
+        showNotice(cancelled > 0
             ? t('patientsPage.deactivated.withCancellations', { name: personName(patient), hn: patient.hn, count: cancelled })
-            : t('patientsPage.deactivated.noCancellations', { name: personName(patient), hn: patient.hn }));
+            : t('patientsPage.deactivated.noCancellations', { name: personName(patient), hn: patient.hn }), 10000);
     };
 
     const upcomingWarning = () => {
@@ -160,6 +199,28 @@ const PatientsPage = () => {
 
     const rowActions = (patient, compact = false) => (
         <>
+            {!compact && (
+                <>
+                    <button
+                        type="button"
+                        onClick={() => bookAppointment(patient)}
+                        className={ICON_BUTTON}
+                        aria-label={t('clinicalFlow.patient.bookLabel', { name: personName(patient) })}
+                        title={t('clinicalFlow.patient.bookAppointment')}
+                    >
+                        <CalendarPlus size={18} aria-hidden="true" />
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => addTreatment(patient)}
+                        className={ICON_BUTTON}
+                        aria-label={t('clinicalFlow.patient.addTreatmentLabel', { name: personName(patient) })}
+                        title={t('clinicalFlow.patient.addTreatment')}
+                    >
+                        <Stethoscope size={18} aria-hidden="true" />
+                    </button>
+                </>
+            )}
             <button
                 type="button"
                 onClick={() => openModal('view', patient)}
@@ -203,14 +264,14 @@ const PatientsPage = () => {
         content = (
             <div className="rounded-xl border border-dashed border-brand-light bg-white p-12 text-center">
                 <User className="mx-auto mb-4 h-12 w-12 text-brand" aria-hidden="true" />
-                <h2 className="text-lg font-medium text-brand-dark">{t('patientsPage.noData')}</h2>
+                <h2 className="text-lg font-semibold leading-[1.4] text-brand-dark">{t('patientsPage.noData')}</h2>
                 <p className="mt-1 text-body">{t('patientsPage.noDataDesc')}</p>
             </div>
         );
     } else {
         content = (
             <>
-                <div className={`${CARD} hidden overflow-hidden md:block`}>
+                <div className={`${CARD} hidden overflow-x-auto lg:block`}>
                     <table className="w-full border-collapse text-left">
                         <thead>
                             <tr className="border-b border-brand-light bg-brand-light text-sm text-brand-dark">
@@ -226,12 +287,14 @@ const PatientsPage = () => {
                             {patients.map((patient) => (
                                 <tr key={patient.hn} className="transition-colors hover:bg-brand-light/20">
                                     <td className="px-6 py-4">
-                                        <span className="whitespace-nowrap rounded bg-brand-light px-2 py-1 tabular-nums text-sm font-medium text-brand-dark">{patient.hn}</span>
+                                        <span className="whitespace-nowrap rounded-lg bg-brand-light px-2 py-1 tabular-nums text-sm font-medium text-brand-dark">{patient.hn}</span>
                                     </td>
                                     <td className="px-6 py-4 font-medium text-body">{patientTitle(patient.title, t)} {personName(patient)}</td>
                                     <td className="px-6 py-4 text-sm text-body">{ageAndGender(patient)}</td>
                                     <td className="px-6 py-4 text-sm text-body">
-                                        <span className="block">{patient.phone}</span>
+                                        {patient.phone
+                                            ? <a href={`tel:${patient.phone}`} className="block whitespace-nowrap text-brand-dark underline-offset-2 hover:text-brand hover:underline">{patient.phone}</a>
+                                            : <span className="block">-</span>}
                                         <span className="block text-xs">{patient.email || '-'}</span>
                                     </td>
                                     <td className="px-6 py-4 text-sm text-body">{formatDate(patient.created_at || patient.createdAt, i18n.language)}</td>
@@ -244,16 +307,41 @@ const PatientsPage = () => {
                     </table>
                 </div>
 
-                <ul className="space-y-4 md:hidden">
+                <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:hidden">
                     {patients.map((patient) => (
                         <li key={patient.hn} className={`${CARD} p-5`}>
-                            <span className="mb-2 inline-block rounded bg-brand-light px-2 py-0.5 text-xs font-medium text-brand-dark">{patient.hn}</span>
-                            <h2 className="text-lg font-medium text-brand-dark">{patientTitle(patient.title, t)} {personName(patient)}</h2>
+                            <span className="mb-2 inline-block rounded-lg bg-brand-light px-2 py-0.5 text-xs font-medium text-brand-dark">{patient.hn}</span>
+                            <h2 className="text-lg font-semibold leading-[1.4] text-brand-dark">{patientTitle(patient.title, t)} {personName(patient)}</h2>
                             <p className="text-sm text-body">{ageAndGender(patient)}</p>
-                            <p className="my-4 flex items-center gap-2 rounded-lg border border-brand-light p-3 text-sm text-body">
-                                <Phone className="h-4 w-4 text-brand" aria-hidden="true" />
-                                {patient.phone}
-                            </p>
+                            {patient.phone && (
+                                <a
+                                    href={`tel:${patient.phone}`}
+                                    className="my-4 flex min-h-[44px] items-center gap-2 rounded-lg border border-brand-light p-3 text-sm text-brand-dark transition-colors hover:bg-brand-light/40"
+                                >
+                                    <Phone className="h-4 w-4 text-brand" aria-hidden="true" />
+                                    {patient.phone}
+                                </a>
+                            )}
+                            <div className="mb-2 flex gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => bookAppointment(patient)}
+                                    className={`${BUTTON_PRIMARY} flex-1 px-3`}
+                                    aria-label={t('clinicalFlow.patient.bookLabel', { name: personName(patient) })}
+                                >
+                                    <CalendarPlus size={18} aria-hidden="true" />
+                                    {t('clinicalFlow.patient.bookAppointment')}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => addTreatment(patient)}
+                                    className={`${BUTTON_SECONDARY} flex-1 px-3`}
+                                    aria-label={t('clinicalFlow.patient.addTreatmentLabel', { name: personName(patient) })}
+                                >
+                                    <Stethoscope size={18} aria-hidden="true" />
+                                    {t('clinicalFlow.patient.addTreatment')}
+                                </button>
+                            </div>
                             <div className="flex gap-2 border-t border-brand-light pt-3">{rowActions(patient, true)}</div>
                         </li>
                     ))}
@@ -290,7 +378,7 @@ const PatientsPage = () => {
         <DashboardLayout title={t('patientsPage.title')}>
             <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-center">
                 <div>
-                    <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-brand-dark sm:text-3xl">
+                    <h1 className="flex items-center gap-3 text-2xl font-semibold leading-[1.4] text-brand-dark sm:text-3xl">
                         {t('patientsPage.title')}
                         <span className="rounded-full bg-brand-light px-2 py-0.5 text-sm font-normal text-brand-dark">{totalRecords}</span>
                     </h1>
@@ -318,12 +406,7 @@ const PatientsPage = () => {
                 <button type="submit" className={BUTTON_SECONDARY}>{t('patientsPage.search')}</button>
             </form>
 
-            {notice && (
-                <div role="status" className="mb-6 flex items-center gap-3 rounded-lg border border-status-success bg-white p-4 text-status-success">
-                    <CheckCircle size={20} className="shrink-0" aria-hidden="true" />
-                    {notice}
-                </div>
-            )}
+            <LiveNotice notice={notice} onDismiss={clearNotice} />
 
             <ErrorNotice error={loadError} title={t('patientsPage.loadFailed')} onRetry={fetchPatients} />
             {content}
@@ -334,16 +417,31 @@ const PatientsPage = () => {
                 title={t('patientsPage.modal.createTitle')}
                 error={actionError}
                 size="xl"
-            >
-                {pendingDuplicate && (
-                    <div className="mb-5 flex flex-wrap items-center gap-3">
-                        <p className="text-sm text-body">{t('patientsPage.modal.duplicateHint')}</p>
-                        <button type="button" onClick={handleCreateDuplicate} className={BUTTON_SECONDARY} disabled={actionLoading}>
+                footer={pendingDuplicate ? (
+                    <>
+                        <p className="text-sm text-body sm:mr-auto">{t('patientsPage.modal.duplicateHint')}</p>
+                        <button type="button" onClick={closeModal} className={BUTTON_SECONDARY} disabled={actionLoading}>
+                            {t('common.cancel')}
+                        </button>
+                        <button ref={createAnywayButton} type="button" onClick={handleCreateDuplicate} className={BUTTON_PRIMARY} disabled={actionLoading}>
+                            {actionLoading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                             {t('patientsPage.modal.createAnyway')}
                         </button>
-                    </div>
+                    </>
+                ) : (
+                    <>
+                        <button type="button" onClick={closeModal} className={BUTTON_SECONDARY} disabled={actionLoading}>
+                            {t('common.cancel')}
+                        </button>
+                        <button type="submit" form={CREATE_FORM_ID} className={BUTTON_PRIMARY} disabled={actionLoading}>
+                            {actionLoading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                            {t('patientsPage.modal.register')}
+                        </button>
+                    </>
                 )}
-                <PatientForm onSubmit={handleCreate} onCancel={closeModal} isLoading={actionLoading} submitLabel={t('patientsPage.modal.register')} />
+            >
+                <div ref={createBodyTop} />
+                <PatientForm formId={CREATE_FORM_ID} onSubmit={handleCreate} onCancel={closeModal} isLoading={actionLoading} />
             </Modal>
 
             <Modal
@@ -352,11 +450,28 @@ const PatientsPage = () => {
                 title={`${t('patientsPage.modal.editTitle')} · ${selectedPatient?.hn || ''}`}
                 error={actionError}
                 size="xl"
+                footer={(
+                    <>
+                        <button type="button" onClick={closeModal} className={BUTTON_SECONDARY} disabled={actionLoading}>
+                            {t('common.cancel')}
+                        </button>
+                        <button type="submit" form={EDIT_FORM_ID} className={BUTTON_PRIMARY} disabled={actionLoading}>
+                            {actionLoading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                            {t('common.save')}
+                        </button>
+                    </>
+                )}
             >
-                <PatientEditForm key={selectedPatient?.hn} patient={selectedPatient} onSubmit={handleUpdate} onCancel={closeModal} isLoading={actionLoading} />
+                <PatientEditForm key={selectedPatient?.hn} formId={EDIT_FORM_ID} patient={selectedPatient} onSubmit={handleUpdate} onCancel={closeModal} isLoading={actionLoading} />
             </Modal>
 
-            <ViewPatientModal isOpen={modal === 'view'} onClose={closeModal} patient={selectedPatient} />
+            <ViewPatientModal
+                isOpen={modal === 'view'}
+                onClose={closeModal}
+                patient={selectedPatient}
+                onBookAppointment={bookAppointment}
+                onAddTreatment={addTreatment}
+            />
 
             <Modal
                 open={modal === 'delete' && Boolean(selectedPatient)}

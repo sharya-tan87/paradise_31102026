@@ -5,6 +5,15 @@ import useSession from '../utils/useSession'
 import * as api from '../services/api'
 import AdminToolsPage from './AdminToolsPage'
 
+// The row "More actions" menu is anchored with Floating UI, which observes element sizes (absent in jsdom).
+if (!globalThis.ResizeObserver) {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
+
 vi.mock('../utils/useSession', () => ({ default: vi.fn() }))
 vi.mock('../components/DashboardLayout', () => ({ default: ({ children }) => <div>{children}</div> }))
 // The real modal loads services and profiles; here it only needs to report a successful save.
@@ -34,7 +43,32 @@ const LONG_FLOW_TIMEOUT = 60000
 
 // Desktop table and mobile cards both render in jsdom; scope queries to the table row.
 const rowFor = (username) => screen.getAllByRole('row').find((row) => within(row).queryByText(username))
-const actionNames = (username) => within(rowFor(username)).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
+const moreButton = (username) => within(rowFor(username)).queryByRole('button', { name: `${i18n.t('adminTools.actions.more')}: ${username}` })
+
+// Edit stays visible; every other action sits in the row's "More actions" menu (rendered in a portal).
+const openMoreMenu = async (username) => {
+  fireEvent.click(moreButton(username))
+  return screen.findByRole('menu')
+}
+const closeMoreMenu = async () => {
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+}
+const actionNames = async (username) => {
+  const visible = within(rowFor(username)).getAllByRole('button')
+    .filter((b) => b !== moreButton(username))
+    .map((b) => b.getAttribute('aria-label'))
+  if (!moreButton(username)) return visible
+  const menu = await openMoreMenu(username)
+  const items = within(menu).getAllByRole('menuitem').map((item) => item.getAttribute('aria-label'))
+  await closeMoreMenu()
+  return [...visible, ...items]
+}
+const chooseMenuAction = async (username, name) => {
+  const menu = await openMoreMenu(username)
+  fireEvent.click(within(menu).getByRole('menuitem', { name }))
+}
+const expectNotice = (text) => waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(text))
 
 describe('AdminToolsPage', () => {
   beforeEach(async () => {
@@ -48,16 +82,18 @@ describe('AdminToolsPage', () => {
     render(<AdminToolsPage />)
     await screen.findAllByText('dr.a')
 
-    const own = actionNames('owner')
+    const own = await actionNames('owner')
     expect(own).toContain(`${i18n.t('adminTools.actions.edit')}: owner`)
     ;['resetPassword', 'deactivate', 'delete'].forEach((action) => {
       expect(own).not.toContain(`${i18n.t(`adminTools.actions.${action}`)}: owner`)
     })
 
-    const other = actionNames('dr.a')
+    const other = await actionNames('dr.a')
     ;['resetPassword', 'deactivate', 'delete'].forEach((action) => {
       expect(other).toContain(`${i18n.t(`adminTools.actions.${action}`)}: dr.a`)
     })
+    // Delete is the last item of the menu
+    expect(other.at(-1)).toBe(`${i18n.t('adminTools.actions.delete')}: dr.a`)
   })
 
   it('shows a visible error with retry when the user list fails to load', async () => {
@@ -73,10 +109,10 @@ describe('AdminToolsPage', () => {
     render(<AdminToolsPage />)
     await screen.findAllByText('dr.a')
 
-    fireEvent.click(within(rowFor('dr.a')).getByRole('button', { name: `${i18n.t('dentistProfile.editProfile')}: dr.a` }))
-    fireEvent.click(screen.getByRole('button', { name: 'save-dentist-profile' }))
+    await chooseMenuAction('dr.a', `${i18n.t('dentistProfile.editProfile')}: dr.a`)
+    fireEvent.click(await screen.findByRole('button', { name: 'save-dentist-profile' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent(i18n.t('adminTools.messages.profileSaved', { username: 'dr.a' }))
+    await expectNotice(i18n.t('adminTools.messages.profileSaved', { username: 'dr.a' }))
   })
 
   it('updates the stored session after the admin edits their own name', async () => {
@@ -118,9 +154,9 @@ describe('AdminToolsPage', () => {
       const roleFilter = screen.getByLabelText(i18n.t('adminTools.filters.role'))
       expect(within(roleFilter).getAllByRole('option').map((o) => o.value)).toEqual(['all', 'dentist', 'staff', 'patient'])
 
-      expect(actionNames('front.desk')).toEqual([label('edit', 'front.desk'), label('resetPassword', 'front.desk'), label('deactivate', 'front.desk')])
-      expect(actionNames('gone')).toContain(label('activate', 'gone'))
-      expect(actionNames('locked.out')).not.toContain(label('unlock', 'locked.out'))
+      expect(await actionNames('front.desk')).toEqual([label('edit', 'front.desk'), label('resetPassword', 'front.desk'), label('deactivate', 'front.desk')])
+      expect(await actionNames('gone')).toContain(label('activate', 'gone'))
+      expect(await actionNames('locked.out')).not.toContain(label('unlock', 'locked.out'))
 
       fireEvent.click(screen.getByRole('button', { name: i18n.t('adminTools.addUser') }))
       const dialog = await screen.findByRole('dialog')
@@ -153,7 +189,7 @@ describe('AdminToolsPage', () => {
       await waitFor(() => expect(api.createAdminUser).toHaveBeenCalledWith({
         username: 'QA-new', email: 'qa-new@example.com', password: 'Passw0rdQA', role: 'staff', firstName: null, lastName: null,
       }))
-      expect(await screen.findByRole('status')).toHaveTextContent(i18n.t('adminTools.messages.created', { username: 'QA-new' }))
+      await expectNotice(i18n.t('adminTools.messages.created', { username: 'QA-new' }))
       await waitFor(() => expect(api.getAdminUsers).toHaveBeenCalledTimes(2))
     })
 
@@ -203,20 +239,20 @@ describe('AdminToolsPage', () => {
       render(<AdminToolsPage />)
       await screen.findAllByText('front.desk')
 
-      fireEvent.click(within(rowFor('front.desk')).getByRole('button', { name: label('deactivate', 'front.desk') }))
+      await chooseMenuAction('front.desk', label('deactivate', 'front.desk'))
       fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: i18n.t('adminTools.modal.deactivate') }))
       await waitFor(() => expect(api.deactivateAdminUser).toHaveBeenCalledWith('staff-1'))
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
       await screen.findAllByText('gone')
-      fireEvent.click(within(rowFor('gone')).getByRole('button', { name: label('activate', 'gone') }))
+      await chooseMenuAction('gone', label('activate', 'gone'))
       fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: i18n.t('adminTools.modal.activate') }))
       await waitFor(() => expect(api.activateAdminUser).toHaveBeenCalledWith('staff-3'))
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
       await screen.findAllByText('locked.out')
       const loads = api.getAdminUsers.mock.calls.length
-      fireEvent.click(within(rowFor('locked.out')).getByRole('button', { name: label('resetPassword', 'locked.out') }))
+      await chooseMenuAction('locked.out', label('resetPassword', 'locked.out'))
       const dialog = await screen.findByRole('dialog')
       fireEvent.click(within(dialog).getByRole('button', { name: i18n.t('adminTools.resetPassword.generate') }))
       expect(await within(dialog).findByText('Tmp-Pass-123')).toBeInTheDocument()
@@ -231,7 +267,7 @@ describe('AdminToolsPage', () => {
       render(<AdminToolsPage />)
       await screen.findAllByText('front.desk')
 
-      fireEvent.click(within(rowFor('front.desk')).getByRole('button', { name: label('deactivate', 'front.desk') }))
+      await chooseMenuAction('front.desk', label('deactivate', 'front.desk'))
       const dialog = await screen.findByRole('dialog')
       fireEvent.click(within(dialog).getByRole('button', { name: i18n.t('adminTools.modal.deactivate') }))
       expect(await within(dialog).findByRole('alert')).toHaveTextContent('You are not allowed to deactivate this user')
@@ -252,11 +288,11 @@ describe('AdminToolsPage', () => {
     await screen.findAllByText('dr.locked')
 
     const unlock = `${i18n.t('adminTools.actions.unlock')}: dr.locked`
-    expect(actionNames('dr.a')).not.toContain(`${i18n.t('adminTools.actions.unlock')}: dr.a`)
-    fireEvent.click(within(rowFor('dr.locked')).getByRole('button', { name: unlock }))
+    expect(await actionNames('dr.a')).not.toContain(`${i18n.t('adminTools.actions.unlock')}: dr.a`)
+    await chooseMenuAction('dr.locked', unlock)
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: i18n.t('adminTools.modal.unlock') }))
 
     await waitFor(() => expect(api.unlockAdminUser).toHaveBeenCalledWith('dent-2'))
-    expect(await screen.findByRole('status')).toHaveTextContent(i18n.t('adminTools.messages.unlocked', { username: 'dr.locked' }))
+    await expectNotice(i18n.t('adminTools.messages.unlocked', { username: 'dr.locked' }))
   })
 })

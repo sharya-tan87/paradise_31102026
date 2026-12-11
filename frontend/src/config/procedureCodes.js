@@ -1,17 +1,50 @@
-export const PROCEDURE_CODES = [
-    { code: 'D0120', label: 'Periodic Oral Evaluation', price: 500 },
-    { code: 'D1110', label: 'Prophylaxis (Adult)', price: 800 },
-    { code: 'D2140', label: 'Amalgam Filling - 1 Surface', price: 1200 },
-    { code: 'D2150', label: 'Composite Filling - 1 Surface', price: 1500 },
-    { code: 'D2750', label: 'Crown - Porcelain', price: 8000 },
-    { code: 'D7140', label: 'Extraction, Erupted Tooth', price: 1500 },
-    { code: 'D0140', label: 'Limited Oral Evaluation', price: 400 },
-    { code: 'D0220', label: 'Intraoral - Periapical First Image', price: 200 },
-    { code: 'D0272', label: 'Bitewings - Two Images', price: 400 },
-    { code: 'D1206', label: 'Topical Application of Fluoride Varnish', price: 300 },
-    { code: 'D1351', label: 'Sealant - Per Tooth', price: 500 },
-    { code: 'D3310', label: 'Endodontic Therapy, Anterior Tooth', price: 5000 },
-    { code: 'D3320', label: 'Endodontic Therapy, Bicuspid Tooth', price: 7000 },
-    { code: 'D3330', label: 'Endodontic Therapy, Molar', price: 9000 },
-    { code: 'D4341', label: 'Periodontal Scaling and Root Planing', price: 2000 }
-];
+/**
+ * Pure helpers for the clinic's procedure list. The list itself (codes, names, prices) is NOT
+ * kept in code: the clinic maintains it on Service Management > Procedures and the app reads it
+ * from GET /api/procedures (see utils/useProcedures.js). Every helper takes the list as its
+ * first argument.
+ *
+ * A procedure has:
+ *   label           English clinical (CDT-style) name, shown to staff
+ *   labelTh         Thai clinical name, shown to staff using the Thai interface
+ *   patientLabel    plain-language English name, shown to patients (portal)
+ *   patientLabelTh  plain-language Thai name, shown to patients (portal)
+ * getProcedureLabel / getPatientProcedureLabel fall back to the English `label`, then to the
+ * code itself, so an unknown (or since-removed) code is still shown as something.
+ */
+
+const isThai = (language) => String(language || '').toLowerCase().startsWith('th');
+
+const normalise = (code) => String(code ?? '').trim().toUpperCase();
+
+/** The entry for `code` (case and surrounding spaces ignored) in `procedures`, or undefined. */
+export const findProcedure = (procedures, code) => {
+  const wanted = normalise(code);
+  return wanted ? (procedures || []).find((procedure) => normalise(procedure.code) === wanted) : undefined;
+};
+
+const unknownLabel = (code) => (code === null || code === undefined ? '' : String(code));
+
+/**
+ * Clinical name of a procedure for staff screens: Thai when `language` is Thai and a Thai name
+ * exists, otherwise the English `label`; an unknown code is returned as-is.
+ */
+export const getProcedureLabel = (procedures, code, language = 'en') => {
+  const procedure = findProcedure(procedures, code);
+  if (!procedure) return unknownLabel(code);
+  return (isThai(language) && procedure.labelTh) || procedure.label;
+};
+
+/**
+ * Plain-language name of a procedure for patients: patientLabelTh / patientLabel, then the
+ * clinical name in the same language, then the English `label`; an unknown code is returned as-is.
+ */
+export const getPatientProcedureLabel = (procedures, code, language = 'en') => {
+  const procedure = findProcedure(procedures, code);
+  if (!procedure) return unknownLabel(code);
+  if (isThai(language)) return procedure.patientLabelTh || procedure.labelTh || procedure.label;
+  return procedure.patientLabel || procedure.label;
+};
+
+/** Standard price of a procedure as a number (0 when unknown). */
+export const getProcedurePrice = (procedures, code) => Number(findProcedure(procedures, code)?.price) || 0;

@@ -185,7 +185,7 @@ describe('every error code has a Thai and an English translation', () => {
                 .replace(/const (ACTIONS|ENTITY_TYPES)[\s\S]*?\]\);/g, '');
             for (const match of source.matchAll(LITERAL)) {
                 // SQL function names and multer's internal error keys are not API codes.
-                if (/^(DATE_FORMAT|CONVERT_TZ|LIMIT_[A-Z_]+)$/.test(match[1])) continue;
+                if (/^(DATE_FORMAT|CONVERT_TZ|JSON_CONTAINS|LIMIT_[A-Z_]+)$/.test(match[1])) continue;
                 if (!/^(LOGIN_SUCCESS|LOGIN_FAILURE|LOGOUT_ALL|PASSWORD_CHANGE|PASSWORD_RESET|ROLE_CHANGE|STATUS_TOGGLE|PAYMENT_RECORDED|REPORT_GENERATED)$/.test(match[1])) {
                     codes.add(match[1]);
                 }

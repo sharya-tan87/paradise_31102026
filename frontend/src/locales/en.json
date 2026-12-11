@@ -7,8 +7,8 @@
         "contact": "Contact",
         "login": "Login",
         "logout": "Logout",
-        "bookAppointment": "Book Appointment",
-        "switchToThai": "Switch to Thai",
+        "bookAppointment": "Appointment",
+        "switchToThai": "Switch to Thai (ไทย)",
         "switchToEnglish": "Switch to English",
         "profileMenu": "Account menu",
         "toggleMenu": "Toggle navigation menu"
@@ -16,12 +16,12 @@
     "appointmentForm": {
         "editTitle": "Edit Appointment",
         "newTitle": "New Appointment",
-        "patientLabel": "Patient *",
+        "patientLabel": "Patient",
         "searchPlaceholder": "Search patient by Name or HN...",
-        "dateLabel": "Date *",
-        "startLabel": "Start *",
-        "endLabel": "End *",
-        "serviceTypeLabel": "Service Type *",
+        "dateLabel": "Date",
+        "startLabel": "Start",
+        "endLabel": "End",
+        "serviceTypeLabel": "Service Type",
         "selectServicePlaceholder": "Select Service",
         "dentistLabel": "Dentist",
         "anyDentist": "Any Available Dentist",
@@ -51,7 +51,7 @@
         "title_part2": "is Our",
         "title_part3": "Priority",
         "description": "Experience exceptional dental care in a modern, comfortable environment. Our expert team is dedicated to providing you with the highest quality service.",
-        "cta_primary": "Book Appointment",
+        "cta_primary": "Appointment",
         "cta_secondary": "Consult via Line",
         "trust_1": "Advanced Equipment",
         "trust_2": "Specialist Dentists",
@@ -156,8 +156,8 @@
             },
             "cta": {
                 "title": "Ready to turn fear into confidence?",
-                "subtitle": "Book a dental check-up with us. Start your journey to a bright and confident smile.",
-                "button": "Book Consultation"
+                "subtitle": "Request a dental check-up with us. Start your journey to a bright and confident smile.",
+                "button": "Appointment"
             }
         }
     },
@@ -167,11 +167,11 @@
             "title_part1": "Our",
             "title_part2": "Dental Services",
             "description": "Comprehensive, world-class dental care tailored to your unique needs using the latest technology.",
-            "cta_primary": "Book Appointment",
+            "cta_primary": "Appointment",
             "cta_secondary": "View Treatments",
-            "trust_1": "General",
-            "trust_2": "Cosmetic",
-            "trust_3": "Surgical"
+            "trust_1": "Social Security accepted",
+            "trust_2": "Costs explained before treatment",
+            "trust_3": "Open Tue–Sun, 10:00–20:00"
         },
         "title": "Complete Smile Care Services",
         "subtitle": "Comprehensive dental care for your beautiful smile",
@@ -211,60 +211,21 @@
             "title": "Pediatric Dentistry",
             "desc": "Gentle, fun dental care designed specifically for children."
         },
-        "view_all": "View All Services"
+        "view_all": "View All Services",
+        "learn_more": "Learn more"
     },
     "pricing": {
         "title": "Start Your Dental Care Today... Choose Your Package",
-        "subtitle": "Online booking system - convenient, no waiting required!",
-        "health": {
-            "badge": "Health Package",
-            "title": "General Oral Health Care",
-            "items": "Scaling + Polishing + Check-up",
-            "price": "Special Price",
-            "priceAmount": "2,990"
-        },
-        "orthodontics": {
-            "badge": "New Smile Package",
-            "title": "Orthodontics (Braces)",
-            "items": "Initial Braces Installation",
-            "price": "Starting from",
-            "priceAmount": "15,990",
-            "includes": "Free! X-Ray + Impression + Photos",
-            "limit": "Only 10 cases per month"
-        },
-        "whitening": {
-            "badge": "Bright Package",
-            "title": "Teeth Whitening",
-            "items": "Teeth Whitening (Cool Light/Zoom)",
-            "price": "Special",
-            "details": "Whiter teeth after treatment",
-            "discount": "Special Discount 20%"
-        }
+        "subtitle": "Send an appointment request online at any time. Our team will contact you to confirm.",
+        "loading": "Loading packages..."
     },
     "reviews": {
         "title": "Trusted by Real Patients",
         "subtitle": "Transformation stories from our patients",
         "testimonials": {
-            "title": "Patient Reviews",
-            "review1": {
-                "name": "Somying K.",
-                "service": "Clear Aligners",
-                "text": "Very gentle dentist, no pain at all. Clean clinic, great atmosphere, lovely staff. Highly recommend!",
-                "rating": 5
-            },
-            "review2": {
-                "name": "Wittaya S.",
-                "service": "Dental Implants",
-                "text": "Beautiful modern clinic with complete equipment. Doctor gave excellent consultation and clear explanations.",
-                "rating": 5
-            },
-            "review3": {
-                "name": "Napassorn P.",
-                "service": "Teeth Whitening",
-                "text": "Teeth really got whiter, clear results. Affordable price, great value. Excellent service.",
-                "rating": 5
-            }
+            "title": "Patient Reviews"
         },
+        "loading": "Loading reviews...",
         "ratingLabel": "Rated {{rating}} out of 5"
     },
     "contact": {
@@ -278,14 +239,10 @@
         "location": "Location",
         "hours": "Office Hours",
         "parking": "Parking Available",
-        "parking_desc": "Free parking available in building basement. Entrance on Soi 15.",
-        "monday_friday": "Monday - Friday",
-        "saturday": "Saturday",
-        "sunday": "Sunday",
         "closed": "Closed",
-        "cta_title": "Ready to book your appointment?",
-        "cta_subtitle": "Schedule your visit today and experience premium dental care.",
-        "cta_button": "Book Appointment",
+        "cta_title": "Ready to request an appointment?",
+        "cta_subtitle": "Send a request today and our team will contact you to confirm.",
+        "cta_button": "Appointment",
         "address_title": "Address",
         "call_now": "Call Us Now",
         "open_tue_sun": "Tuesday - Sunday",
@@ -295,7 +252,9 @@
         "address_line1": "63/1-2 Soi 4, Thetsaban 3 Rd.,",
         "address_line2": "Thang Kwian, Klaeng District,",
         "address_line3": "Rayong 21110",
-        "map_title": "Map showing the location of Paradise Dental Clinic"
+        "map_title": "Map showing the location of Paradise Dental Clinic",
+        "open_in_maps": "Open in Google Maps / get directions",
+        "opens_new_tab": "(opens in a new tab)"
     },
     "footer": {
         "about_title": "About Us",
@@ -307,7 +266,7 @@
             "about": "About",
             "blog": "Blog",
             "contact": "Contact",
-            "booking": "Booking"
+            "booking": "Appointment"
         },
         "contact_title": "Contact Us",
         "address": "63/1-2 Soi 4, Thetsaban 3 Rd., Thang Kwian, Klaeng, Rayong 21110",
@@ -322,15 +281,18 @@
         "terms": "Terms of Service"
     },
     "booking": {
-        "title": "Book Your Appointment",
+        "title": "Request an Appointment",
         "subtitle": "Fill out the form below and we will get back to you to confirm your appointment.",
+        "helpLine": "Need help? Call <phoneLink>{{phone}}</phoneLink> or <lineLink>chat on LINE</lineLink>",
         "form": {
+            "requiredLegend": "Fields marked * are required",
             "name": "Full Name",
             "namePlaceholder": "Enter your name",
             "phone": "Phone Number",
-            "phonePlaceholder": "02-123-4567",
+            "phonePlaceholder": "081-234-5678",
             "email": "Email Address",
             "emailPlaceholder": "Enter your email",
+            "emailHint": "So the clinic can contact you about this request.",
             "date": "Preferred Date",
             "time": "Preferred Time",
             "timePlaceholder": "Select time",
@@ -340,6 +302,8 @@
             "servicesLoading": "Loading services...",
             "notes": "Additional Notes (Optional)",
             "notesPlaceholder": "Any specific concerns or requests?",
+            "consent": "I agree to the clinic collecting and using the information in this form to arrange my appointment, as described in the <privacyLink>Privacy Policy</privacyLink>.",
+            "opensInNewTab": "(opens in a new tab)",
             "submit": "Request Appointment",
             "submitting": "Submitting...",
             "success": "Appointment Request Sent!",
@@ -347,8 +311,14 @@
         },
         "successPage": {
             "title": "Appointment Request Received!",
+            "lastRequestTitle": "Your last appointment request",
             "subTitle": "Thank you for choosing Paradise Dental",
             "reference": "Reference Number",
+            "keepReference": "Keep this code. You need it, with your phone number, to check the status of your request.",
+            "copyReference": "Copy reference",
+            "copied": "Reference number copied",
+            "copyFailed": "Could not copy. Please write the code down.",
+            "backToAccount": "Back to My Account",
             "summaryTitle": "Appointment Summary",
             "name": "Name",
             "date": "Preferred Date",
@@ -369,7 +339,7 @@
         "errors": {
             "required": "This field is required",
             "email": "Invalid email address",
-            "phone": "Invalid phone format (e.g., 02-123-4567)",
+            "phone": "Invalid phone format (e.g., 081-234-5678)",
             "date": "Date cannot be in the past",
             "nameMin": "Name must be at least 2 characters",
             "nameMax": "Name cannot exceed 100 characters",
@@ -380,6 +350,7 @@
             "timeInvalid": "Please choose a time from the list",
             "serviceInvalid": "Please choose a service from the list",
             "notesMax": "Notes cannot exceed {{max}} characters",
+            "consentRequired": "Please tick this box to agree before sending your request",
             "submitTitle": "Your request could not be sent",
             "submitFallback": "Something went wrong. Please try again."
         }
@@ -397,7 +368,7 @@
         "comingSoonDesc": "Charts, daily summaries, and quick actions will appear here.",
         "nav": {
             "dashboard": "Dashboard",
-            "queue": "Queue Management",
+            "queue": "Booking requests",
             "patients": "Patient Records",
             "calendar": "Calendar",
             "appointmentSchedule": "Appointment Schedule",
@@ -408,7 +379,13 @@
             "services": "Service Management",
             "admin": "Admin Tools",
             "auditLog": "Audit log",
+            "siteContent": "Website content",
             "soon": "SOON"
+        },
+        "navGroup": {
+            "clinic": "Clinic",
+            "finance": "Finance",
+            "management": "Management"
         },
         "role": {
             "admin": "Admin",
@@ -514,7 +491,8 @@
             "unlock": "Unlock",
             "deactivate": "Deactivate User",
             "activate": "Activate",
-            "delete": "Delete"
+            "delete": "Delete",
+            "more": "More actions"
         },
         "modal": {
             "deactivateTitle": "Deactivate User?",
@@ -594,9 +572,9 @@
         }
     },
     "queueDashboard": {
-        "title": "Queue Management",
-        "header": "Queue Management",
-        "subtitle": "Manage incoming requests and walk-in patients",
+        "title": "Booking requests",
+        "header": "Booking requests",
+        "subtitle": "Online and phone booking requests waiting to be confirmed. Walk-ins are booked and checked in straight away.",
         "filterLabel": "Filter by status",
         "loading": "Loading requests...",
         "loadFailed": "Appointment requests could not be loaded",
@@ -850,6 +828,130 @@
             "durationRange": "Duration must be a whole number of minutes between 5 and 480.",
             "sortOrderRange": "Sort order must be a whole number between 0 and 10,000.",
             "tooLong": "Use at most {{max}} characters."
+        },
+        "tabs": {
+            "label": "Sections",
+            "services": "Services",
+            "procedures": "Procedures",
+            "settings": "Settings"
+        },
+        "settings": {
+            "title": "Tooth numbering system",
+            "intro": "Choose how tooth numbers are shown and entered everywhere: treatment records, patient history and the patient portal.",
+            "safety": "Changing this never alters saved records. Each tooth is stored one way only; just the number shown for it changes, and every number is shown with the name of its system.",
+            "scope": "Permanent teeth only. Primary (baby) teeth are not supported yet.",
+            "current": "In use now",
+            "use": "Use this system",
+            "useNamed": "Use the {{system}}",
+            "readOnly": "Only managers and administrators can change this setting.",
+            "loading": "Loading settings…",
+            "loadFailed": "The current setting could not be loaded.",
+            "retry": "Try again",
+            "options": {
+                "universal": {
+                    "description": "Numbers 1 to 32, from the upper right third molar (1) round to the lower right third molar (32). Common in the United States."
+                },
+                "fdi": {
+                    "description": "Two digits: the first is the quadrant (1 upper right, 2 upper left, 3 lower left, 4 lower right), the second is the tooth counted from the midline (1–8). The international standard, widely used in Thailand."
+                }
+            },
+            "preview": {
+                "title": "How a tooth is shown",
+                "teeth": {
+                    "upperRightCentral": "Upper right central incisor",
+                    "lowerLeftFirstMolar": "Lower left first molar"
+                }
+            },
+            "confirm": {
+                "title": "Change the tooth numbering system?",
+                "body": "All staff and patients will see tooth numbers in the {{to}} instead of the {{from}}.",
+                "example": "For example, the {{tooth}}, shown today as {{from}}, will be shown as {{to}}.",
+                "records": "Saved records are not altered.",
+                "tell": "Tell the team before switching, so that nobody reads a number in the old system. Screens left open on other devices can keep the old system for up to 5 minutes; every number is labelled with its system.",
+                "action": "Change to {{system}}"
+            },
+            "success": "Tooth numbers are now shown in the {{system}}.",
+            "error": {
+                "saveFailed": "The setting could not be saved."
+            }
+        },
+        "procedures": {
+            "title": "Procedures",
+            "subtitle": "Procedure names and prices offered on treatment records and invoices. The clinic team maintains this list.",
+            "add": "Add Procedure",
+            "searchPlaceholder": "Search by code or name...",
+            "search": "Search",
+            "filter": "Filter",
+            "noProcedures": "No procedures found",
+            "noProceduresDesc": "Add a procedure or adjust your search.",
+            "loading": "Loading procedures",
+            "priceNote": "A new price applies to treatments created from now on. Treatments already recorded keep their cost.",
+            "table": {
+                "code": "Code",
+                "name": "Procedure Name",
+                "patientName": "Patient-friendly name",
+                "price": "Price",
+                "status": "Status",
+                "order": "Order",
+                "actions": "Actions"
+            },
+            "status": {
+                "active": "Active",
+                "inactive": "Inactive"
+            },
+            "actions": {
+                "edit": "Edit",
+                "activate": "Activate",
+                "deactivate": "Deactivate",
+                "moveUp": "Move up",
+                "moveDown": "Move down"
+            },
+            "form": {
+                "code": "Procedure Code",
+                "codeHint": "Letters, numbers, dot, dash or underscore, up to 20 characters.",
+                "label": "Name (English)",
+                "labelTh": "Name (Thai)",
+                "patientLabel": "Patient-friendly name (English)",
+                "patientLabelTh": "Patient-friendly name (Thai)",
+                "price": "Price (THB)",
+                "active": "Offered on new treatments",
+                "codePlaceholder": "e.g. D1110",
+                "labelPlaceholder": "e.g. Prophylaxis (Adult)",
+                "labelThPlaceholder": "เช่น ขูดหินปูนและขัดฟัน (ผู้ใหญ่)",
+                "patientLabelPlaceholder": "e.g. Scale and clean",
+                "patientLabelThPlaceholder": "เช่น ขูดหินปูน"
+            },
+            "modal": {
+                "createTitle": "Add New Procedure",
+                "editTitle": "Edit Procedure",
+                "cancel": "Cancel",
+                "create": "Add Procedure",
+                "save": "Save Changes"
+            },
+            "success": {
+                "created": "Procedure added",
+                "updated": "Procedure updated",
+                "activated": "Procedure activated",
+                "deactivated": "Procedure deactivated",
+                "reordered": "Order saved"
+            },
+            "error": {
+                "loadFailed": "Failed to load procedures",
+                "saveFailed": "Failed to save procedure",
+                "toggleFailed": "Failed to change procedure status",
+                "reorderFailed": "Failed to save the order",
+                "codeTaken": "Another procedure already uses this code. Choose a different code.",
+                "codeInUse": "Treatment records already use this code, so it cannot be changed. Deactivate this procedure and add a new one instead."
+            },
+            "validation": {
+                "codeRequired": "Enter the procedure code.",
+                "codeFormat": "Use letters, numbers, dot, dash or underscore (up to 20 characters).",
+                "labelRequired": "Enter the procedure name.",
+                "priceRequired": "Enter the price.",
+                "priceInvalid": "Enter a price between 0 and 99,999,999.99.",
+                "priceCents": "Use at most 2 decimal places.",
+                "tooLong": "Use at most {{max}} characters."
+            }
         }
     },
     "dentistProfile": {
@@ -917,13 +1019,71 @@
         "metricsFailed": "Today's figures could not be loaded",
         "profileFailed": "Your dentist profile could not be loaded"
     },
+    "clinicalFlow": {
+        "requiredNote": "Fields marked * are required.",
+        "visit": {
+            "checkIn": "Check in",
+            "start": "Start treatment",
+            "complete": "Complete visit",
+            "checkInLabel": "Check in {{name}}",
+            "startLabel": "Start treatment for {{name}}",
+            "completeLabel": "Complete the visit of {{name}}",
+            "openChart": "Open chart",
+            "openChartLabel": "Open the chart of {{name}}",
+            "updating": "Updating...",
+            "checkedIn": "{{name}} is checked in.",
+            "started": "Treatment started for {{name}}.",
+            "completed": "Visit completed for {{name}}.",
+            "updateFailed": "The visit status could not be updated"
+        },
+        "treatment": {
+            "saved": "Treatment saved for {{name}}.",
+            "updated": "Treatment record updated.",
+            "markCompleted": "Mark visit completed",
+            "linkedVisit": "Today's appointment at {{time}}",
+            "allergyAlert": "Allergy alert",
+            "queueHint": "Check in, start and complete today's visits here. Select a patient to open their chart."
+        },
+        "appointment": {
+            "created": "Appointment booked for {{name}} on {{date}} at {{time}}.",
+            "updated": "Appointment for {{name}} updated.",
+            "deleted": "Appointment deleted.",
+            "moved": "Moved {{name}} to {{date}} at {{time}}.",
+            "undo": "Undo",
+            "undone": "The move was undone.",
+            "legend": "Status colours",
+            "noPatients": "No patients found — register new",
+            "registerIntro": "Register the patient; the appointment details you entered are kept.",
+            "backToAppointment": "Back to appointment"
+        },
+        "walkIn": {
+            "submitToday": "Book and check in",
+            "submitLater": "Book appointment",
+            "checkedIn": "{{name}} is checked in for {{time}} today.",
+            "booked": "Appointment booked for {{name}} on {{date}} at {{time}}."
+        },
+        "patient": {
+            "registered": "{{name}} is registered with HN {{hn}}.",
+            "updated": "Patient record for {{name}} updated.",
+            "bookAppointment": "Book appointment",
+            "addTreatment": "Add treatment",
+            "bookLabel": "Book an appointment for {{name}}",
+            "addTreatmentLabel": "Add a treatment for {{name}}"
+        },
+        "dashboard": {
+            "openTodaysQueue": "Open today's queue",
+            "bookingRequests": "Booking requests",
+            "walkIn": "Walk-in"
+        }
+    },
     "common": {
         "confirm": "Confirm",
         "cancel": "Cancel",
         "save": "Save",
         "checkIn": "Check In",
         "print": "Print",
-        "bookNow": "Book Now"
+        "bookNow": "Appointment",
+        "requiredNote": "Fields marked * are required"
     },
     "dentistAppointments": {
         "title": "My Appointments",
@@ -953,7 +1113,7 @@
         "call": "Call",
         "status": {
             "scheduled": "Scheduled",
-            "confirmed": "Confirmed",
+            "confirmed": "Checked in",
             "inProgress": "In Progress",
             "completed": "Completed",
             "cancelled": "Cancelled",
@@ -1024,6 +1184,32 @@
             "emailInvalid": "Invalid email address"
         }
     },
+    "toothNumbering": {
+        "short": {
+            "universal": "Universal",
+            "fdi": "FDI"
+        },
+        "name": {
+            "universal": "Universal system (1–32)",
+            "fdi": "FDI two-digit system (11–48)"
+        },
+        "tooth": "Tooth {{number}} ({{system}})",
+        "list": "{{teeth}} ({{system}})",
+        "unrecognised": "{{value}} (unrecognised number)",
+        "picker": {
+            "system": "Tooth numbering: {{system}}",
+            "orientation": "Shown as you face the patient: the patient's right side is on the left.",
+            "loading": "Loading the tooth chart…",
+            "selected": "Selected: {{teeth}}",
+            "noneSelected": "No teeth selected",
+            "quadrants": {
+                "upperRight": "Upper right",
+                "upperLeft": "Upper left",
+                "lowerRight": "Lower right",
+                "lowerLeft": "Lower left"
+            }
+        }
+    },
     "treatmentForm": {
         "newTitle": "New Treatment Record",
         "editTitle": "Edit Treatment",
@@ -1057,7 +1243,11 @@
             "costInvalid": "Enter a valid amount",
             "costNegative": "Cost cannot be negative",
             "tooLong": "This text is too long"
-        }
+        },
+        "proceduresLoading": "Loading procedures…",
+        "proceduresLoadFailed": "The procedure list could not be loaded.",
+        "proceduresRetry": "Try again",
+        "procedureInactive": "no longer offered"
     },
     "createRequest": {
         "title": "New Walk-in Appointment",
@@ -1205,7 +1395,7 @@
             "creating": "Creating...",
             "errorSelect": "Select at least one treatment.",
             "successTitle": "Invoice created",
-            "successDesc": "Total {{total}}. You can record a payment from the invoice list.",
+            "successDesc": "Total {{total}}. Take the payment now, or later from the invoice list.",
             "stepOf": "Step {{step}} of {{total}}",
             "noResults": "No patients match your search.",
             "treatmentFallback": "Treatment",
@@ -1267,7 +1457,8 @@
         "actions": {
             "view": "View invoice",
             "pay": "Record payment",
-            "receipt": "View receipt"
+            "receipt": "View receipt",
+            "takePayment": "Take payment now"
         },
         "errors": {
             "loadFailed": "Could not load invoices.",
@@ -1367,8 +1558,14 @@
             "newPatients": "New patients per month",
             "appointmentStatus": "Appointment status",
             "revenueSeries": "Revenue",
-            "newPatientsSeries": "New patients"
+            "newPatientsSeries": "New patients",
+            "dataTable": "{{chart}} (data table)",
+            "monthColumn": "Month",
+            "statusColumn": "Status",
+            "countColumn": "Appointments",
+            "shareColumn": "Share"
         },
+        "loading": "Loading {{item}}",
         "appointmentStatus": {
             "scheduled": "Scheduled",
             "confirmed": "Confirmed",
@@ -1748,7 +1945,12 @@
             "FIELD_INVALID_FORMAT": "{{field}} has an invalid format.",
             "FIELD_INVALID_URL": "{{field}} must be an http or https link.",
             "FIELD_INVALID_JSON": "{{field}} is not in a valid format.",
-            "FIELD_NOT_ALLOWED": "{{field}} cannot be changed here."
+            "FIELD_NOT_ALLOWED": "{{field}} cannot be changed here.",
+            "PROCEDURE_NOT_FOUND": "Procedure not found.",
+            "PROCEDURE_CODE_TAKEN": "A procedure with this code already exists.",
+            "PROMOTION_NOT_FOUND": "This promotion was not found. It may have been deleted.",
+            "TESTIMONIAL_NOT_FOUND": "This testimonial was not found. It may have been deleted.",
+            "PROCEDURE_CODE_IN_USE": "Treatment records already use this code, so it cannot be changed. Deactivate the procedure and add a new one instead."
         },
         "fieldNames": {
             "status": "Status",
@@ -1801,8 +2003,32 @@
             "basePrice": "price",
             "duration": "duration",
             "sortOrder": "display order",
+            "titleTh": "package name (Thai)",
+            "titleEn": "package name (English)",
+            "badgeTh": "badge (Thai)",
+            "badgeEn": "badge (English)",
+            "itemsTh": "included items (Thai)",
+            "itemsEn": "included items (English)",
+            "priceLabelTh": "text above the price (Thai)",
+            "priceLabelEn": "text above the price (English)",
+            "priceAmount": "package price",
+            "highlightTh": "highlight line (Thai)",
+            "highlightEn": "highlight line (English)",
+            "finePrintTh": "conditions or note (Thai)",
+            "finePrintEn": "conditions or note (English)",
+            "featured": "featured card",
+            "published": "published on the website",
+            "icon": "icon",
+            "authorNameTh": "display name (Thai)",
+            "authorNameEn": "display name (English)",
+            "serviceTh": "service received (Thai)",
+            "serviceEn": "service received (English)",
+            "quoteTh": "review text (Thai)",
+            "quoteEn": "review text (English)",
+            "rating": "star rating",
             "image": "image",
             "serviceIds": "services",
+            "toothNumbering": "tooth numbering system",
             "action": "action",
             "entityType": "record type",
             "page": "page",
@@ -1810,6 +2036,135 @@
             "token": "reset link",
             "requestId": "reference number",
             "confirmPassword": "password confirmation"
+        }
+    },
+    "websiteContent": {
+        "title": "Website content",
+        "subtitle": "Manage the promotional packages and patient testimonials shown on the website's home page. Visitors only see published entries, and a change reaches the website within about a minute.",
+        "tabs": {
+            "promotions": "Promotions",
+            "testimonials": "Testimonials"
+        },
+        "loading": "Loading...",
+        "englishNote": "English fields may be left empty; the English website then shows the Thai text.",
+        "status": {
+            "published": "Published",
+            "draft": "Draft (not on the website)"
+        },
+        "featuredTag": "Featured",
+        "noRating": "No stars",
+        "ratingValue": "{{rating}} stars",
+        "icons": {
+            "shield": "Shield (health care)",
+            "star": "Star",
+            "sparkles": "Sparkles (whitening)",
+            "heart": "Heart",
+            "smile": "Smile",
+            "gift": "Gift"
+        },
+        "actions": {
+            "edit": "Edit",
+            "publish": "Publish on the website",
+            "unpublish": "Unpublish",
+            "moveUp": "Move up",
+            "moveDown": "Move down",
+            "delete": "Delete"
+        },
+        "modal": {
+            "cancel": "Cancel",
+            "save": "Save",
+            "create": "Add"
+        },
+        "delete": {
+            "confirm": "Delete permanently",
+            "warning": "This entry will be deleted permanently and removed from the website. It cannot be restored. To hide it for now, use \"Unpublish\" instead."
+        },
+        "validation": {
+            "required": "Please fill in this field",
+            "tooLong": "Use at most {{max}} characters",
+            "tooManyLines": "Use at most {{max}} lines",
+            "priceInvalid": "Enter a price of 0 or more",
+            "priceCents": "Use at most 2 decimal places"
+        },
+        "error": {
+            "loadFailed": "Could not load the list",
+            "saveFailed": "Could not save. Please try again.",
+            "toggleFailed": "Could not change the published status. Please try again.",
+            "reorderFailed": "Could not change the order. Please try again.",
+            "deleteFailed": "Could not delete the entry. Please try again."
+        },
+        "promotions": {
+            "heading": "Promotions",
+            "description": "The package cards in the home page's pricing section, in the order the website shows them. Check that prices and conditions match what the clinic actually offers before publishing.",
+            "add": "Add promotion",
+            "empty": "No promotions yet",
+            "emptyDesc": "While no promotion is published, the home page does not show the packages section.",
+            "createTitle": "Add promotion",
+            "editTitle": "Edit promotion",
+            "deleteTitle": "Delete this promotion?",
+            "success": {
+                "created": "Promotion added",
+                "updated": "Promotion saved",
+                "published": "Promotion published on the website",
+                "unpublished": "Promotion unpublished",
+                "reordered": "Promotion order changed",
+                "deleted": "Promotion deleted"
+            },
+            "form": {
+                "titleTh": "Package name (Thai)",
+                "titleEn": "Package name (English)",
+                "badgeTh": "Badge (Thai)",
+                "badgeEn": "Badge (English)",
+                "itemsTh": "What is included (Thai)",
+                "itemsEn": "What is included (English)",
+                "priceLabelTh": "Text above the price (Thai)",
+                "priceLabelEn": "Text above the price (English)",
+                "priceAmount": "Price (baht)",
+                "icon": "Badge icon",
+                "highlightTh": "Highlight line (Thai)",
+                "highlightEn": "Highlight line (English)",
+                "finePrintTh": "Conditions or note (Thai)",
+                "finePrintEn": "Conditions or note (English)",
+                "featured": "Show as the featured card (darker border)",
+                "published": "Published on the website"
+            },
+            "hint": {
+                "items": "One item per line, up to 8 lines",
+                "priceAmount": "Leave empty to show no price",
+                "highlight": "For example \"20% off\". Shown in large type when no price is given.",
+                "finePrint": "For example a limited quantity or the promotion period. Shown as a small line under the price."
+            }
+        },
+        "testimonials": {
+            "heading": "Testimonials",
+            "description": "The reviews on the home page, in the order the website shows them. Publish only reviews from real patients who agreed to their name and words being used.",
+            "add": "Add testimonial",
+            "empty": "No testimonials yet",
+            "emptyDesc": "While no testimonial is published, the home page does not show the reviews section.",
+            "createTitle": "Add testimonial",
+            "editTitle": "Edit testimonial",
+            "deleteTitle": "Delete this testimonial?",
+            "success": {
+                "created": "Testimonial added",
+                "updated": "Testimonial saved",
+                "published": "Testimonial published on the website",
+                "unpublished": "Testimonial unpublished",
+                "reordered": "Testimonial order changed",
+                "deleted": "Testimonial deleted"
+            },
+            "form": {
+                "authorNameTh": "Display name (Thai)",
+                "authorNameEn": "Display name (English)",
+                "serviceTh": "Service received (Thai)",
+                "serviceEn": "Service received (English)",
+                "quoteTh": "Review text (Thai)",
+                "quoteEn": "Review text (English)",
+                "rating": "Star rating",
+                "published": "Published on the website"
+            },
+            "hint": {
+                "rating": "Choose one only if the patient actually gave a rating"
+            }
         }
     },
     "auditLog": {
@@ -1857,6 +2212,9 @@
             "user": "User account",
             "dentist_profile": "Dentist profile",
             "service": "Service",
+            "procedure": "Procedure",
+            "promotion": "Promotion (website)",
+            "testimonial": "Testimonial (website)",
             "expense": "Expense",
             "inventory_item": "Inventory item",
             "patient": "Patient",
@@ -1864,7 +2222,8 @@
             "report": "Report",
             "treatment": "Treatment",
             "appointment": "Appointment",
-            "appointment_request": "Appointment request"
+            "appointment_request": "Appointment request",
+            "clinic_setting": "Clinic setting"
         },
         "reasons": {
             "wrong_password": "wrong password",
@@ -1924,8 +2283,8 @@
         "password": "Password",
         "passwordPlaceholder": "Enter your password",
         "passwordRequired": "Password is required",
-        "showPassword": "Show password",
-        "hidePassword": "Hide password",
+        "showPassword": "Show {{field}}",
+        "hidePassword": "Hide {{field}}",
         "submit": "Sign In",
         "submitting": "Signing In...",
         "invalidCredentials": "Invalid username or password.",
@@ -2066,7 +2425,7 @@
             "service": "Service",
             "sentOn": "Sent on",
             "questions": "Questions? Call {{phone}}",
-            "bookAgain": "Book a new appointment"
+            "bookAgain": "Request a new appointment"
         },
         "links": {
             "footer": "Check request status",
@@ -2086,7 +2445,7 @@
         "pageTitle": "My Account",
         "welcome": "Welcome, {{name}}!",
         "subtitle": "Your appointments, treatment history and invoices in one place.",
-        "bookAppointment": "Book an appointment",
+        "bookAppointment": "Appointment",
         "loading": "Loading...",
         "profile": "My Profile",
         "profileLoadFailed": "Your profile could not be loaded",
@@ -2103,6 +2462,14 @@
             "body": "Once the clinic connects it, your appointments, treatment history and invoices will appear here. Booking requests you have sent are already listed below. Please contact the clinic to have your account connected.",
             "call": "Call {{phone}}"
         },
+        "contact": {
+            "changeOrCancel": "Need to change or cancel?",
+            "detailsIncorrect": "Details incorrect? Contact the clinic.",
+            "call": "Call {{phone}}",
+            "line": "Message us on LINE",
+            "opensInNewTab": "(opens in a new tab)"
+        },
+        "loadingRecords": "Loading your records...",
         "summary": {
             "balanceTitle": "Outstanding balance",
             "balanceNone": "Nothing to pay right now",
@@ -2118,7 +2485,12 @@
             "label": "My records",
             "appointments": "Appointments",
             "treatments": "Treatment history",
-            "invoices": "Invoices"
+            "invoices": "Invoices",
+            "short": {
+                "appointments": "Appointments",
+                "treatments": "Treatments",
+                "invoices": "Invoices"
+            }
         },
         "appointments": {
             "requests": "Awaiting confirmation",
@@ -2130,6 +2502,8 @@
             "empty": "You have no appointments or booking requests yet.",
             "dentist": "Dentist: {{name}}",
             "requestedOn": "Requested on {{date}}",
+            "bookAgain": "Request again",
+            "bookAgainContext": "{{service}}, {{date}}",
             "loadFailed": "Your appointments could not be loaded"
         },
         "treatments": {
@@ -2158,6 +2532,8 @@
             "noItems": "No item details.",
             "payments": "Payments",
             "noPayments": "No payments recorded yet.",
+            "howToPay": "Pay at the clinic front desk, or contact us for other payment options.",
+            "overdue": "Overdue",
             "loadFailed": "Your invoices could not be loaded"
         }
     },
@@ -2165,9 +2541,48 @@
         "home": "Dental Care in Klaeng, Rayong",
         "bookingSuccess": "Request Received"
     },
+    "status": {
+        "patient": {
+            "pending": "Awaiting confirmation",
+            "confirmed": "Confirmed"
+        }
+    },
+    "pageMeta": {
+        "home": {
+            "title": "Dental Clinic in Klaeng, Rayong, Open Sundays | Paradise Dental",
+            "description": "Dental clinic in Klaeng District, Rayong: scaling, fillings, extractions, wisdom tooth surgery, root canal treatment, braces and dental implants. Social Security accepted. Open Tuesday–Sunday 10:00–20:00. Book online."
+        },
+        "about": {
+            "title": "About Us, Our Dentists | Paradise Dental Clinic, Klaeng, Rayong",
+            "description": "Get to know Paradise Dental Clinic in Klaeng, Rayong: our mission, values and dentists. Dental care in a comfortable, friendly and modern setting, in Thai and English."
+        },
+        "services": {
+            "title": "Dental Services in Klaeng, Rayong: Scaling, Fillings, Braces, Implants",
+            "description": "Dental services in Klaeng: check-ups, scaling, fillings, extractions, wisdom tooth surgery, root canal treatment, crowns, dentures, dental implants, braces, whitening, veneers and children's dentistry."
+        },
+        "contact": {
+            "title": "Contact and Map | Paradise Dental Clinic, Thang Kwian, Klaeng",
+            "description": "63/1-2 Soi 4, Thetsaban 3 Rd., Thang Kwian, Klaeng District, Rayong 21110. Tel 088-665-1546. Open Tuesday–Sunday 10:00–20:00, closed Monday. Map, LINE or online booking."
+        },
+        "booking": {
+            "title": "Book a Dental Appointment Online in Klaeng, Rayong | Paradise Dental Clinic",
+            "description": "Send an appointment request online at any hour. Choose a day and time that suits you, including Sundays and evenings until 20:00. Our Klaeng, Rayong clinic will contact you to confirm."
+        },
+        "blog": {
+            "title": "Dental Articles: Does It Hurt, Healing Time, Cost | Paradise Dental, Klaeng",
+            "description": "Answers to common dental questions: scaling, fillings, extractions, wisdom teeth, crowns, implants, braces, veneers, dentures and children's dentistry. Does it hurt, how long does it take to heal, and how to look after yourself."
+        },
+        "privacy": {
+            "description": "Privacy policy of Paradise Dental Clinic: what personal data we collect through the website and at the clinic, why we use it, and your rights under Thailand's Personal Data Protection Act (PDPA)."
+        },
+        "terms": {
+            "description": "Terms for using the Paradise Dental Clinic website and online services, including appointment requests: an appointment exists only once the clinic contacts you to confirm."
+        }
+    },
     "dashboardLayout": {
         "openMenu": "Open menu",
-        "closeMenu": "Close menu"
+        "closeMenu": "Close menu",
+        "signedInAs": "Signed in as {{name}}"
     },
     "blog": {
         "title": "Articles",
@@ -2204,8 +2619,8 @@
         "retry": "Try again",
         "emptyArticle": "This article has no content yet.",
         "ctaTitle": "Ready for your check-up?",
-        "ctaText": "Book an appointment and our dentists will take care of you.",
-        "ctaButton": "Book an appointment",
+        "ctaText": "Send an appointment request and our dentists will take care of you.",
+        "ctaButton": "Appointment",
         "related": "More articles",
         "back": "Back to all articles"
     },
@@ -2213,7 +2628,7 @@
         "title": "Page not found",
         "message": "The page you are looking for may have been moved or no longer exists.",
         "home": "Back to home",
-        "booking": "Book an appointment"
+        "booking": "Appointment"
     },
     "legal": {
         "contactTitle": "Contact us",

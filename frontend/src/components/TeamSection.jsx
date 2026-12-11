@@ -3,10 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { User } from 'lucide-react';
 import { getPublicDentists } from '../services/api';
 import { assetUrl, personName } from './clinical/format';
+import { useIsStaticSnapshot } from '../utils/useStaticFirstRender';
+import { getSiteSnapshot } from '../content/siteSnapshot';
 
 // Doctors shown in the public "Meet our team" section. The API already limits
 // the list to doctors (dentists, plus managers/owners who are doctors) and
 // sorts it; this component only renders what it gets back.
+//
+// Build-time snapshot (content/siteSnapshot.js): when the build could read the doctors, they are in the
+// prerendered HTML and in the first client render, and stay on screen if the live request fails. A live
+// answer replaces them (an empty live list hides the section). With no snapshot, the section is absent from
+// the prerendered HTML, shows a skeleton while loading and is hidden when the request fails or is empty.
 
 const SKELETON_COUNT = 4;
 const MAX_SPECIALIZATIONS = 2;
@@ -21,16 +28,16 @@ const VARIANTS = {
         section: 'py-24 md:py-32 lg:py-40 bg-white border-t border-brand-light relative overflow-hidden',
         header: 'text-center mb-16',
         heading: 'mb-4',
-        subtitle: 'text-lg text-text-secondary max-w-2xl mx-auto',
-        card: 'group bg-white rounded-xl border border-brand-light p-6 shadow-sm hover:shadow-lg transition-all duration-300',
+        subtitle: 'text-lg text-body max-w-2xl mx-auto',
+        card: 'group bg-white rounded-xl border border-brand-light p-6 shadow-soft hover:border-brand transition-colors',
         role: 'text-brand font-medium text-sm mb-3',
     },
     about: {
         section: 'py-24 md:py-32 lg:py-40 bg-white',
         header: 'text-center mb-20',
         heading: 'mb-6',
-        subtitle: 'text-lg text-text-secondary',
-        card: 'bg-white rounded-xl border border-brand-light shadow-soft p-6 text-center hover:shadow-lg transition-all duration-300',
+        subtitle: 'text-lg text-body',
+        card: 'bg-white rounded-xl border border-brand-light shadow-soft p-6 text-center hover:border-brand transition-colors',
         role: 'text-brand font-medium mb-4 text-sm uppercase tracking-wide',
     },
 };
@@ -40,9 +47,15 @@ const toDentistList = (response) => {
     return Array.isArray(list) ? list : [];
 };
 
-/** Fetches the public doctor list. `dentists` is null while loading, [] on error or when empty. */
+/**
+ * Public doctor list. `dentists` starts as the build-time snapshot (null = loading when there is none),
+ * then becomes the live list; [] when the live list is empty, or on error with no snapshot.
+ */
 const usePublicDentists = () => {
-    const [dentists, setDentists] = useState(null);
+    const [dentists, setDentists] = useState(() => {
+        const snapshot = getSiteSnapshot().dentists;
+        return snapshot.length > 0 ? snapshot : null;
+    });
 
     useEffect(() => {
         let cancelled = false;
@@ -51,7 +64,8 @@ const usePublicDentists = () => {
                 if (!cancelled) setDentists(toDentistList(response));
             })
             .catch(() => {
-                if (!cancelled) setDentists([]);
+                // Keep showing the snapshot; with none, there is nothing to show
+                if (!cancelled) setDentists((current) => current ?? []);
             });
         return () => {
             cancelled = true;
@@ -76,7 +90,7 @@ const DentistPhoto = ({ dentist, name, variant }) => {
 
     if (variant === 'about') {
         return (
-            <div className="w-32 h-32 rounded-full bg-brand-light flex items-center justify-center mx-auto mb-6 text-2xl font-medium text-brand-dark border-4 border-white shadow-sm overflow-hidden">
+            <div className="w-32 h-32 rounded-full bg-brand-light flex items-center justify-center mx-auto mb-6 text-2xl font-medium text-brand-dark border-4 border-white shadow-soft overflow-hidden">
                 {src ? (
                     <img src={src} alt={name} loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-cover" />
                 ) : (
@@ -121,7 +135,7 @@ const DentistCard = ({ dentist, variant }) => {
                 {[roleLabel, ...specializations].join(' · ')}
             </p>
             {bio && (
-                <p className="text-text-secondary text-sm leading-relaxed">
+                <p className="text-body text-sm leading-relaxed">
                     {bio}
                 </p>
             )}
@@ -153,18 +167,22 @@ const SkeletonCard = ({ variant }) => (
 const TeamSection = ({ variant = 'home', id }) => {
     const { t } = useTranslation();
     const dentists = usePublicDentists();
+    // Without a snapshot the prerendered HTML has no team section (not a skeleton that never resolves); the first
+    // client render (hydration) matches it and the section appears right after, with its loading skeleton.
+    // With a snapshot `dentists` is already filled, so the static render and the hydrating render show the doctors.
+    const showStatic = useIsStaticSnapshot() && dentists === null;
     const styles = VARIANTS[variant] || VARIANTS.home;
     const cardVariant = VARIANTS[variant] ? variant : 'home';
     const loading = dentists === null;
     const headingId = `${id || 'team'}-${cardVariant}-heading`;
 
-    if (!loading && dentists.length === 0) return null;
+    if (showStatic || (!loading && dentists.length === 0)) return null;
 
     return (
         <section id={id} className={styles.section} aria-labelledby={headingId} aria-busy={loading}>
             <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12 relative z-10">
                 <div className={styles.header}>
-                    <h2 id={headingId} className={`text-3xl md:text-4xl font-semibold tracking-tight leading-tight text-brand-dark ${styles.heading}`}>
+                    <h2 id={headingId} className={`text-2xl md:text-3xl lg:text-[2rem] font-semibold leading-[1.4] text-brand-dark ${styles.heading}`}>
                         {t('about.team.title')}
                     </h2>
                     <p className={styles.subtitle}>

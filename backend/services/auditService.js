@@ -24,6 +24,15 @@ const VALUE_FIELDS = Object.freeze({
     user: ['username', 'role', 'active'],
     dentist_profile: ['specializations', 'availableDays', 'consultationFee', 'experience'],
     service: ['name', 'nameTh', 'category', 'basePrice', 'duration', 'active', 'sortOrder'],
+    procedure: ['code', 'label', 'labelTh', 'patientLabel', 'patientLabelTh', 'price', 'active', 'sortOrder'],
+    clinic_setting: ['toothNumbering'],
+    // Public marketing claims: keep what was promised and when it was shown.
+    promotion: [
+        'titleTh', 'titleEn', 'badgeTh', 'badgeEn', 'priceLabelTh', 'priceLabelEn', 'priceAmount',
+        'highlightTh', 'highlightEn', 'finePrintTh', 'finePrintEn', 'featured', 'published', 'sortOrder'
+    ],
+    // The reviewer's name and words are recorded by field name only.
+    testimonial: ['serviceTh', 'serviceEn', 'rating', 'published', 'sortOrder'],
     expense: ['expenseDate', 'category', 'amount', 'vendor'],
     inventory_item: ['itemName', 'category', 'quantity', 'unit', 'reorderLevel', 'unitCost', 'supplier'],
     patient: ['active'],

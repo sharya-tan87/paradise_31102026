@@ -6,40 +6,43 @@ import { Loader2, Save } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Modal from './ui/Modal';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, INPUT, INPUT_INVALID, LABEL } from './ui/styles';
-import { PROCEDURE_CODES } from '../config/procedureCodes';
+import useProcedures from '../utils/useProcedures';
 import { getDentists } from '../services/api';
 import { todayLocal } from '../utils/date';
 import { formatCurrency, personName, toDateOnly } from './clinical/format';
 import { TREATMENT_STATUSES, getStatusDefinition } from './clinical/status';
+import { RequiredMark, RequiredNote } from './forms/RequiredMark';
+import ToothPicker from './clinical/ToothPicker';
 
 const FORM_ID = 'treatment-form';
-const TOOTH_NUMBERS = Array.from({ length: 32 }, (_, index) => index + 1);
 
 const roundMoney = (value) => Math.round(Number(value) * 100) / 100;
 
-const proceduresTotal = (codes) => roundMoney(codes.reduce((sum, code) => {
-    const procedure = PROCEDURE_CODES.find((item) => item.code === code);
-    return sum + (procedure ? procedure.price : 0);
-}, 0));
+// Prices come from the clinic's procedure list (Service Management > Procedures), not from code.
+const proceduresTotal = (codes, priceFor) => roundMoney(codes.reduce((sum, code) => sum + priceFor(code), 0));
 
-const toFormValues = (treatment) => ({
+const toFormValues = (treatment, defaultDentistId = '') => ({
     treatmentDate: toDateOnly(treatment?.treatmentDate) || todayLocal(),
     status: treatment?.status || 'planned',
     procedureCodes: treatment?.procedureCodes || [],
-    toothNumbers: treatment?.toothNumbers || [],
+    // Stored (Universal) numbers; the picker shows them in the clinic's numbering system
+    toothNumbers: (treatment?.toothNumbers || []).map(Number),
     description: treatment?.description || '',
     clinicalNotes: treatment?.clinicalNotes || '',
     estimatedCost: treatment ? Number(treatment.estimatedCost) || 0 : 0,
-    performedBy: treatment?.performedBy || '',
+    performedBy: treatment?.performedBy || defaultDentistId || '',
 });
 
 // Mounted only while open, so every open starts from `initialData` with no leftover state
-const TreatmentFormDialog = ({ onClose, onSubmit, initialData, patient, isViewMode, requireDentist }) => {
+const TreatmentFormDialog = ({ onClose, onSubmit, initialData, patient, isViewMode, requireDentist, defaultDentistId }) => {
     const { t, i18n } = useTranslation();
     const idPrefix = useId();
     const fieldId = (name) => `${idPrefix}-${name}`;
     const [submitError, setSubmitError] = useState(null);
     const [dentists, setDentists] = useState([]);
+    const {
+        offered, loading: proceduresLoading, error: proceduresError, reload: reloadProcedures, find: findProcedure, labelFor, priceFor,
+    } = useProcedures();
 
     const isEdit = Boolean(initialData) && !isViewMode;
     const isInvoiced = Boolean(initialData?.invoiceId);
@@ -62,7 +65,7 @@ const TreatmentFormDialog = ({ onClose, onSubmit, initialData, patient, isViewMo
 
     const { register, handleSubmit, control, setValue, getValues, formState: { errors, isSubmitting, dirtyFields } } = useForm({
         resolver: yupResolver(schema),
-        defaultValues: toFormValues(initialData),
+        defaultValues: toFormValues(initialData, defaultDentistId),
     });
 
     useEffect(() => {
@@ -82,16 +85,18 @@ const TreatmentFormDialog = ({ onClose, onSubmit, initialData, patient, isViewMo
 
     // The dentist <select> mounts before its options arrive, so the browser drops the preset value;
     // re-apply it once the options exist so an edit shows (and keeps) the treating dentist.
+    // With a single dentist there is nothing to choose: preselect them.
     useEffect(() => {
         if (dentists.length === 0) return;
         const current = getValues('performedBy');
         if (current) setValue('performedBy', current);
+        else if (dentists.length === 1) setValue('performedBy', dentists[0].id);
     }, [dentists, getValues, setValue]);
 
     // New records: the estimate follows the selected procedures until the user edits it
     const changeProcedures = (field, codes) => {
         field.onChange(codes);
-        if (!initialData && !dirtyFields.estimatedCost) setValue('estimatedCost', proceduresTotal(codes));
+        if (!initialData && !dirtyFields.estimatedCost) setValue('estimatedCost', proceduresTotal(codes, priceFor));
     };
 
     const submit = async (values) => {
@@ -144,14 +149,16 @@ const TreatmentFormDialog = ({ onClose, onSubmit, initialData, patient, isViewMo
                 )}
             </p>
 
+            {!isViewMode && <RequiredNote className="-mt-3 mb-5" />}
             <form id={FORM_ID} onSubmit={handleSubmit(submit)} className="space-y-6" noValidate>
                 <fieldset disabled={isViewMode} className="space-y-6">
                     <div className={`grid grid-cols-1 gap-6 ${showDentistSelect ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
                         <div>
-                            <label htmlFor={fieldId('treatmentDate')} className={LABEL}>{t('treatmentForm.date')}</label>
+                            <label htmlFor={fieldId('treatmentDate')} className={LABEL}>{t('treatmentForm.date')}<RequiredMark /></label>
                             <input
                                 id={fieldId('treatmentDate')}
                                 type="date"
+                                aria-required="true"
                                 {...register('treatmentDate')}
                                 className={inputClass('treatmentDate')}
                                 aria-describedby={describedBy('treatmentDate')}
@@ -159,8 +166,8 @@ const TreatmentFormDialog = ({ onClose, onSubmit, initialData, patient, isViewMo
                             {fieldError('treatmentDate')}
                         </div>
                         <div>
-                            <label htmlFor={fieldId('status')} className={LABEL}>{t('treatmentForm.statusLabel')}</label>
-                            <select id={fieldId('status')} {...register('status')} className={inputClass('status')}>
+                            <label htmlFor={fieldId('status')} className={LABEL}>{t('treatmentForm.statusLabel')}<RequiredMark /></label>
+                            <select id={fieldId('status')} {...register('status')} className={inputClass('status')} aria-required="true">
                                 {TREATMENT_STATUSES.map((status) => (
                                     <option key={status} value={status}>{t(getStatusDefinition('treatment', status).labelKey)}</option>
                                 ))}
@@ -169,10 +176,11 @@ const TreatmentFormDialog = ({ onClose, onSubmit, initialData, patient, isViewMo
                         {showDentistSelect && (
                             <div>
                                 <label htmlFor={fieldId('performedBy')} className={LABEL}>
-                                    {t('treatmentForm.performedBy')}<span aria-hidden="true"> *</span>
+                                    {t('treatmentForm.performedBy')}<RequiredMark />
                                 </label>
                                 <select
                                     id={fieldId('performedBy')}
+                                    aria-required="true"
                                     {...register('performedBy')}
                                     className={inputClass('performedBy')}
                                     aria-describedby={describedBy('performedBy')}
@@ -193,59 +201,65 @@ const TreatmentFormDialog = ({ onClose, onSubmit, initialData, patient, isViewMo
                             <Controller
                                 name="toothNumbers"
                                 control={control}
-                                render={({ field }) => (
-                                    <div className="flex flex-wrap gap-2">
-                                        {TOOTH_NUMBERS.map((number) => {
-                                            const selected = (field.value || []).includes(number);
-                                            return (
-                                                <button
-                                                    key={number}
-                                                    type="button"
-                                                    aria-pressed={selected}
-                                                    aria-label={t('treatmentForm.toothLabel', { number })}
-                                                    onClick={() => field.onChange(selected
-                                                        ? field.value.filter((value) => value !== number)
-                                                        : [...(field.value || []), number].sort((a, b) => a - b))}
-                                                    className={`flex h-11 w-11 items-center justify-center rounded-full text-sm font-medium transition-colors disabled:cursor-not-allowed ${selected
-                                                        ? 'bg-brand text-white'
-                                                        : 'border border-brand-light bg-white text-body hover:border-brand'}`}
-                                                >
-                                                    {number}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                )}
+                                render={({ field }) => <ToothPicker value={field.value} onChange={field.onChange} />}
                             />
                             <p className="mt-2 text-sm text-body">{t('treatmentForm.teethHint')}</p>
                         </div>
                     </fieldset>
 
-                    <fieldset aria-describedby={describedBy('procedureCodes')}>
-                        <legend className={LABEL}>{t('treatmentForm.procedures')}<span aria-hidden="true"> *</span></legend>
+                    <fieldset aria-describedby={describedBy('procedureCodes')} aria-required="true">
+                        <legend className={LABEL}>{t('treatmentForm.procedures')}<RequiredMark /></legend>
                         <Controller
                             name="procedureCodes"
                             control={control}
-                            render={({ field }) => (
-                                <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-brand-light p-2">
-                                    {PROCEDURE_CODES.map((procedure) => (
-                                        <label key={procedure.code} className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded px-2 hover:bg-brand-light/40">
-                                            <input
-                                                type="checkbox"
-                                                checked={(field.value || []).includes(procedure.code)}
-                                                onChange={(event) => changeProcedures(field, event.target.checked
-                                                    ? [...(field.value || []), procedure.code]
-                                                    : field.value.filter((code) => code !== procedure.code))}
-                                                className="h-4 w-4 accent-brand"
-                                            />
-                                            <span className="flex flex-1 justify-between gap-3 text-body">
-                                                <span className="font-medium">{procedure.code} - {procedure.label}</span>
-                                                <span>{formatCurrency(procedure.price, i18n.language)}</span>
-                                            </span>
-                                        </label>
-                                    ))}
-                                </div>
-                            )}
+                            render={({ field }) => {
+                                // New treatments offer active procedures only; a record being edited keeps the
+                                // ones it already has, even if the clinic has deactivated them since.
+                                const selected = field.value || [];
+                                const kept = selected
+                                    .filter((code) => !offered.some((procedure) => procedure.code === code))
+                                    .map((code) => findProcedure(code) || { code, price: 0, active: false });
+                                const options = [...offered, ...kept];
+                                if (proceduresLoading) {
+                                    return (
+                                        <div role="status" className="flex items-center gap-2 rounded-lg border border-brand-light p-4 text-body">
+                                            <Loader2 className="animate-spin text-brand" size={18} aria-hidden="true" />
+                                            {t('treatmentForm.proceduresLoading')}
+                                        </div>
+                                    );
+                                }
+                                if (proceduresError && options.length === 0) {
+                                    return (
+                                        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-status-danger p-4 text-status-danger">
+                                            {t('treatmentForm.proceduresLoadFailed')}
+                                            <button type="button" onClick={reloadProcedures} className={BUTTON_SECONDARY}>{t('treatmentForm.proceduresRetry')}</button>
+                                        </div>
+                                    );
+                                }
+                                return (
+                                    <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-brand-light p-2">
+                                        {options.map((procedure) => (
+                                            <label key={procedure.code} className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-brand-light/40">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={selected.includes(procedure.code)}
+                                                    onChange={(event) => changeProcedures(field, event.target.checked
+                                                        ? [...selected, procedure.code]
+                                                        : selected.filter((code) => code !== procedure.code))}
+                                                    className="h-4 w-4 accent-brand"
+                                                />
+                                                <span className="flex flex-1 justify-between gap-3 text-body">
+                                                    <span className="font-medium">
+                                                        {procedure.code} - {labelFor(procedure.code)}
+                                                        {procedure.active === false && ` (${t('treatmentForm.procedureInactive')})`}
+                                                    </span>
+                                                    <span>{formatCurrency(procedure.price, i18n.language)}</span>
+                                                </span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                );
+                            }}
                         />
                         {fieldError('procedureCodes')}
                     </fieldset>
@@ -276,7 +290,7 @@ const TreatmentFormDialog = ({ onClose, onSubmit, initialData, patient, isViewMo
                     </div>
 
                     <div>
-                        <label htmlFor={fieldId('estimatedCost')} className={LABEL}>{t('treatmentForm.estimatedCost')}</label>
+                        <label htmlFor={fieldId('estimatedCost')} className={LABEL}>{t('treatmentForm.estimatedCost')}<RequiredMark /></label>
                         <div className="relative">
                             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-body" aria-hidden="true">฿</span>
                             <input
@@ -285,6 +299,7 @@ const TreatmentFormDialog = ({ onClose, onSubmit, initialData, patient, isViewMo
                                 min="0"
                                 step="0.01"
                                 inputMode="decimal"
+                                aria-required="true"
                                 disabled={isInvoiced}
                                 {...register('estimatedCost', { valueAsNumber: true })}
                                 className={`${inputClass('estimatedCost')} pl-8`}
@@ -304,10 +319,11 @@ const TreatmentFormDialog = ({ onClose, onSubmit, initialData, patient, isViewMo
 
 /**
  * Create, edit or view a treatment record.
- * `requireDentist` (true for non-dentist users) adds a required "performed by" dentist selector.
+ * `requireDentist` (true for non-dentist users) adds a required "performed by" dentist selector,
+ * preset to `defaultDentistId` (e.g. the dentist of today's appointment) for a new record.
  * `onSubmit(payload)` must return a promise; a rejection is shown inside the modal.
  */
-const TreatmentFormModal = ({ isOpen, onClose, onSubmit, initialData = null, patient, isViewMode = false, requireDentist = false }) => (
+const TreatmentFormModal = ({ isOpen, onClose, onSubmit, initialData = null, patient, isViewMode = false, requireDentist = false, defaultDentistId = '' }) => (
     isOpen ? (
         <TreatmentFormDialog
             onClose={onClose}
@@ -316,6 +332,7 @@ const TreatmentFormModal = ({ isOpen, onClose, onSubmit, initialData = null, pat
             patient={patient}
             isViewMode={isViewMode}
             requireDentist={requireDentist}
+            defaultDentistId={defaultDentistId}
         />
     ) : null
 );

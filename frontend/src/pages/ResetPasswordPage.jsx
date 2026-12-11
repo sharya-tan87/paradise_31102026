@@ -2,7 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
+import { LocalizedLink as Link } from '../utils/localizedRouting';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle, KeyRound, Link2Off, Loader2, LogIn } from 'lucide-react';
 import AuthCard from '../components/auth/AuthCard';
@@ -10,7 +11,7 @@ import { PasswordField } from '../components/auth/FormField';
 import ErrorNotice from '../components/ui/ErrorNotice';
 import { BUTTON_PRIMARY } from '../components/ui/styles';
 import { clearSession, getStoredUser, resetPassword } from '../services/api';
-import usePageTitle from '../utils/usePageTitle';
+import useRouteMeta from '../utils/useRouteMeta';
 import { fitsPasswordMaxBytes, meetsPasswordPolicy } from '../utils/password';
 import { applyServerFieldErrors } from '../utils/serverFieldErrors';
 
@@ -38,7 +39,7 @@ const StateMessage = ({ icon, tone = 'brand', children, action }) => {
 /** Sets a new password from the emailed link (`?token=...`). */
 const ResetPasswordPage = () => {
     const { t } = useTranslation();
-    usePageTitle(t('resetPassword.pageTitle'));
+    useRouteMeta('resetPassword', { pageName: t('resetPassword.pageTitle') });
     const [searchParams] = useSearchParams();
     const token = (searchParams.get('token') || '').trim();
     const [outcome, setOutcome] = useState(null); // null | 'done' | 'invalid'

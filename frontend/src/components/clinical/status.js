@@ -2,6 +2,9 @@
  * Status presentation for requests, appointments, treatments and invoices.
  * Neutral / in-flow states use the brand palette; status-* tokens only mark
  * outcomes that carry meaning (needs attention, done, cancelled / unpaid).
+ * A new request waiting for the clinic is a normal state, so it is neutral, not a warning.
+ *
+ * `patientLabelKey` (optional) is the wording for patient-facing screens; staff screens keep `labelKey`.
  */
 
 const TONE_BADGE = {
@@ -43,7 +46,7 @@ const TONE_EVENT = {
 
 const STATUS_DEFINITIONS = {
     request: {
-        pending: { tone: 'warning', labelKey: 'queueDashboard.filter.pending' },
+        pending: { tone: 'neutral', labelKey: 'queueDashboard.filter.pending', patientLabelKey: 'status.patient.pending' },
         contacted: { tone: 'neutral', labelKey: 'queueDashboard.filter.contacted' },
         confirmed: { tone: 'brand', labelKey: 'queueDashboard.filter.confirmed' },
         completed: { tone: 'success', labelKey: 'queueDashboard.filter.completed' },
@@ -51,7 +54,7 @@ const STATUS_DEFINITIONS = {
     },
     appointment: {
         scheduled: { tone: 'neutral', labelKey: 'dentistAppointments.status.scheduled' },
-        confirmed: { tone: 'brand', labelKey: 'dentistAppointments.status.confirmed' },
+        confirmed: { tone: 'brand', labelKey: 'dentistAppointments.status.confirmed', patientLabelKey: 'status.patient.confirmed' },
         'in-progress': { tone: 'warning', labelKey: 'dentistAppointments.status.inProgress' },
         completed: { tone: 'success', labelKey: 'dentistAppointments.status.completed' },
         cancelled: { tone: 'danger', labelKey: 'dentistAppointments.status.cancelled' },
@@ -59,7 +62,7 @@ const STATUS_DEFINITIONS = {
     },
     treatment: {
         planned: { tone: 'neutral', labelKey: 'treatmentForm.status.planned' },
-        'in-progress': { tone: 'warning', labelKey: 'treatmentForm.status.inProgress' },
+        'in-progress': { tone: 'brand', labelKey: 'treatmentForm.status.inProgress' },
         completed: { tone: 'success', labelKey: 'treatmentForm.status.completed' },
     },
     invoice: {
@@ -73,6 +76,12 @@ const FALLBACK = { tone: 'neutral', labelKey: null };
 
 export const getStatusDefinition = (type, status) =>
     STATUS_DEFINITIONS[type]?.[String(status || '').toLowerCase()] || FALLBACK;
+
+/** Label key for patient-facing screens: the patient wording when there is one, else the staff label. */
+export const getPatientStatusLabelKey = (type, status) => {
+    const definition = getStatusDefinition(type, status);
+    return definition.patientLabelKey || definition.labelKey;
+};
 
 export const statusBadgeClasses = (type, status) => TONE_BADGE[getStatusDefinition(type, status).tone];
 

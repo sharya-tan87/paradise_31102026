@@ -76,6 +76,11 @@ describe('RegisterPage', () => {
     expect(screen.getByRole('link', { name: en.register.signIn })).toHaveAttribute('href', '/login')
   })
 
+  it('explains the asterisk on required fields', () => {
+    renderApp()
+    expect(screen.getByText(en.common.requiredNote)).toBeInTheDocument()
+  })
+
   it('validates every field before calling the API', async () => {
     renderApp()
     submit()

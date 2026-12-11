@@ -26,6 +26,7 @@ export const TextField = ({ id, label, registration, error, hint, type = 'text',
                 {...inputProps}
                 {...registration}
                 className={`${INPUT} ${error ? INPUT_INVALID : ''}`}
+                aria-required={required ? 'true' : undefined}
                 aria-invalid={error ? 'true' : 'false'}
                 aria-describedby={describedBy(error && errorId, hint && hintId)}
             />
@@ -36,7 +37,7 @@ export const TextField = ({ id, label, registration, error, hint, type = 'text',
 };
 
 /** Password input with a show/hide toggle; same props as TextField. */
-export const PasswordField = ({ id, label, registration, error, hint, required = false, autoComplete = 'new-password' }) => {
+export const PasswordField = ({ id, label, registration, error, hint, required = false, autoComplete = 'new-password', ...inputProps }) => {
     const { t } = useTranslation();
     const [visible, setVisible] = useState(false);
     const errorId = `${id}-error`;
@@ -53,8 +54,10 @@ export const PasswordField = ({ id, label, registration, error, hint, required =
                     id={id}
                     type={visible ? 'text' : 'password'}
                     autoComplete={autoComplete}
+                    {...inputProps}
                     {...registration}
                     className={`${INPUT} pr-12 ${error ? INPUT_INVALID : ''}`}
+                    aria-required={required ? 'true' : undefined}
                     aria-invalid={error ? 'true' : 'false'}
                     aria-describedby={describedBy(error && errorId, hint && hintId)}
                 />
@@ -62,7 +65,7 @@ export const PasswordField = ({ id, label, registration, error, hint, required =
                     type="button"
                     onClick={() => setVisible((current) => !current)}
                     className="absolute right-0 top-0 flex h-full min-w-[44px] items-center justify-center rounded-r-lg text-brand transition-colors hover:text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                    aria-label={t(visible ? 'staffProfile.hidePassword' : 'staffProfile.showPassword', { field: label })}
+                    aria-label={t(visible ? 'login.hidePassword' : 'login.showPassword', { field: label })}
                     aria-pressed={visible}
                 >
                     {visible ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}

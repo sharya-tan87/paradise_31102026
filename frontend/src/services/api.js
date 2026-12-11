@@ -494,6 +494,53 @@ export const deleteService = async (id) => (await api.delete(`/services/${id}`))
 export const toggleServiceStatus = async (id) => (await api.patch(`/services/${id}/toggle`, {})).data;
 
 // ---------------------------------------------------------------------------
+// Procedures (the clinic-maintained procedure list: names and prices)
+// ---------------------------------------------------------------------------
+
+/** Every procedure, inactive ones included (staff, dentist, manager, admin). */
+export const getProcedures = async (params) => (await api.get('/procedures', { params })).data;
+
+export const createProcedure = async (data) => (await api.post('/procedures', data)).data;
+
+export const updateProcedure = async (id, data) => (await api.put(`/procedures/${id}`, data)).data;
+
+/** Deactivates an active procedure and reactivates an inactive one; procedures are never deleted. */
+export const toggleProcedureStatus = async (id) => (await api.patch(`/procedures/${id}/toggle`, {})).data;
+
+/** Sets the order: the listed ids first, in this order. */
+export const reorderProcedures = async (ids) => (await api.put('/procedures/order', { ids })).data;
+
+// ---------------------------------------------------------------------------
+// Website content (home-page promotions and testimonials, maintained by the clinic)
+// ---------------------------------------------------------------------------
+
+/** Published promotions and testimonials for the public home page: { promotions, testimonials }. */
+export const getPublicSiteContent = async () => (await api.get('/site-content/public')).data;
+
+/**
+ * Manager/admin calls for one kind of website content ('promotions' | 'testimonials'):
+ * list (drafts included), create, update, togglePublished, reorder (ids in the wanted order), remove.
+ */
+export const siteContentApi = (kind) => ({
+    list: async () => (await api.get(`/site-content/${kind}`)).data,
+    create: async (data) => (await api.post(`/site-content/${kind}`, data)).data,
+    update: async (id, data) => (await api.put(`/site-content/${kind}/${id}`, data)).data,
+    togglePublished: async (id) => (await api.patch(`/site-content/${kind}/${id}/toggle`, {})).data,
+    reorder: async (ids) => (await api.put(`/site-content/${kind}/order`, { ids })).data,
+    remove: async (id) => (await api.delete(`/site-content/${kind}/${id}`)).data,
+});
+
+// ---------------------------------------------------------------------------
+// Clinic settings (clinic-wide choices the managers make in the app)
+// ---------------------------------------------------------------------------
+
+/** { toothNumbering: 'universal' | 'fdi' } for every signed-in user, patients included. */
+export const getClinicSettings = async () => (await api.get('/settings')).data;
+
+/** Changes one or more settings (manager, admin); resolves to the complete settings. */
+export const updateClinicSettings = async (changes) => (await api.put('/settings', changes)).data;
+
+// ---------------------------------------------------------------------------
 // Dentist profiles
 // ---------------------------------------------------------------------------
 

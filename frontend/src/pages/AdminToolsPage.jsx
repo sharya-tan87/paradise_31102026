@@ -2,8 +2,9 @@ import { CLINIC_TIME_ZONE } from '../utils/date';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
     Users, Plus, Search, Edit, UserX, UserCheck, Trash2, Shield, Loader2, CheckCircle, XCircle,
-    Stethoscope, KeyRound, Copy, Lock, LockOpen
+    Stethoscope, KeyRound, Copy, Lock, LockOpen, MoreHorizontal
 } from 'lucide-react';
+import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/react';
 import { useTranslation } from 'react-i18next';
 import DashboardLayout from '../components/DashboardLayout';
 import UserFormModal from '../components/UserFormModal';
@@ -45,6 +46,11 @@ const SUCCESS_MESSAGE_KEYS = {
 const CLOSED_CONFIRM = { type: '', user: null };
 
 const toError = (error, fallback) => ({ message: error.message || fallback, details: error.details });
+
+// Row overflow menu (Headless UI Menu): text-labelled items, 44px rows, delete last in danger colours.
+const MENU_ITEM_BASE = 'flex w-full min-h-[44px] items-center gap-3 px-4 py-2 text-left text-sm font-medium transition-colors focus:outline-none';
+const MENU_ITEM = `${MENU_ITEM_BASE} text-brand-dark data-[focus]:bg-brand-light`;
+const MENU_ITEM_DANGER = `${MENU_ITEM_BASE} text-status-danger border-t border-brand-light data-[focus]:bg-status-danger data-[focus]:text-white`;
 
 // The server sends `lockedUntil` only while a login lockout is still running.
 const isLocked = (user) => Boolean(user.lockedUntil) && new Date(user.lockedUntil) > new Date();
@@ -196,7 +202,7 @@ const AdminToolsPage = () => {
     };
 
     const renderRoleBadge = (role) => (
-        <span className={`inline-block whitespace-nowrap px-2 py-1 rounded-full border text-xs font-medium ${ROLE_BADGE_CLASS[role] || ROLE_BADGE_CLASS.patient}`}>
+        <span className={`inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${ROLE_BADGE_CLASS[role] || ROLE_BADGE_CLASS.patient}`}>
             {t(`staffDashboard.role.${role}`, { defaultValue: role })}
         </span>
     );
@@ -225,8 +231,9 @@ const AdminToolsPage = () => {
             return <span className="text-sm text-body/80">{t('adminTools.table.noAccess')}</span>;
         }
         const self = isSelf(user);
-        const actions = [
-            { key: 'edit', label: t('adminTools.actions.edit'), icon: <Edit size={18} aria-hidden="true" />, onClick: () => openForm(user) },
+        const editLabel = t('adminTools.actions.edit');
+        // Everything but Edit goes in the "More actions" menu; delete stays last.
+        const moreActions = [
             // Managers and owners who also practise as dentists can hold a dentist profile too.
             ['dentist', 'manager', 'admin'].includes(user.role) && {
                 key: 'profile', label: t('dentistProfile.editProfile'), icon: <Stethoscope size={18} aria-hidden="true" />, onClick: () => setDentistProfileUser(user)
@@ -234,32 +241,58 @@ const AdminToolsPage = () => {
             !self && {
                 key: 'reset', label: t('adminTools.actions.resetPassword'), icon: <KeyRound size={18} aria-hidden="true" />, onClick: () => openConfirm('reset', user)
             },
-            !self && (user.active
-                ? { key: 'deactivate', label: t('adminTools.actions.deactivate'), icon: <UserX size={18} aria-hidden="true" />, onClick: () => openConfirm('deactivate', user) }
-                : { key: 'activate', label: t('adminTools.actions.activate'), icon: <UserCheck size={18} aria-hidden="true" />, onClick: () => openConfirm('activate', user) }),
             // Lifting a lockout directly is admin only on the server; a manager resets the password instead.
             !self && isAdmin && isLocked(user) && {
                 key: 'unlock', label: t('adminTools.actions.unlock'), icon: <LockOpen size={18} aria-hidden="true" />, onClick: () => openConfirm('unlock', user)
             },
+            !self && (user.active
+                ? { key: 'deactivate', label: t('adminTools.actions.deactivate'), icon: <UserX size={18} aria-hidden="true" />, onClick: () => openConfirm('deactivate', user) }
+                : { key: 'activate', label: t('adminTools.actions.activate'), icon: <UserCheck size={18} aria-hidden="true" />, onClick: () => openConfirm('activate', user) }),
             !self && isAdmin && {
-                key: 'delete', label: t('adminTools.actions.delete'), icon: <Trash2 size={18} aria-hidden="true" />, onClick: () => openConfirm('delete', user)
+                key: 'delete', label: t('adminTools.actions.delete'), icon: <Trash2 size={18} aria-hidden="true" />, onClick: () => openConfirm('delete', user), danger: true
             }
         ].filter(Boolean);
 
         return (
-            <div className="flex flex-nowrap items-center justify-end gap-0.5">
-                {actions.map(action => (
-                    <button
-                        key={action.key}
-                        type="button"
-                        onClick={action.onClick}
-                        className={ICON_BUTTON}
-                        aria-label={`${action.label}: ${user.username}`}
-                        title={action.label}
-                    >
-                        {action.icon}
-                    </button>
-                ))}
+            <div className="flex flex-nowrap items-center justify-end gap-1">
+                <button
+                    type="button"
+                    onClick={() => openForm(user)}
+                    className={ICON_BUTTON}
+                    aria-label={`${editLabel}: ${user.username}`}
+                    title={editLabel}
+                >
+                    <Edit size={18} aria-hidden="true" />
+                </button>
+                {moreActions.length > 0 && (
+                    <Menu>
+                        <MenuButton
+                            className={`${ICON_BUTTON} data-[open]:bg-brand-light`}
+                            aria-label={`${t('adminTools.actions.more')}: ${user.username}`}
+                            title={t('adminTools.actions.more')}
+                        >
+                            <MoreHorizontal size={18} aria-hidden="true" />
+                        </MenuButton>
+                        <MenuItems
+                            anchor="bottom end"
+                            className="z-40 min-w-[14rem] overflow-hidden rounded-xl border border-brand-light bg-white py-1 shadow-soft [--anchor-gap:4px] focus:outline-none"
+                        >
+                            {moreActions.map(action => (
+                                <MenuItem key={action.key}>
+                                    <button
+                                        type="button"
+                                        onClick={action.onClick}
+                                        className={action.danger ? MENU_ITEM_DANGER : MENU_ITEM}
+                                        aria-label={`${action.label}: ${user.username}`}
+                                    >
+                                        {action.icon}
+                                        <span>{action.label}</span>
+                                    </button>
+                                </MenuItem>
+                            ))}
+                        </MenuItems>
+                    </Menu>
+                )}
             </div>
         );
     };
@@ -304,7 +337,7 @@ const AdminToolsPage = () => {
         <DashboardLayout title={t('adminTools.title')}>
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
                 <div>
-                    <h1 className="text-3xl font-semibold tracking-tight text-brand-dark flex items-center gap-3">
+                    <h1 className="text-2xl sm:text-3xl font-semibold leading-[1.4] text-brand-dark flex items-center gap-3">
                         <Shield className="text-brand" aria-hidden="true" />
                         {t('adminTools.title')}
                     </h1>
@@ -316,12 +349,19 @@ const AdminToolsPage = () => {
                 </button>
             </div>
 
-            {notice && (
-                <div role="status" className="mb-6 p-4 rounded-lg border border-status-success bg-white text-status-success flex items-center gap-3">
-                    <CheckCircle size={20} aria-hidden="true" />
-                    {notice}
-                </div>
-            )}
+            {/* Always mounted so screen readers hear each new message; only its text changes. */}
+            <div
+                role="status"
+                aria-live="polite"
+                className={notice ? 'mb-6 p-4 rounded-lg border border-status-success bg-white text-status-success flex items-center gap-3' : 'sr-only'}
+            >
+                {notice && (
+                    <>
+                        <CheckCircle size={20} aria-hidden="true" />
+                        {notice}
+                    </>
+                )}
+            </div>
 
             <form onSubmit={applyFilters} className={`${CARD} p-4 mb-6`}>
                 <div className="flex flex-col md:flex-row gap-4 md:items-end">
@@ -366,12 +406,12 @@ const AdminToolsPage = () => {
             ) : users.length === 0 ? (
                 <div className="bg-white rounded-xl border border-dashed border-brand-light p-12 text-center">
                     <Users className="h-12 w-12 text-brand mx-auto mb-4" aria-hidden="true" />
-                    <h2 className="text-lg font-medium text-brand-dark">{t('adminTools.table.noUsers')}</h2>
+                    <h2 className="text-lg font-semibold leading-[1.4] text-brand-dark">{t('adminTools.table.noUsers')}</h2>
                     <p className="text-body mt-1">{t('adminTools.table.noUsersDesc')}</p>
                 </div>
             ) : (
                 <>
-                    <div className={`hidden md:block ${CARD} overflow-x-auto`}>
+                    <div className={`hidden lg:block ${CARD} overflow-x-auto`}>
                         <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr className="bg-brand-light text-brand-dark text-sm">
@@ -402,7 +442,7 @@ const AdminToolsPage = () => {
                         </table>
                     </div>
 
-                    <ul className="md:hidden space-y-4">
+                    <ul className="lg:hidden space-y-4">
                         {users.map((user) => (
                             <li key={user.id} className={`${CARD} p-5`}>
                                 <div className="flex justify-between items-start gap-3 mb-3">

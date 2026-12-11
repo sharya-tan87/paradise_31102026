@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { LocalizedLink as Link } from '../../utils/localizedRouting';
 import { isAllowedHref } from './blogUtils';
 
 const LINK_CLASS =

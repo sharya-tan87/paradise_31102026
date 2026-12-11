@@ -16,17 +16,20 @@ import { formatCount, formatDate, formatMonthLabel, localeFor } from '../compone
 import tailwindConfig from '../../tailwind.config.js';
 
 // Chart colours come from the Tailwind brand tokens so the charts can never drift off-palette.
-const { brand, white } = tailwindConfig.theme.extend.colors;
+const { brand, white, status: statusColors } = tailwindConfig.theme.extend.colors;
 
+// One distinct fill per appointment status. In-flow states use the brand palette; the status
+// tokens mark outcomes that carry meaning (in progress, completed, cancelled), as in StatusBadge.
+// The light slice gets a teal outline so it still separates from the white card.
 const STATUS_FILLS = {
-    scheduled: { fill: brand.light },
-    confirmed: { fill: brand.light },
-    'in-progress': { fill: brand.DEFAULT },
-    completed: { fill: brand.DEFAULT },
-    cancelled: { fill: brand.dark },
-    'no-show': { fill: brand.dark, fillOpacity: 0.5 }
+    scheduled: { fill: brand.light, stroke: brand.DEFAULT },
+    confirmed: { fill: brand.DEFAULT },
+    'in-progress': { fill: statusColors.warning },
+    completed: { fill: statusColors.success },
+    cancelled: { fill: statusColors.danger },
+    'no-show': { fill: brand.dark }
 };
-const DEFAULT_FILL = { fill: brand.light };
+const DEFAULT_FILL = { fill: brand.light, stroke: brand.DEFAULT };
 
 const AXIS_PROPS = {
     stroke: brand.dark,
@@ -92,13 +95,41 @@ const TrendLine = ({ trend, previousRange, language, t }) => {
     );
 };
 
-const KPICard = ({ title, value, icon, loading, caption, footer }) => (
+/** Placeholder while data loads: announced as a status with a label, drawn as a pulse. */
+const LoadingSkeleton = ({ label, className = '', children }) => (
+    <div role="status" className={className}>
+        <span className="sr-only">{label}</span>
+        <div className="animate-pulse" aria-hidden="true">{children}</div>
+    </div>
+);
+
+/** Screen-reader alternative to a chart: the same figures as a table. */
+const ChartDataTable = ({ caption, headers, rows }) => (
+    <table className="sr-only">
+        <caption>{caption}</caption>
+        <thead>
+            <tr>
+                {headers.map((header) => <th key={header} scope="col">{header}</th>)}
+            </tr>
+        </thead>
+        <tbody>
+            {rows.map(([first, ...rest]) => (
+                <tr key={first}>
+                    <th scope="row">{first}</th>
+                    {rest.map((cell, index) => <td key={index}>{cell}</td>)}
+                </tr>
+            ))}
+        </tbody>
+    </table>
+);
+
+const KPICard = ({ title, value, icon, loading, loadingLabel, caption, footer }) => (
     <div className={`${CARD} p-6`}>
         {loading ? (
-            <div className="animate-pulse" aria-hidden="true">
+            <LoadingSkeleton label={loadingLabel}>
                 <div className="h-4 bg-brand-light rounded w-1/2 mb-3"></div>
                 <div className="h-8 bg-brand-light rounded w-3/4"></div>
-            </div>
+            </LoadingSkeleton>
         ) : (
             <>
                 <div className="flex items-center gap-3 mb-2">
@@ -115,14 +146,21 @@ const KPICard = ({ title, value, icon, loading, caption, footer }) => (
     </div>
 );
 
-const ChartCard = ({ title, loading, isEmpty, emptyText, className = '', children }) => (
+const ChartCard = ({ title, loading, loadingLabel, isEmpty, emptyText, dataTable, className = '', children }) => (
     <section className={`${CARD} p-6 ${className}`}>
-        <h2 className="text-lg font-medium text-brand-dark mb-4">{title}</h2>
+        <h2 className="text-lg font-semibold leading-[1.4] text-brand-dark mb-4">{title}</h2>
         {loading ? (
-            <div className="animate-pulse bg-brand-light/50 rounded-lg h-64 w-full" aria-hidden="true"></div>
+            <LoadingSkeleton label={loadingLabel}>
+                <div className="bg-brand-light/50 rounded-lg h-64 w-full"></div>
+            </LoadingSkeleton>
         ) : isEmpty ? (
             <p className="h-64 flex items-center justify-center text-body">{emptyText}</p>
-        ) : children}
+        ) : (
+            <>
+                {children}
+                {dataTable && <ChartDataTable {...dataTable} />}
+            </>
+        )}
     </section>
 );
 
@@ -168,18 +206,22 @@ const AnalyticsDashboard = () => {
     const localizeMonths = (rows) => rows.map(row => ({ ...row, month: formatMonthLabel(row.month, i18n.language) }));
     const monthlyRevenue = localizeMonths(data?.charts?.monthlyRevenue || []);
     const patientGrowth = localizeMonths(data?.charts?.patientGrowth || []);
+    const statusTotal = (data?.charts?.statusBreakdown || []).reduce((sum, item) => sum + (Number(item.count) || 0), 0);
     const statusBreakdown = (data?.charts?.statusBreakdown || []).map(item => ({
         ...item,
-        label: t(`executiveDashboard.appointmentStatus.${item.status}`, { defaultValue: item.status })
+        label: t(`executiveDashboard.appointmentStatus.${item.status}`, { defaultValue: item.status }),
+        share: statusTotal ? `${Math.round((Number(item.count) / statusTotal) * 100)}%` : '0%'
     }));
     const noData = t('executiveDashboard.noData');
+    const loadingLabel = (item) => t('executiveDashboard.loading', { item });
+    const tableCaption = (chartKey) => t('executiveDashboard.charts.dataTable', { chart: t(`executiveDashboard.charts.${chartKey}`) });
 
     return (
         <DashboardLayout title={t('executiveDashboard.title')}>
             <div className="flex flex-col h-full">
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
                     <div>
-                        <h1 className="text-3xl font-semibold tracking-tight text-brand-dark flex items-center gap-3">
+                        <h1 className="text-2xl sm:text-3xl font-semibold leading-[1.4] text-brand-dark flex items-center gap-3">
                             <BarChart3 className="text-brand" aria-hidden="true" />
                             {t('executiveDashboard.title')}
                         </h1>
@@ -219,6 +261,7 @@ const AnalyticsDashboard = () => {
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
                             <KPICard
                                 title={t('executiveDashboard.kpi.revenue')}
+                                loadingLabel={loadingLabel(t('executiveDashboard.kpi.revenue'))}
                                 caption={periodCaption}
                                 value={formatTHB(kpis.totalRevenue)}
                                 icon={<DollarSign className="h-5 w-5 text-brand" aria-hidden="true" />}
@@ -227,6 +270,7 @@ const AnalyticsDashboard = () => {
                             />
                             <KPICard
                                 title={t('executiveDashboard.kpi.activePatients')}
+                                loadingLabel={loadingLabel(t('executiveDashboard.kpi.activePatients'))}
                                 caption={t('executiveDashboard.kpi.asOfToday')}
                                 value={formatCount(kpis.activePatients, i18n.language)}
                                 icon={<Users className="h-5 w-5 text-brand" aria-hidden="true" />}
@@ -234,6 +278,7 @@ const AnalyticsDashboard = () => {
                             />
                             <KPICard
                                 title={t('executiveDashboard.kpi.appointments')}
+                                loadingLabel={loadingLabel(t('executiveDashboard.kpi.appointments'))}
                                 caption={periodCaption}
                                 value={formatCount(kpis.appointments, i18n.language)}
                                 icon={<Calendar className="h-5 w-5 text-brand" aria-hidden="true" />}
@@ -242,6 +287,7 @@ const AnalyticsDashboard = () => {
                             />
                             <KPICard
                                 title={t('executiveDashboard.kpi.fillRate')}
+                                loadingLabel={loadingLabel(t('executiveDashboard.kpi.fillRate'))}
                                 caption={periodCaption}
                                 value={`${kpis.fillRate ?? 0}%`}
                                 icon={<TrendingUp className="h-5 w-5 text-brand" aria-hidden="true" />}
@@ -251,7 +297,18 @@ const AnalyticsDashboard = () => {
                         </div>
 
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            <ChartCard title={t('executiveDashboard.charts.monthlyRevenue')} loading={loading} isEmpty={monthlyRevenue.every(row => !row.revenue)} emptyText={noData}>
+                            <ChartCard
+                                title={t('executiveDashboard.charts.monthlyRevenue')}
+                                loading={loading}
+                                loadingLabel={loadingLabel(t('executiveDashboard.charts.monthlyRevenue'))}
+                                isEmpty={monthlyRevenue.every(row => !row.revenue)}
+                                emptyText={noData}
+                                dataTable={{
+                                    caption: tableCaption('monthlyRevenue'),
+                                    headers: [t('executiveDashboard.charts.monthColumn'), t('executiveDashboard.charts.revenueSeries')],
+                                    rows: monthlyRevenue.map(row => [row.month, formatTHB(row.revenue)])
+                                }}
+                            >
                                 <ResponsiveContainer width="100%" height={280}>
                                     <LineChart data={monthlyRevenue}>
                                         <XAxis dataKey="month" {...AXIS_PROPS} />
@@ -269,7 +326,18 @@ const AnalyticsDashboard = () => {
                                 </ResponsiveContainer>
                             </ChartCard>
 
-                            <ChartCard title={t('executiveDashboard.charts.newPatients')} loading={loading} isEmpty={patientGrowth.every(row => !row.count)} emptyText={noData}>
+                            <ChartCard
+                                title={t('executiveDashboard.charts.newPatients')}
+                                loading={loading}
+                                loadingLabel={loadingLabel(t('executiveDashboard.charts.newPatients'))}
+                                isEmpty={patientGrowth.every(row => !row.count)}
+                                emptyText={noData}
+                                dataTable={{
+                                    caption: tableCaption('newPatients'),
+                                    headers: [t('executiveDashboard.charts.monthColumn'), t('executiveDashboard.charts.newPatientsSeries')],
+                                    rows: patientGrowth.map(row => [row.month, formatCount(row.count, i18n.language)])
+                                }}
+                            >
                                 <ResponsiveContainer width="100%" height={280}>
                                     <BarChart data={patientGrowth}>
                                         <XAxis dataKey="month" {...AXIS_PROPS} />
@@ -283,9 +351,19 @@ const AnalyticsDashboard = () => {
                             <ChartCard
                                 title={t('executiveDashboard.charts.appointmentStatus')}
                                 loading={loading}
+                                loadingLabel={loadingLabel(t('executiveDashboard.charts.appointmentStatus'))}
                                 isEmpty={statusBreakdown.length === 0}
                                 emptyText={noData}
                                 className="lg:col-span-2"
+                                dataTable={{
+                                    caption: tableCaption('appointmentStatus'),
+                                    headers: [
+                                        t('executiveDashboard.charts.statusColumn'),
+                                        t('executiveDashboard.charts.countColumn'),
+                                        t('executiveDashboard.charts.shareColumn')
+                                    ],
+                                    rows: statusBreakdown.map(item => [item.label, formatCount(item.count, i18n.language), item.share])
+                                }}
                             >
                                 <div className="flex flex-col md:flex-row items-center justify-center gap-8">
                                     <ResponsiveContainer width="100%" height={280} className="max-w-md">
@@ -301,24 +379,27 @@ const AnalyticsDashboard = () => {
                                                 nameKey="label"
                                                 stroke={white}
                                             >
-                                                {statusBreakdown.map((entry) => (
-                                                    <Cell key={entry.status} {...(STATUS_FILLS[entry.status] || DEFAULT_FILL)} />
-                                                ))}
+                                                {statusBreakdown.map((entry) => {
+                                                    const { fill, stroke } = STATUS_FILLS[entry.status] || DEFAULT_FILL;
+                                                    return <Cell key={entry.status} fill={fill} stroke={stroke || white} />;
+                                                })}
                                             </Pie>
                                             <Tooltip contentStyle={TOOLTIP_STYLE} />
                                         </PieChart>
                                     </ResponsiveContainer>
 
-                                    <ul className="flex flex-wrap justify-center gap-4">
+                                    {/* Direct labels with count and share, so no status is told apart by colour alone. */}
+                                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
                                         {statusBreakdown.map((item) => {
                                             const swatch = STATUS_FILLS[item.status] || DEFAULT_FILL;
                                             return (
                                                 <li key={item.status} className="flex items-center gap-2">
-                                                    <svg width="16" height="16" aria-hidden="true">
-                                                        <circle cx="8" cy="8" r="7" fill={swatch.fill} fillOpacity={swatch.fillOpacity ?? 1} stroke={brand.light} />
+                                                    <svg width="16" height="16" className="shrink-0" aria-hidden="true">
+                                                        <circle cx="8" cy="8" r="7" fill={swatch.fill} stroke={swatch.stroke || swatch.fill} />
                                                     </svg>
                                                     <span className="text-sm text-body">
-                                                        {item.label}: <span className="font-medium">{item.count}</span>
+                                                        {item.label}: <span className="font-medium tabular-nums">{formatCount(item.count, i18n.language)}</span>
+                                                        <span className="text-brand-dark tabular-nums"> ({item.share})</span>
                                                     </span>
                                                 </li>
                                             );

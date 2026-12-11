@@ -1,22 +1,22 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import appSource from '../App.jsx?raw'
+import appSource from '../routes/AppRoutes.jsx?raw'
 import i18n from '../i18n'
 import useSession from '../utils/useSession'
 import DashboardLayout from './DashboardLayout'
 
 vi.mock('../utils/useSession', () => ({ default: vi.fn() }))
 vi.mock('./Header', () => ({ default: () => null }))
-vi.mock('./Footer', () => ({ default: () => null }))
+vi.mock('../services/api', () => ({ logout: vi.fn() }))
 
-// Allowed roles per guarded route, read from App.jsx so the menu can never drift from the router.
+// Allowed roles per guarded route, read from routes/AppRoutes.jsx so the menu can never drift from the router.
 const parseRouteRoles = (source) => {
   const constants = Object.fromEntries(
     [...source.matchAll(/const (\w+_ROLES) = (\[[^\]]*\]);/g)].map(([, name, list]) => [name, JSON.parse(list.replace(/'/g, '"'))]),
   )
   return Object.fromEntries(
-    [...source.matchAll(/path="([^"]+)" element=\{guarded\((\w+|\[[^\]]*\])/g)].map(([, path, roles]) => [
+    [...source.matchAll(/path: '([^']+)', element: guarded\((\w+|\[[^\]]*\])/g)].map(([, path, roles]) => [
       path,
       constants[roles] || JSON.parse(roles.replace(/'/g, '"')),
     ]),
@@ -24,8 +24,8 @@ const parseRouteRoles = (source) => {
 }
 const ROUTE_ROLES = parseRouteRoles(appSource)
 
-const renderLayout = (role) => {
-  useSession.mockReturnValue({ accessToken: 'tok', id: 'u1', username: 'someone', role })
+const renderLayout = (role, extra = {}) => {
+  useSession.mockReturnValue({ accessToken: 'tok', id: 'u1', username: 'someone', role, ...extra })
   render(
     <MemoryRouter initialEntries={[`/dashboard/${role}`]}>
       <DashboardLayout title="Test">content</DashboardLayout>
@@ -92,5 +92,35 @@ describe('DashboardLayout sidebar', () => {
     renderLayout('admin')
     const button = screen.getByRole('button', { name: i18n.t('dashboardLayout.openMenu') })
     expect(button).toHaveClass('min-h-[44px]', 'min-w-[44px]')
+  })
+  it('offers Logout in the sidebar itself', () => {
+    renderLayout('staff', { firstName: 'Malee', lastName: 'Sukjai' })
+    expect(screen.getByRole('button', { name: i18n.t('header.logout') })).toBeInTheDocument()
+    expect(screen.getByText('Malee Sukjai')).toBeInTheDocument()
+  })
+
+  it('labels the booking-request queue "คำขอนัดหมาย"', () => {
+    renderLayout('staff')
+    expect(screen.getByRole('link', { name: 'คำขอนัดหมาย' })).toHaveAttribute('href', '/dashboard/queue')
+  })
+
+  it('groups the admin menu under section labels', () => {
+    renderLayout('admin')
+    ;['clinic', 'finance', 'management'].forEach((group) => {
+      expect(screen.getByRole('group', { name: i18n.t(`staffDashboard.navGroup.${group}`) })).toBeInTheDocument()
+    })
+    const management = screen.getByRole('group', { name: i18n.t('staffDashboard.navGroup.management') })
+    expect(within(management).getByRole('link', { name: i18n.t('staffDashboard.nav.services') })).toBeInTheDocument()
+  })
+
+  it('shows no section labels when a role has only one section', () => {
+    renderLayout('dentist')
+    expect(screen.queryAllByRole('group')).toHaveLength(0)
+  })
+
+  it('gives the mobile drawer an accessible name', async () => {
+    renderLayout('admin')
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('dashboardLayout.openMenu') }))
+    expect(await screen.findByRole('dialog', { name: i18n.t('staffDashboard.menu') })).toBeInTheDocument()
   })
 })

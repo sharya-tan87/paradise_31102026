@@ -1,3 +1,8 @@
+/**
+ * SEED DATA ONLY. A static copy of the original procedure list, used by the demo-data seeders so
+ * they can price treatments without a database lookup. The app itself reads procedures from the
+ * `procedures` table (maintained on Service Management > Procedures), never from this file.
+ */
 module.exports = [
     { code: 'D0120', label: 'Periodic Oral Evaluation', price: 500 },
     { code: 'D1110', label: 'Prophylaxis (Adult)', price: 800 },

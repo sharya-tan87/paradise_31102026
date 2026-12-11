@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
     Calendar, Clock, User, Phone, Stethoscope, ChevronLeft, ChevronRight,
-    Activity, CalendarDays, Loader2, CalendarCheck
+    CalendarDays, Loader2, CalendarCheck, FileText
 } from 'lucide-react';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
@@ -12,6 +12,10 @@ import interactionPlugin from '@fullcalendar/interaction';
 import DashboardLayout from '../components/DashboardLayout';
 import StatusBadge from '../components/StatusBadge';
 import ErrorNotice from '../components/ui/ErrorNotice';
+import LiveNotice from '../components/LiveNotice';
+import VisitStepButton from '../components/VisitActions';
+import useNotice from '../utils/useNotice';
+import { useVisitStatus, visitDoneKey } from '../utils/visitFlow';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, ICON_BUTTON } from '../components/ui/styles';
 import { getCalendarAppointments } from '../services/api';
 import useSession from '../utils/useSession';
@@ -19,9 +23,16 @@ import { clinicNow, toLocalDateString, todayLocal } from '../utils/date';
 import { formatDate, personName, toTime24h } from '../components/clinical/format';
 import { CALENDAR_THEME_CLASSES } from '../components/clinical/appointments';
 import useBookableServices from '../utils/useBookableServices';
-import { appointmentEventClasses } from '../components/clinical/status';
+import { appointmentEventClasses, getStatusDefinition } from '../components/clinical/status';
 
 const TREATABLE_STATUSES = ['confirmed', 'in-progress'];
+// Visits whose chart is worth opening from the list (a finished visit can still get notes added)
+const CHART_STATUSES = ['confirmed', 'in-progress', 'completed'];
+
+const appointmentStatusLabel = (status, t) => {
+    const key = getStatusDefinition('appointment', status).labelKey;
+    return key ? t(key) : status;
+};
 
 const startOfWeek = (date) => {
     const start = new Date(date);
@@ -60,6 +71,8 @@ const DentistAppointmentsPage = () => {
     const [selectedDate, setSelectedDate] = useState(() => clinicNow());
     const [viewMode, setViewMode] = useState('day');
     const [calendarRange, setCalendarRange] = useState(null);
+    const { notice, show: showNotice, clear: clearNotice } = useNotice();
+    const { setStatus, pendingId, error: visitError, clearError: clearVisitError } = useVisitStatus();
 
     const range = useMemo(
         () => (viewMode === 'calendar' ? calendarRange : listRange(viewMode, selectedDate)),
@@ -95,8 +108,21 @@ const DentistAppointmentsPage = () => {
         ? formatDate(rangeStart, i18n.language, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
         : `${formatDate(rangeStart, i18n.language, { month: 'short', day: 'numeric' })} – ${formatDate(rangeEnd, i18n.language)}`;
 
-    const handleStartTreatment = (appointment) => {
+    const openChart = (appointment) => {
         navigate('/dashboard/treatments', { state: { patientHN: appointment.patient?.hn || appointment.patientHN } });
+    };
+
+    // One click per step: check in, start (then the chart opens), complete
+    const advanceVisit = async (appointment, status) => {
+        clearNotice();
+        const updated = await setStatus(appointment, status);
+        if (!updated) return;
+        if (status === 'in-progress') {
+            openChart(appointment);
+            return;
+        }
+        setAppointments((current) => current.map((item) => (item.id === appointment.id ? { ...item, status: updated.status } : item)));
+        showNotice(t(visitDoneKey(status), { name: personName(appointment.patient) || t('dentistAppointments.unknownPatient') }));
     };
 
     const serviceLabel = (appointment) => labelForService(appointment.serviceType) || '-';
@@ -109,7 +135,8 @@ const DentistAppointmentsPage = () => {
 
     const calendarEvents = useMemo(() => appointments.map((appointment) => ({
         id: appointment.id,
-        title: personName(appointment.patient) || t('dentistAppointments.unknownPatient'),
+        // Status as text too: the event colour alone does not convey it
+        title: `${personName(appointment.patient) || t('dentistAppointments.unknownPatient')} · ${appointmentStatusLabel(appointment.status, t)}`,
         start: `${appointment.appointmentDate}T${toTime24h(appointment.startTime)}`,
         end: `${appointment.appointmentDate}T${toTime24h(appointment.endTime)}`,
         classNames: appointmentEventClasses(appointment.status),
@@ -133,12 +160,31 @@ const DentistAppointmentsPage = () => {
         </button>
     );
 
-    const treatButton = (appointment, className = BUTTON_PRIMARY) => TREATABLE_STATUSES.includes(appointment.status) && (
-        <button type="button" onClick={() => handleStartTreatment(appointment)} className={className}>
-            <Activity className="h-4 w-4" aria-hidden="true" />
-            {t('dentistAppointments.startTreatment')}
-        </button>
-    );
+    const visitActions = (appointment) => {
+        const name = personName(appointment.patient) || t('dentistAppointments.unknownPatient');
+        return (
+            <>
+                <VisitStepButton
+                    appointment={appointment}
+                    onAdvance={advanceVisit}
+                    pending={pendingId === appointment.id}
+                    disabled={Boolean(pendingId)}
+                    className={appointment.status === 'in-progress' ? BUTTON_SECONDARY : BUTTON_PRIMARY}
+                />
+                {CHART_STATUSES.includes(appointment.status) && (
+                    <button
+                        type="button"
+                        onClick={() => openChart(appointment)}
+                        className={appointment.status === 'in-progress' ? BUTTON_PRIMARY : BUTTON_SECONDARY}
+                        aria-label={t('clinicalFlow.visit.openChartLabel', { name })}
+                    >
+                        <FileText className="h-4 w-4" aria-hidden="true" />
+                        {t('clinicalFlow.visit.openChart')}
+                    </button>
+                )}
+            </>
+        );
+    };
 
     const renderDayView = () => (
         <ul className="space-y-4">
@@ -183,8 +229,8 @@ const DentistAppointmentsPage = () => {
                                 </div>
                                 <div className="flex flex-col items-start gap-3 lg:items-end">
                                     <StatusBadge status={appointment.status} type="appointment" />
-                                    <div className="flex flex-wrap gap-2">
-                                        {treatButton(appointment)}
+                                    <div className="flex flex-wrap gap-2 lg:justify-end">
+                                        {visitActions(appointment)}
                                         {phone && (
                                             <a href={`tel:${phone}`} className={BUTTON_SECONDARY}>
                                                 <Phone className="h-4 w-4" aria-hidden="true" />
@@ -235,7 +281,7 @@ const DentistAppointmentsPage = () => {
                                         <p className="text-sm text-body">{serviceLabel(appointment)}</p>
                                     </div>
                                     <StatusBadge status={appointment.status} type="appointment" />
-                                    {treatButton(appointment, BUTTON_SECONDARY)}
+                                    <div className="flex flex-wrap gap-2">{visitActions(appointment)}</div>
                                 </li>
                             ))}
                         </ul>
@@ -265,7 +311,7 @@ const DentistAppointmentsPage = () => {
                 events={calendarEvents}
                 eventClick={(info) => {
                     const { appointment } = info.event.extendedProps;
-                    if (TREATABLE_STATUSES.includes(appointment.status)) handleStartTreatment(appointment);
+                    if (TREATABLE_STATUSES.includes(appointment.status)) openChart(appointment);
                 }}
                 locale={i18n.language}
                 nowIndicator
@@ -294,7 +340,7 @@ const DentistAppointmentsPage = () => {
                 <span className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-brand-light" aria-hidden="true">
                     <Calendar className="h-10 w-10 text-brand" />
                 </span>
-                <h2 className="mb-2 text-lg font-medium text-brand-dark">{t('dentistAppointments.noAppointments')}</h2>
+                <h2 className="mb-2 text-lg font-semibold leading-[1.4] text-brand-dark">{t('dentistAppointments.noAppointments')}</h2>
                 <p className="text-body">
                     {viewMode === 'day' ? t('dentistAppointments.noAppointmentsDay') : t('dentistAppointments.noAppointmentsWeek')}
                 </p>
@@ -309,7 +355,7 @@ const DentistAppointmentsPage = () => {
             <div className="mb-6">
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div>
-                        <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-brand-dark sm:text-3xl">
+                        <h1 className="flex items-center gap-3 text-2xl font-semibold leading-[1.4] text-brand-dark sm:text-3xl">
                             <span className="rounded-xl bg-brand-light p-2.5 text-brand" aria-hidden="true">
                                 <CalendarDays className="h-6 w-6" />
                             </span>
@@ -349,6 +395,8 @@ const DentistAppointmentsPage = () => {
                 )}
             </div>
 
+            <LiveNotice notice={notice} onDismiss={clearNotice} />
+            <ErrorNotice error={visitError} title={t('clinicalFlow.visit.updateFailed')} onDismiss={clearVisitError} />
             <ErrorNotice error={loadError} title={t('dentistAppointments.loadFailed')} onRetry={loadAppointments} />
             {content}
         </DashboardLayout>

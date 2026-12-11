@@ -135,6 +135,7 @@ const StockMovementDialog = ({ item, type, onClose, onRecorded }) => {
                 <p role="alert" className="text-body">{t('expenseInventory.stock.outOfStock')}</p>
             ) : (
                 <form id={formId} onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+                    <p className="text-sm text-body">{t('common.requiredNote')}</p>
                     <div>
                         <label htmlFor={fieldId('quantity')} className={LABEL}>
                             {t(QUANTITY_LABEL_KEYS[type])}<span aria-hidden="true"> *</span>

@@ -8,7 +8,10 @@ import { BUTTON_PRIMARY, BUTTON_SECONDARY } from './ui/styles';
 import businessConfig from '../config/business';
 import { formatTHB, getPaymentReceipt, toAmount, VAT_PERCENT } from '../utils/money';
 
-/** Receipt for one payment from the invoice's ledger, with the totals as they stood after it. */
+/**
+ * Receipt for one payment from the invoice's ledger, with the totals as they stood after it.
+ * Headings start at h3: on screen the document sits under the dialog's own h2 title.
+ */
 const ReceiptDocument = ({ invoice, receipt }) => {
     const { t, i18n } = useTranslation();
     const { payment, sequence, paidToDate, balanceAfter } = receipt;
@@ -19,7 +22,7 @@ const ReceiptDocument = ({ invoice, receipt }) => {
     return (
         <article className="text-body">
             <header className="text-center border-b-2 border-brand pb-6 mb-6">
-                <h1 className="text-2xl font-semibold tracking-tight text-brand-dark">{t('billingPage.receipt.heading')}</h1>
+                <h3 className="text-2xl font-semibold tracking-tight text-brand-dark">{t('billingPage.receipt.heading')}</h3>
                 <p className="mt-2 font-medium text-brand-dark">{clinicName}</p>
                 <p className="text-sm">{clinicAddress}</p>
                 <p className="text-sm">{t('billingPage.invoice.phone', { phone: businessConfig.clinic.phone })}</p>
@@ -27,15 +30,15 @@ const ReceiptDocument = ({ invoice, receipt }) => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-6">
                 <section>
-                    <h2 className="text-sm font-medium text-brand mb-1">{t('billingPage.receipt.receivedFrom')}</h2>
+                    <h4 className="text-sm font-medium text-brand mb-1">{t('billingPage.receipt.receivedFrom')}</h4>
                     <p className="font-medium text-brand-dark text-lg">{invoice.patient?.firstName} {invoice.patient?.lastName}</p>
                     <p className="text-sm">HN: {invoice.patientHN}</p>
                     <p className="text-sm">{t('billingPage.receipt.forInvoice', { number: invoice.invoiceNumber })}</p>
                 </section>
                 <section className="sm:text-right">
-                    <h2 className="text-sm font-medium text-brand mb-1">{t('billingPage.receipt.number')}</h2>
+                    <h4 className="text-sm font-medium text-brand mb-1">{t('billingPage.receipt.number')}</h4>
                     <p className="tabular-nums font-medium text-brand-dark mb-3">{invoice.invoiceNumber}-R{String(sequence).padStart(2, '0')}</p>
-                    <h2 className="text-sm font-medium text-brand mb-1">{t('billingPage.receipt.paymentDate')}</h2>
+                    <h4 className="text-sm font-medium text-brand mb-1">{t('billingPage.receipt.paymentDate')}</h4>
                     <p>{formatDate(payment.paymentDate, i18n.language)}</p>
                 </section>
             </div>

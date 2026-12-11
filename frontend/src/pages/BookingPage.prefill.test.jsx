@@ -48,7 +48,7 @@ describe('BookingPage prefill', () => {
     expect(field('name')).toHaveValue('')
     expect(field('phone')).toHaveValue('')
     expect(field('email')).toHaveValue('')
-    expect(document.title).toBe('Book Appointment | Paradise Dental Clinic')
+    expect(document.title).toBe(i18n.t('pageMeta.booking.title'))
   })
 
   it('does not ask the portal for staff accounts', async () => {

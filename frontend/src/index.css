@@ -21,8 +21,9 @@
   }
 }
 
-/* Respect the visitor's OS motion setting: stop float/pulse/fade animations and transitions */
+/* Respect the visitor's OS motion setting: stop float/pulse/fade animations, transitions and smooth scrolling */
 @media (prefers-reduced-motion: reduce) {
+  html,
   *,
   ::before,
   ::after {
@@ -31,4 +32,10 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* A signed-in visitor: index.html sets .has-session before first paint, so the prerendered "log in"
+   link never flashes before the account menu replaces it (see Header.jsx). */
+.has-session .session-guest-only {
+    visibility: hidden;
 }

@@ -113,8 +113,11 @@ const RecordPaymentModal = ({ isOpen, onClose, invoice, onSuccess }) => {
                         <p className="text-body">{t('billingPage.payment.alreadyPaid')}</p>
                     ) : (
                         <>
+                            <p className="text-sm text-body">{t('common.requiredNote')}</p>
                             <div>
-                                <label htmlFor="payment-amount" className={LABEL}>{t('billingPage.payment.amount')}</label>
+                                <label htmlFor="payment-amount" className={LABEL}>
+                                    {t('billingPage.payment.amount')}<span aria-hidden="true"> *</span>
+                                </label>
                                 <input
                                     id="payment-amount"
                                     type="number"
@@ -122,6 +125,8 @@ const RecordPaymentModal = ({ isOpen, onClose, invoice, onSuccess }) => {
                                     step="0.01"
                                     min="0.01"
                                     max={balance}
+                                    data-autofocus
+                                    aria-required="true"
                                     aria-invalid={Boolean(errors.amount)}
                                     aria-describedby={errors.amount ? 'payment-amount-error' : undefined}
                                     {...register('amount')}
@@ -131,11 +136,14 @@ const RecordPaymentModal = ({ isOpen, onClose, invoice, onSuccess }) => {
                             </div>
 
                             <div>
-                                <label htmlFor="payment-date" className={LABEL}>{t('billingPage.payment.date')}</label>
+                                <label htmlFor="payment-date" className={LABEL}>
+                                    {t('billingPage.payment.date')}<span aria-hidden="true"> *</span>
+                                </label>
                                 <input
                                     id="payment-date"
                                     type="date"
                                     max={todayLocal()}
+                                    aria-required="true"
                                     aria-invalid={Boolean(errors.paymentDate)}
                                     aria-describedby={errors.paymentDate ? 'payment-date-error' : undefined}
                                     {...register('paymentDate')}
@@ -145,9 +153,12 @@ const RecordPaymentModal = ({ isOpen, onClose, invoice, onSuccess }) => {
                             </div>
 
                             <div>
-                                <label htmlFor="payment-method" className={LABEL}>{t('billingPage.payment.method')}</label>
+                                <label htmlFor="payment-method" className={LABEL}>
+                                    {t('billingPage.payment.method')}<span aria-hidden="true"> *</span>
+                                </label>
                                 <select
                                     id="payment-method"
+                                    aria-required="true"
                                     aria-invalid={Boolean(errors.paymentMethod)}
                                     aria-describedby={errors.paymentMethod ? 'payment-method-error' : undefined}
                                     {...register('paymentMethod')}

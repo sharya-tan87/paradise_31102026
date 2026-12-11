@@ -1,15 +1,18 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Tab, TabGroup, TabList, TabPanel, TabPanels } from '@headlessui/react';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import {
     Stethoscope, Plus, Search, Edit, Trash2, ToggleLeft, ToggleRight, Loader2, CheckCircle, XCircle,
-    Clock, Save
+    Clock, Save, ClipboardList, Settings
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import DashboardLayout from '../components/DashboardLayout';
 import Modal from '../components/ui/Modal';
 import ErrorNotice from '../components/ui/ErrorNotice';
+import ProceduresPanel from '../components/ProceduresPanel';
+import ClinicSettingsPanel from '../components/ClinicSettingsPanel';
 import {
     BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, FIELD_ERROR, ICON_BUTTON, INPUT, INPUT_INVALID, LABEL
 } from '../components/ui/styles';
@@ -28,6 +31,7 @@ const SERVICE_EDITOR_ROLES = ['manager', 'admin'];
 const EMPTY_FILTERS = { search: '', category: 'all' };
 const FORM_ID = 'service-form';
 const MAX_PRICE = 99999999.99; // DECIMAL(10, 2)
+const REQUIRED_FIELDS = ['name', 'category', 'duration', 'sortOrder'];
 
 // Server error codes the manager can act on, shown in the UI language instead of the API's English text.
 const ERROR_CODE_KEYS = {
@@ -107,6 +111,7 @@ const ServiceFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, e
 
     const fieldProps = (name) => ({
         id: `service-${name}`,
+        'aria-required': REQUIRED_FIELDS.includes(name) ? 'true' : undefined,
         'aria-invalid': Boolean(errors[name]),
         'aria-describedby': errors[name] ? `service-${name}-error` : undefined,
         ...register(name)
@@ -136,9 +141,10 @@ const ServiceFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, e
             )}
         >
             <form id={FORM_ID} onSubmit={handleSubmit(submit)} className="space-y-4" noValidate>
+                <p className="text-sm text-body">{t('common.requiredNote')}</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                        <label htmlFor="service-name" className={LABEL}>{t('serviceManagement.form.name')} *</label>
+                        <label htmlFor="service-name" className={LABEL}>{t('serviceManagement.form.name')}<span aria-hidden="true"> *</span></label>
                         <input type="text" {...fieldProps('name')} className={inputClass('name')} placeholder={t('serviceManagement.form.namePlaceholder')} />
                         {renderError('name')}
                     </div>
@@ -163,7 +169,7 @@ const ServiceFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, e
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
-                        <label htmlFor="service-category" className={LABEL}>{t('serviceManagement.form.category')} *</label>
+                        <label htmlFor="service-category" className={LABEL}>{t('serviceManagement.form.category')}<span aria-hidden="true"> *</span></label>
                         <select {...fieldProps('category')} className={inputClass('category')}>
                             {CATEGORIES.map(category => (
                                 <option key={category} value={category}>{t(`serviceManagement.category.${category}`)}</option>
@@ -177,7 +183,7 @@ const ServiceFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, e
                         {renderError('basePrice')}
                     </div>
                     <div>
-                        <label htmlFor="service-duration" className={LABEL}>{t('serviceManagement.form.duration')}</label>
+                        <label htmlFor="service-duration" className={LABEL}>{t('serviceManagement.form.duration')}<span aria-hidden="true"> *</span></label>
                         <input type="number" inputMode="numeric" min="5" max="480" step="5" {...fieldProps('duration')} className={inputClass('duration')} />
                         {renderError('duration')}
                     </div>
@@ -185,7 +191,7 @@ const ServiceFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, e
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                        <label htmlFor="service-sortOrder" className={LABEL}>{t('serviceManagement.form.sortOrder')}</label>
+                        <label htmlFor="service-sortOrder" className={LABEL}>{t('serviceManagement.form.sortOrder')}<span aria-hidden="true"> *</span></label>
                         <input type="number" inputMode="numeric" min="0" step="1" {...fieldProps('sortOrder')} className={inputClass('sortOrder')} />
                         {renderError('sortOrder')}
                     </div>
@@ -201,11 +207,15 @@ const ServiceFormModal = ({ isOpen, onClose, onSubmit, initialData, isLoading, e
     );
 };
 
+const tabClass = ({ selected }) => `flex min-h-[44px] items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand ${
+    selected ? 'border-brand text-brand-dark' : 'border-transparent text-body hover:text-brand-dark'}`;
+
 const ServiceManagementPage = () => {
     const { t, i18n } = useTranslation();
     const currentUser = useSession();
     const canEdit = SERVICE_EDITOR_ROLES.includes(currentUser?.role);
 
+    const [tabIndex, setTabIndex] = useState(0); // 0 = Services, 1 = Procedures
     const [services, setServices] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState('');
@@ -365,13 +375,13 @@ const ServiceManagementPage = () => {
         <DashboardLayout title={t('serviceManagement.title')}>
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
                 <div>
-                    <h1 className="text-3xl font-semibold tracking-tight text-brand-dark flex items-center gap-3">
+                    <h1 className="text-2xl sm:text-3xl font-semibold leading-[1.4] text-brand-dark flex items-center gap-3">
                         <Stethoscope className="text-brand" aria-hidden="true" />
                         {t('serviceManagement.title')}
                     </h1>
                     <p className="text-body mt-1">{t('serviceManagement.subtitle')}</p>
                 </div>
-                {canEdit && (
+                {canEdit && tabIndex === 0 && (
                     <button type="button" onClick={() => openForm()} className={BUTTON_PRIMARY}>
                         <Plus size={20} aria-hidden="true" />
                         {t('serviceManagement.addService')}
@@ -379,12 +389,30 @@ const ServiceManagementPage = () => {
                 )}
             </div>
 
-            {notice && (
-                <div
-                    role={notice.type === 'error' ? 'alert' : 'status'}
-                    className={`mb-6 p-4 rounded-lg border bg-white flex items-center gap-3 ${notice.type === 'success' ? 'border-status-success text-status-success' : 'border-status-danger text-status-danger'}`}
-                >
-                    {notice.type === 'success' ? <CheckCircle size={20} aria-hidden="true" /> : <XCircle size={20} aria-hidden="true" />}
+            <TabGroup selectedIndex={tabIndex} onChange={setTabIndex}>
+                <TabList aria-label={t('serviceManagement.tabs.label')} className="mb-6 flex overflow-x-auto border-b border-brand-light">
+                    <Tab className={tabClass}><Stethoscope size={16} aria-hidden="true" />{t('serviceManagement.tabs.services')}</Tab>
+                    <Tab className={tabClass}><ClipboardList size={16} aria-hidden="true" />{t('serviceManagement.tabs.procedures')}</Tab>
+                    <Tab className={tabClass}><Settings size={16} aria-hidden="true" />{t('serviceManagement.tabs.settings')}</Tab>
+                </TabList>
+                <TabPanels>
+                <TabPanel>
+            {/* Always mounted so screen readers hear each new success message; only its text changes. */}
+            <div
+                role="status"
+                aria-live="polite"
+                className={notice?.type === 'success' ? 'mb-6 p-4 rounded-lg border bg-white flex items-center gap-3 border-status-success text-status-success' : 'sr-only'}
+            >
+                {notice?.type === 'success' && (
+                    <>
+                        <CheckCircle size={20} aria-hidden="true" />
+                        {notice.text}
+                    </>
+                )}
+            </div>
+            {notice?.type === 'error' && (
+                <div role="alert" className="mb-6 p-4 rounded-lg border bg-white flex items-center gap-3 border-status-danger text-status-danger">
+                    <XCircle size={20} aria-hidden="true" />
                     {notice.text}
                 </div>
             )}
@@ -432,12 +460,12 @@ const ServiceManagementPage = () => {
             ) : services.length === 0 ? (
                 <div className="bg-white rounded-xl border border-dashed border-brand-light p-12 text-center">
                     <Stethoscope className="h-12 w-12 text-brand mx-auto mb-4" aria-hidden="true" />
-                    <h2 className="text-lg font-medium text-brand-dark">{t('serviceManagement.noServices')}</h2>
+                    <h2 className="text-lg font-semibold leading-[1.4] text-brand-dark">{t('serviceManagement.noServices')}</h2>
                     <p className="text-body mt-1">{t('serviceManagement.noServicesDesc')}</p>
                 </div>
             ) : (
                 <>
-                    <div className={`hidden md:block ${CARD} overflow-x-auto`}>
+                    <div className={`hidden lg:block ${CARD} overflow-x-auto`}>
                         <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr className="bg-brand-light text-brand-dark text-sm">
@@ -474,7 +502,7 @@ const ServiceManagementPage = () => {
                         </table>
                     </div>
 
-                    <ul className="md:hidden space-y-4">
+                    <ul className="lg:hidden space-y-4">
                         {services.map((service) => (
                             <li key={service.id} className={`${CARD} p-5`}>
                                 <div className="flex justify-between items-start gap-3 mb-3">
@@ -528,6 +556,15 @@ const ServiceManagementPage = () => {
                     </Modal>
                 </>
             )}
+                </TabPanel>
+                <TabPanel>
+                    <ProceduresPanel canEdit={canEdit} />
+                </TabPanel>
+                <TabPanel>
+                    <ClinicSettingsPanel canEdit={canEdit} />
+                </TabPanel>
+                </TabPanels>
+            </TabGroup>
         </DashboardLayout>
     );
 };

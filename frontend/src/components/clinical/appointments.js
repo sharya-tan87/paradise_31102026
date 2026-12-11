@@ -59,6 +59,6 @@ export const CALENDAR_THEME_CLASSES = [
     '[&_.fc-day-today]:!bg-brand-light/30',
     '[&_.fc-timegrid-slot]:!h-12',
     '[&_.fc-event]:cursor-pointer',
-    '[&_.fc-event]:!rounded-md',
+    '[&_.fc-event]:!rounded-lg',
     '[&_.fc-event-time]:!font-medium',
 ].join(' ');

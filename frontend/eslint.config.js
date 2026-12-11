@@ -5,7 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'coverage']),
+  globalIgnores(['dist', 'dist-ssr', 'coverage']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
@@ -28,7 +28,7 @@ export default defineConfig([
   },
   {
     // Build tooling configs run in Node, not the browser.
-    files: ['*.config.js'],
+    files: ['*.config.js', 'scripts/**/*.{js,mjs}', 'src/seo/vitePlugin.js', 'src/**/*.node.test.{js,jsx}'],
     languageOptions: {
       globals: globals.node,
     },

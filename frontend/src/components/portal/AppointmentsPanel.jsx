@@ -1,15 +1,20 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { LocalizedLink as Link } from '../../utils/localizedRouting';
 import { CalendarCheck, CalendarClock, CalendarPlus, Clock, History, Hourglass, Stethoscope } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import StatusBadge from '../StatusBadge';
 import ErrorNotice from '../ui/ErrorNotice';
+import StatusBadge from '../StatusBadge';
 import { BUTTON_PRIMARY } from '../ui/styles';
 import { formatDate, toTime24h } from '../clinical/format';
 import { SectionLoading, EmptyState } from './PortalStates';
 import { sortAppointments, timeRange } from './portalFormat';
+import ClinicContact from './ClinicContact';
 
 const LONG_DATE = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
+
+const TEXT_LINK =
+    'inline-flex min-h-[44px] items-center gap-1.5 rounded-lg font-medium text-brand transition-colors ' +
+    'hover:text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand';
 
 const ListHeading = ({ id, icon, children, hint }) => {
     const Icon = icon;
@@ -24,7 +29,7 @@ const ListHeading = ({ id, icon, children, hint }) => {
     );
 };
 
-const Row = ({ date, time, status, type, service, detail }) => {
+const Row = ({ date, time, status, type, service, detail, action = null }) => {
     const { i18n } = useTranslation();
     return (
         <li className="rounded-xl border border-brand-light bg-white p-4">
@@ -36,10 +41,11 @@ const Row = ({ date, time, status, type, service, detail }) => {
                         {time}
                     </p>
                 </div>
-                <StatusBadge status={status} type={type} />
+                <StatusBadge status={status} type={type} size="md" audience="patient" />
             </div>
             <p className="mt-3 text-body">{service}</p>
             {detail && <p className="mt-1 text-sm text-body">{detail}</p>}
+            {action && <div className="mt-2">{action}</div>}
         </li>
     );
 };
@@ -71,6 +77,20 @@ const AppointmentsPanel = ({ resource, serviceLabel }) => {
             </EmptyState>
         );
     }
+
+    // BookingPage takes no service prefill yet, so every "Book again" opens the empty form
+    const bookAgainLink = (appointment) => (
+        <Link to="/booking" className={TEXT_LINK}>
+            <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+            {t('patientDashboard.appointments.bookAgain')}
+            <span className="sr-only">
+                {`: ${t('patientDashboard.appointments.bookAgainContext', {
+                    service: serviceLabel(appointment.serviceType),
+                    date: formatDate(appointment.appointmentDate, i18n.language),
+                })}`}
+            </span>
+        </Link>
+    );
 
     const dentistLine = (name) => (name ? (
         <span className="inline-flex items-center gap-1.5">
@@ -123,6 +143,10 @@ const AppointmentsPanel = ({ resource, serviceLabel }) => {
                 ) : (
                     <EmptyState icon={CalendarCheck}>{t('patientDashboard.appointments.noUpcoming')}</EmptyState>
                 )}
+                {upcoming.length > 0 && (
+                    // Rescheduling and cancelling stay with clinic staff: point the patient to them
+                    <ClinicContact className="mt-3" message={t('patientDashboard.contact.changeOrCancel')} />
+                )}
             </section>
 
             <section aria-labelledby="portal-past-heading">
@@ -138,6 +162,7 @@ const AppointmentsPanel = ({ resource, serviceLabel }) => {
                                 type="appointment"
                                 service={serviceLabel(appointment.serviceType)}
                                 detail={dentistLine(appointment.dentistName)}
+                                action={bookAgainLink(appointment)}
                             />
                         ))}
                     </ul>

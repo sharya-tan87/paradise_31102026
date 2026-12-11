@@ -4,14 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { Info } from 'lucide-react';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
+import MobileBookingBar from '../components/MobileBookingBar';
 import BlogCard from '../components/blog/BlogCard';
 import { CATEGORIES, getAllPosts, normalizeLanguage } from '../content/blog';
-import usePageMeta from '../utils/usePageMeta';
-import businessConfig from '../config/business';
+import useRouteMeta from '../utils/useRouteMeta';
 import { BUTTON_SECONDARY } from '../components/ui/styles';
 
 const FILTER_BASE =
-    'inline-flex min-h-[44px] items-center rounded-full border px-4 py-2 text-sm font-medium transition-colors ' +
+    'inline-flex min-h-[44px] items-center rounded-lg border px-4 py-2 text-sm font-medium transition-colors ' +
     'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2';
 const FILTER_ACTIVE = `${FILTER_BASE} border-brand-dark bg-brand-dark text-white`;
 const FILTER_IDLE = `${FILTER_BASE} border-brand-light bg-white text-brand-dark hover:bg-brand-light`;
@@ -34,19 +34,16 @@ const BlogIndexPage = () => {
         setSearchParams(category ? { category } : {}, { replace: true });
     };
 
-    usePageMeta({
-        title: `${t('blog.title')} | ${businessConfig.clinic.name}`,
-        description: t('blog.metaDescription'),
-        type: 'website'
-    });
+    // Canonical stays /blog for every ?category= view
+    useRouteMeta('blog', { pageName: t('blog.title') });
 
     return (
-        <div className="min-h-screen bg-white font-prompt flex flex-col">
+        <div className="min-h-screen bg-white font-prompt flex flex-col pb-20 lg:pb-0">
             <Header />
 
-            <main className="flex-grow pb-20">
+            <main className="flex-grow pb-16 md:pb-20">
                 <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-8 md:pt-14">
-                    <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-brand-dark mb-4">{t('blog.title')}</h1>
+                    <h1 className="text-3xl md:text-4xl font-bold leading-[1.35] text-brand-dark mb-4">{t('blog.title')}</h1>
                     <p className="max-w-3xl text-lg leading-relaxed text-body">{t('blog.intro')}</p>
                     {showsUntranslated && (
                         <p className="mt-4 inline-flex max-w-3xl items-start gap-2 rounded-lg bg-brand-light/50 px-4 py-3 text-sm text-brand-dark">
@@ -110,6 +107,7 @@ const BlogIndexPage = () => {
                 </section>
             </main>
 
+            <MobileBookingBar />
             <Footer />
         </div>
     );

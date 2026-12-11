@@ -4,6 +4,7 @@ import i18n from '../i18n'
 import useSession from '../utils/useSession'
 import * as api from '../services/api'
 import ServiceManagementPage from './ServiceManagementPage'
+import { stubProcedures } from '../test/procedureFixtures'
 
 vi.mock('../utils/useSession', () => ({ default: vi.fn() }))
 vi.mock('../components/DashboardLayout', () => ({ default: ({ children }) => <div>{children}</div> }))
@@ -13,6 +14,14 @@ vi.mock('../services/api', () => ({
   updateService: vi.fn(),
   deleteService: vi.fn(),
   toggleServiceStatus: vi.fn(),
+  getProcedures: vi.fn(),
+  createProcedure: vi.fn(),
+  updateProcedure: vi.fn(),
+  toggleProcedureStatus: vi.fn(),
+  reorderProcedures: vi.fn(),
+  getClinicSettings: vi.fn(() => Promise.resolve({ toothNumbering: 'universal' })),
+  updateClinicSettings: vi.fn(),
+  getStoredUser: vi.fn(() => ({ id: 'm1' })),
 }))
 
 const SERVICE = { id: 's1', name: 'Scaling', nameTh: 'ขูดหินปูน', category: 'preventive', basePrice: '800.00', duration: 30, sortOrder: 0, active: true }
@@ -38,7 +47,8 @@ describe('ServiceManagementPage status toggle', () => {
     expect(api.toggleServiceStatus).toHaveBeenCalledTimes(1)
 
     finish({ ...SERVICE, active: false })
-    expect(await screen.findByRole('status')).toHaveTextContent(i18n.t('serviceManagement.success.disabled'))
+    // The live region is always mounted; the success message is the text it receives.
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(i18n.t('serviceManagement.success.disabled')))
     await waitFor(() => expect(api.getServices).toHaveBeenCalledTimes(2))
   })
 })
@@ -82,7 +92,8 @@ describe('ServiceManagementPage for a manager', () => {
       sortOrder: 0,
       active: true,
     })
-    expect(await screen.findByRole('status')).toHaveTextContent(i18n.t('serviceManagement.success.created'))
+    // The live region is always mounted; the success message is the text it receives.
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(i18n.t('serviceManagement.success.created')))
   })
 
   it('blocks a price with more than 2 decimals before it reaches the server', async () => {
@@ -132,5 +143,69 @@ describe('ServiceManagementPage for a manager', () => {
     await screen.findAllByRole('row')
     expect(screen.queryByRole('button', { name: i18n.t('serviceManagement.addService') })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: new RegExp(i18n.t('serviceManagement.actions.delete')) })).not.toBeInTheDocument()
+  })
+})
+
+describe('ServiceManagementPage procedures tab', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('en')
+    api.getServices.mockResolvedValue([SERVICE])
+    stubProcedures(api)
+  })
+  afterEach(() => vi.clearAllMocks())
+
+  it('opens the clinic procedure list from a tab and swaps the Add Service button for Add Procedure', async () => {
+    useSession.mockReturnValue({ id: 'm1', role: 'manager', accessToken: 'tok' })
+    render(<ServiceManagementPage />)
+    expect(await screen.findByRole('button', { name: i18n.t('serviceManagement.addService') })).toBeInTheDocument()
+    expect(api.getProcedures).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('tab', { name: i18n.t('serviceManagement.tabs.procedures') }))
+
+    expect(await screen.findByText('Periodic Oral Evaluation')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: i18n.t('serviceManagement.procedures.add') })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: i18n.t('serviceManagement.addService') })).not.toBeInTheDocument()
+  })
+
+  it('is read-only on the procedures tab for staff', async () => {
+    useSession.mockReturnValue({ id: 's1', role: 'staff', accessToken: 'tok' })
+    render(<ServiceManagementPage />)
+    fireEvent.click(await screen.findByRole('tab', { name: i18n.t('serviceManagement.tabs.procedures') }))
+
+    expect(await screen.findByText('Periodic Oral Evaluation')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: i18n.t('serviceManagement.procedures.add') })).not.toBeInTheDocument()
+  })
+})
+
+describe('ServiceManagementPage settings tab', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('th')
+    api.getServices.mockResolvedValue([SERVICE])
+  })
+  afterEach(() => vi.clearAllMocks())
+
+  it('is the third tab ("ตั้งค่า") and lets a manager choose the tooth numbering system', async () => {
+    useSession.mockReturnValue({ id: 'm1', role: 'manager', accessToken: 'tok' })
+    render(<ServiceManagementPage />)
+
+    const tabs = await screen.findAllByRole('tab')
+    expect(tabs).toHaveLength(3)
+    expect(tabs[2]).toHaveTextContent('ตั้งค่า')
+    fireEvent.click(tabs[2])
+
+    expect(await screen.findByRole('heading', { name: i18n.t('serviceManagement.settings.title') })).toBeInTheDocument()
+    expect(await screen.findByRole('button', {
+      name: i18n.t('serviceManagement.settings.useNamed', { system: i18n.t('toothNumbering.name.fdi') }),
+    })).toBeInTheDocument()
+  })
+
+  it('shows the setting to staff without a way to change it', async () => {
+    useSession.mockReturnValue({ id: 's1', role: 'staff', accessToken: 'tok' })
+    render(<ServiceManagementPage />)
+
+    fireEvent.click((await screen.findAllByRole('tab'))[2])
+
+    expect(await screen.findByText(i18n.t('serviceManagement.settings.readOnly'))).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: new RegExp(i18n.t('serviceManagement.settings.use')) })).not.toBeInTheDocument()
   })
 })

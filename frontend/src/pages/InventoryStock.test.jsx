@@ -64,6 +64,20 @@ describe('Inventory stock in / out on the inventory tab', () => {
     expect(api.getInventory).toHaveBeenCalledTimes(1) // updated from the answer, no reload needed
   })
 
+  it('opens straight on the inventory tab from ?tab=inventory, with the quantity ready to type', async () => {
+    api.getExpenses.mockResolvedValue([])
+    api.getInventory.mockResolvedValue([GLOVES])
+    render(<MemoryRouter initialEntries={['/dashboard/expenses?tab=inventory']}><ExpensesPage /></MemoryRouter>)
+
+    expect(screen.getByRole('tab', { name: i18n.t('expenseInventory.tabs.inventory') })).toHaveAttribute('aria-selected', 'true')
+    await screen.findAllByText(GLOVES.itemName)
+    expect(api.getExpenses).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getAllByRole('button', { name: `${s('out')}: ${GLOVES.itemName}` })[0])
+    const dialog = await screen.findByRole('dialog', { name: s('title.out', { name: GLOVES.itemName }) })
+    await waitFor(() => expect(within(dialog).getByLabelText(s('quantityOut'), { exact: false })).toHaveFocus())
+  })
+
   it('opens the movement history from the row', async () => {
     api.getStockMovements.mockResolvedValue({ item: GLOVES, data: [], pagination: { total: 0, page: 1, limit: 20, totalPages: 0 } })
     await openInventory()

@@ -1,5 +1,8 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
+import { fileURLToPath } from 'node:url'
+import seoPlugin from './src/seo/vitePlugin.js'
+import localeSplitPlugin from './scripts/localeSplitPlugin.js'
 
 // Public path the app is served from. GitHub Pages serves it under the
 // repository name; Hostinger serves it from the domain root (VITE_BASE_PATH=/).
@@ -16,13 +19,24 @@ function resolveBasePath(value) {
 }
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, isSsrBuild }) => {
   const env = loadEnv(mode, process.cwd())
 
   return {
-    plugins: [react()],
+    // seoPlugin: site-wide JSON-LD, noindex for the demo build (VITE_NOINDEX), robots.txt, sitemap.xml, llms.txt
+    // localeSplitPlugin: virtual:locale/<lang>/<part> chunks (see src/locales/namespaces.js)
+    plugins: [react(), localeSplitPlugin(), seoPlugin(env)],
     base: resolveBasePath(env.VITE_BASE_PATH),
+    resolve: {
+      alias: {
+        // The prerender (vite build --ssr, scripts/prerender.mjs) imports every page statically because
+        // renderToString cannot wait for React.lazy; the browser build keeps the lazy pages.
+        'app-pages': fileURLToPath(new URL(isSsrBuild ? './src/routes/pages.ssr.js' : './src/routes/pages.js', import.meta.url)),
+      },
+    },
     build: {
+      // Lets the prerender add <link rel="modulepreload"> for each page's chunks (removed from dist afterwards)
+      manifest: !isSsrBuild,
       rollupOptions: {
         output: {
           // React and the router change far less often than the app code, so

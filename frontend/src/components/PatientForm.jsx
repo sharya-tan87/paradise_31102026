@@ -8,6 +8,7 @@ import { todayLocal } from '../utils/date';
 import { isValidThaiPhone } from '../utils/phone';
 import { parseDateOnly, personName, toDateOnly } from './clinical/format';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, INPUT, INPUT_INVALID, LABEL } from './ui/styles';
+import { RequiredMark, RequiredNote } from './forms/RequiredMark';
 
 const TITLES = [
     { value: 'Mr.', labelKey: 'patientForm.options.mr' },
@@ -117,6 +118,8 @@ const PortalAccountField = ({ id, portalLink, registration }) => {
  * `compact` shows identity and contact sections only (quick registration).
  * `portalLink` (see portal/usePatientPortalLink) adds a "portal account" select; `userId`
  * (an account id or null to unlink) is then included only when staff changed the link.
+ * `formId` puts the actions outside the form: the form gets that id and renders no buttons, so the
+ * caller can place Cancel / Save in a Modal `footer` (submit with <button type="submit" form={formId}>).
  */
 const PatientForm = ({
     initialData = null,
@@ -128,6 +131,7 @@ const PatientForm = ({
     submitLabel,
     cancelLabel,
     portalLink = null,
+    formId,
 }) => {
     const { t } = useTranslation();
     const idPrefix = useId();
@@ -172,11 +176,12 @@ const PatientForm = ({
     const textField = (name, labelKey, { type = 'text', required = false, placeholder, autoComplete } = {}) => (
         <div>
             <label htmlFor={fieldId(name)} className={LABEL}>
-                {t(labelKey)}{required && <span aria-hidden="true"> *</span>}
+                {t(labelKey)}{required && <RequiredMark />}
             </label>
             <input
                 id={fieldId(name)}
                 type={type}
+                aria-required={required ? 'true' : undefined}
                 placeholder={placeholder}
                 autoComplete={autoComplete}
                 {...register(name)}
@@ -201,14 +206,15 @@ const PatientForm = ({
     );
 
     return (
-        <form onSubmit={handleSubmit(submit)} className="space-y-6" noValidate>
+        <form id={formId} onSubmit={handleSubmit(submit)} className="space-y-6" noValidate>
+            <RequiredNote />
             <Section icon={<User className={SECTION_ICON} aria-hidden="true" />} title={t('patientForm.sections.personalInfo')}>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
                     <div className="md:col-span-3">
                         <label htmlFor={fieldId('title')} className={LABEL}>
-                            {t('patientForm.fields.title')}<span aria-hidden="true"> *</span>
+                            {t('patientForm.fields.title')}<RequiredMark />
                         </label>
-                        <select id={fieldId('title')} {...register('title')} className={inputClass('title')} {...errorProps('title')}>
+                        <select id={fieldId('title')} {...register('title')} className={inputClass('title')} aria-required="true" {...errorProps('title')}>
                             {TITLES.map((title) => (
                                 <option key={title.value} value={title.value}>{t(title.labelKey)}</option>
                             ))}
@@ -221,11 +227,12 @@ const PatientForm = ({
                     </div>
                     <div className="md:col-span-6">
                         <label htmlFor={fieldId('dateOfBirth')} className={LABEL}>
-                            {t('patientForm.fields.dateOfBirth')}<span aria-hidden="true"> *</span>
+                            {t('patientForm.fields.dateOfBirth')}<RequiredMark />
                         </label>
                         <input
                             id={fieldId('dateOfBirth')}
                             type="date"
+                            aria-required="true"
                             max={todayLocal()}
                             {...register('dateOfBirth')}
                             className={inputClass('dateOfBirth')}
@@ -234,10 +241,10 @@ const PatientForm = ({
                         {fieldError('dateOfBirth')}
                     </div>
                     <fieldset className="md:col-span-6" {...errorProps('gender')}>
-                        <legend className={LABEL}>
-                            {t('patientForm.fields.gender')}<span aria-hidden="true"> *</span>
+                        <legend id={fieldId('gender-legend')} className={LABEL}>
+                            {t('patientForm.fields.gender')}<RequiredMark />
                         </legend>
-                        <div className="flex flex-wrap gap-4">
+                        <div className="flex flex-wrap gap-4" role="radiogroup" aria-labelledby={fieldId('gender-legend')} aria-required="true">
                             {GENDERS.map((gender) => (
                                 <label key={gender} className="flex min-h-[44px] items-center gap-2 text-body">
                                     <input type="radio" value={gender} {...register('gender')} className="h-4 w-4 accent-brand" />
@@ -296,15 +303,17 @@ const PatientForm = ({
                 </Section>
             )}
 
-            <div className="flex flex-col-reverse gap-3 border-t border-brand-light pt-4 sm:flex-row sm:justify-end">
-                <button type="button" onClick={onCancel} className={BUTTON_SECONDARY} disabled={isLoading}>
-                    {cancelLabel || t('common.cancel')}
-                </button>
-                <button type="submit" disabled={isLoading} className={BUTTON_PRIMARY}>
-                    {isLoading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                    {submitLabel || t('common.save')}
-                </button>
-            </div>
+            {!formId && (
+                <div className="flex flex-col-reverse gap-3 border-t border-brand-light pt-4 sm:flex-row sm:justify-end">
+                    <button type="button" onClick={onCancel} className={BUTTON_SECONDARY} disabled={isLoading}>
+                        {cancelLabel || t('common.cancel')}
+                    </button>
+                    <button type="submit" disabled={isLoading} className={BUTTON_PRIMARY}>
+                        {isLoading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                        {submitLabel || t('common.save')}
+                    </button>
+                </div>
+            )}
         </form>
     );
 };

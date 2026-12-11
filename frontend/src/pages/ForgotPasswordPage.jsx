@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
-import { Link } from 'react-router-dom';
+import { LocalizedLink as Link } from '../utils/localizedRouting';
 import { useTranslation } from 'react-i18next';
 import { Loader2, MailCheck, Phone, Send } from 'lucide-react';
 import AuthCard from '../components/auth/AuthCard';
@@ -11,7 +11,7 @@ import ErrorNotice from '../components/ui/ErrorNotice';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../components/ui/styles';
 import { requestPasswordReset } from '../services/api';
 import businessConfig from '../config/business';
-import usePageTitle from '../utils/usePageTitle';
+import useRouteMeta from '../utils/useRouteMeta';
 import { applyServerFieldErrors } from '../utils/serverFieldErrors';
 
 const LINK_CLASS =
@@ -36,7 +36,7 @@ const CallClinic = () => {
 /** Asks for a reset link. The answer never reveals whether an account uses the email. */
 const ForgotPasswordPage = () => {
     const { t } = useTranslation();
-    usePageTitle(t('forgotPassword.pageTitle'));
+    useRouteMeta('forgotPassword', { pageName: t('forgotPassword.pageTitle') });
     const [sent, setSent] = useState(false);
     const [submitError, setSubmitError] = useState(null);
 

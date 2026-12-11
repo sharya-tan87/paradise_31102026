@@ -1,28 +1,34 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Search, Plus, Stethoscope, Calendar, Banknote, User, ChevronRight, FileText, Clock, Users, Loader2 } from 'lucide-react';
+import { Search, Plus, Stethoscope, Calendar, Banknote, User, ChevronRight, FileText, Clock, Users, Loader2, AlertTriangle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import DashboardLayout from '../components/DashboardLayout';
 import TreatmentFormModal from '../components/TreatmentFormModal';
 import StatusBadge from '../components/StatusBadge';
 import ErrorNotice from '../components/ui/ErrorNotice';
+import LiveNotice from '../components/LiveNotice';
+import VisitStepButton from '../components/VisitActions';
+import useNotice from '../utils/useNotice';
+import { useVisitStatus, visitDoneKey } from '../utils/visitFlow';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT } from '../components/ui/styles';
 import { searchPatients, getTreatments, createTreatment, updateTreatment, getCalendarAppointments, getPatient } from '../services/api';
 import useSession from '../utils/useSession';
 import { todayLocal } from '../utils/date';
 import { ageInYears, formatCurrency, formatDate, personName, toTime24h } from '../components/clinical/format';
 import useBookableServices from '../utils/useBookableServices';
-import { PROCEDURE_CODES } from '../config/procedureCodes';
+import useProcedures from '../utils/useProcedures';
+import { useToothNumbering } from '../utils/useClinicSettings';
 
 const QUEUE_STATUSES = ['scheduled', 'confirmed', 'in-progress'];
 const BILLING_ROLES = ['staff', 'manager', 'admin'];
 const MANAGING_ROLES = ['manager', 'admin'];
 
-const procedureLabel = (code) => PROCEDURE_CODES.find((procedure) => procedure.code === code)?.label || code;
-
 const TreatmentChartingPage = () => {
     const { t, i18n } = useTranslation();
     const { labelFor: serviceLabel } = useBookableServices();
+    const { labelFor: procedureLabel } = useProcedures();
+    // Stored tooth numbers are Universal; shown in the clinic's system, which the text names
+    const { formatTeeth } = useToothNumbering();
     const location = useLocation();
     const navigate = useNavigate();
     const user = useSession();
@@ -48,6 +54,10 @@ const TreatmentChartingPage = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [modalMode, setModalMode] = useState('add');
     const [selectedTreatment, setSelectedTreatment] = useState(null);
+
+    const { notice, show: showNotice, clear: clearNotice } = useNotice();
+    const { setStatus, pendingId, error: visitError, clearError: clearVisitError } = useVisitStatus();
+    const recordHeadingRef = useRef(null);
 
     const fetchTodaysQueue = useCallback(async () => {
         if (!userId) return;
@@ -100,10 +110,21 @@ const TreatmentChartingPage = () => {
         try {
             const response = await getPatient(hn);
             selectPatient(response.data);
+            return true;
         } catch (error) {
             setPatientError(error);
+            return false;
         }
     }, [selectPatient]);
+
+    // A selected patient's record opens below the queue and search: bring it into view and focus
+    // its heading so keyboard and screen-reader users land on it too.
+    const selectedHN = selectedPatient?.hn;
+    useEffect(() => {
+        if (!selectedHN || !recordHeadingRef.current) return;
+        recordHeadingRef.current.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        recordHeadingRef.current.focus({ preventScroll: true });
+    }, [selectedHN]);
 
     const runSearch = useCallback(async (term) => {
         const query = term.trim();
@@ -127,38 +148,73 @@ const TreatmentChartingPage = () => {
         }
     }, [openPatientByHN]);
 
-    // Arrivals from the queue / appointment pages: { patientHN } or { searchTerm }
+    const openModal = useCallback((mode, treatment = null) => {
+        setModalMode(mode);
+        setSelectedTreatment(treatment);
+        setIsModalOpen(true);
+    }, []);
+
+    // Arrivals from the queue / appointment / patient pages: { patientHN, openAdd? } or { searchTerm }
     useEffect(() => {
-        const { patientHN, searchTerm: incomingTerm } = location.state || {};
+        const { patientHN, openAdd, searchTerm: incomingTerm } = location.state || {};
         if (!patientHN && !incomingTerm) return;
         if (patientHN) {
-            openPatientByHN(patientHN);
+            openPatientByHN(patientHN).then((opened) => {
+                if (opened && openAdd) openModal('add');
+            });
         } else {
             setSearchTerm(incomingTerm);
             runSearch(incomingTerm);
         }
         navigate(location.pathname, { replace: true, state: null });
-    }, [location.state, location.pathname, navigate, openPatientByHN, runSearch]);
+    }, [location.state, location.pathname, navigate, openPatientByHN, runSearch, openModal]);
 
     const handleSearch = (event) => {
         event.preventDefault();
         runSearch(searchTerm);
     };
 
-    const openModal = (mode, treatment = null) => {
-        setModalMode(mode);
-        setSelectedTreatment(treatment);
-        setIsModalOpen(true);
+    const patientLabel = (appointment) => personName(appointment.patient) || appointment.patientHN || t('treatmentCharting.unknownPatient');
+
+    // Check in / start / complete from the queue in one click; starting also opens the chart
+    const advanceVisit = async (appointment, status) => {
+        clearNotice();
+        const updated = await setStatus(appointment, status);
+        if (!updated) return;
+        showNotice(t(visitDoneKey(status), { name: patientLabel(appointment) }));
+        fetchTodaysQueue();
+        const hn = appointment.patient?.hn || appointment.patientHN;
+        if (status === 'in-progress' && hn && selectedPatient?.hn !== hn) openPatientByHN(hn);
     };
 
+    // Today's open visit of the selected patient: a new treatment is recorded against it
+    const linkedAppointment = selectedPatient
+        ? todaysQueue.find((appointment) => (appointment.patient?.hn || appointment.patientHN) === selectedPatient.hn)
+        : null;
+
     const handleSubmit = async (payload) => {
+        const patient = selectedPatient;
         if (modalMode === 'add') {
-            await createTreatment({ ...payload, patientHN: selectedPatient.hn });
+            const visit = linkedAppointment;
+            await createTreatment({ ...payload, patientHN: patient.hn, ...(visit ? { appointmentId: visit.id } : {}) });
+            const message = t('clinicalFlow.treatment.saved', { name: personName(patient) });
+            if (visit) {
+                showNotice({
+                    message,
+                    actions: [{
+                        label: t('clinicalFlow.treatment.markCompleted'),
+                        onClick: () => advanceVisit(visit, 'completed'),
+                    }],
+                }, null);
+            } else {
+                showNotice(message);
+            }
         } else {
             await updateTreatment(selectedTreatment.id, payload);
+            showNotice(t('clinicalFlow.treatment.updated'));
         }
         setIsModalOpen(false);
-        fetchTreatments(selectedPatient.hn);
+        fetchTreatments(patient.hn);
     };
 
     const canEdit = (treatment) =>
@@ -180,7 +236,7 @@ const TreatmentChartingPage = () => {
     );
 
     const procedureChips = (treatment) => (treatment.procedureCodes || []).map((code) => (
-        <span key={code} className="mb-1 mr-1 inline-block rounded bg-brand-light px-2 py-0.5 text-xs text-brand-dark">
+        <span key={code} className="mb-1 mr-1 inline-block rounded-lg bg-brand-light px-2 py-0.5 text-xs text-brand-dark">
             {procedureLabel(code)}
         </span>
     ));
@@ -189,10 +245,13 @@ const TreatmentChartingPage = () => {
 
     return (
         <DashboardLayout title={t('treatmentCharting.title')}>
-            <h1 className="mb-6 flex items-center gap-3 text-2xl font-semibold tracking-tight text-brand-dark sm:text-3xl">
+            <h1 className="mb-6 flex items-center gap-3 text-2xl font-semibold leading-[1.4] text-brand-dark sm:text-3xl">
                 <Stethoscope className="text-brand" aria-hidden="true" />
                 {t('treatmentCharting.title')}
             </h1>
+
+            <LiveNotice notice={notice} onDismiss={clearNotice} />
+            <ErrorNotice error={visitError} title={t('clinicalFlow.visit.updateFailed')} onDismiss={clearVisitError} />
 
             <section className={`${CARD} mb-6 p-5`} aria-labelledby="todays-queue-heading">
                 <div className="mb-4 flex items-center justify-between gap-3">
@@ -202,7 +261,7 @@ const TreatmentChartingPage = () => {
                         </span>
                         <div>
                             <h2 id="todays-queue-heading" className="font-medium text-brand-dark">{t('treatmentCharting.todaysQueue')}</h2>
-                            <p className="text-sm text-body">{t('treatmentCharting.todaysQueueDesc')}</p>
+                            <p className="text-sm text-body">{t('clinicalFlow.treatment.queueHint')}</p>
                         </div>
                     </div>
                     <span className="rounded-full bg-brand-light px-3 py-1 text-sm font-medium text-brand-dark">
@@ -224,40 +283,50 @@ const TreatmentChartingPage = () => {
                 ) : (
                     <ul className="flex gap-3 overflow-x-auto pb-2">
                         {todaysQueue.map((appointment) => {
-                            const isSelected = selectedPatient?.hn === appointment.patient?.hn;
+                            const hn = appointment.patient?.hn || appointment.patientHN;
+                            const isSelected = Boolean(hn) && selectedPatient?.hn === hn;
                             return (
                                 <li key={appointment.id} className="shrink-0">
-                                    <button
-                                        type="button"
-                                        onClick={() => appointment.patient?.hn && openPatientByHN(appointment.patient.hn)}
-                                        aria-pressed={isSelected}
-                                        className={`min-w-[220px] rounded-xl border-2 bg-white p-4 text-left transition-colors hover:border-brand ${isSelected ? 'border-brand' : 'border-brand-light'}`}
-                                    >
-                                        <span className="mb-2 flex items-center gap-3">
-                                            <span className="rounded-lg bg-brand-light p-2 text-brand" aria-hidden="true">
-                                                <User className="h-4 w-4" />
-                                            </span>
-                                            <span className="min-w-0 flex-1">
-                                                <span className="block truncate font-medium text-brand-dark">
-                                                    {personName(appointment.patient) || t('treatmentCharting.unknownPatient')}
+                                    <div className={`flex h-full min-w-[240px] flex-col gap-3 rounded-xl border-2 bg-white p-4 transition-colors ${isSelected ? 'border-brand' : 'border-brand-light'}`}>
+                                        <button
+                                            type="button"
+                                            onClick={() => hn && openPatientByHN(hn)}
+                                            aria-pressed={isSelected}
+                                            className="block w-full rounded-lg text-left transition-colors hover:text-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                                        >
+                                            <span className="mb-2 flex items-center gap-3">
+                                                <span className="rounded-lg bg-brand-light p-2 text-brand" aria-hidden="true">
+                                                    <User className="h-4 w-4" />
                                                 </span>
-                                                <span className="block tabular-nums text-xs text-body">HN: {appointment.patient?.hn || '-'}</span>
+                                                <span className="min-w-0 flex-1">
+                                                    <span className="block truncate font-medium text-brand-dark">
+                                                        {personName(appointment.patient) || t('treatmentCharting.unknownPatient')}
+                                                    </span>
+                                                    <span className="block tabular-nums text-xs text-body">HN: {hn || '-'}</span>
+                                                </span>
                                             </span>
-                                        </span>
-                                        <span className="flex items-center justify-between gap-2 text-xs text-body">
-                                            <span className="flex items-center gap-1">
-                                                <Clock className="h-3 w-3 text-brand" aria-hidden="true" />
-                                                {toTime24h(appointment.startTime)}
+                                            <span className="flex items-center justify-between gap-2 text-xs text-body">
+                                                <span className="flex items-center gap-1">
+                                                    <Clock className="h-3 w-3 text-brand" aria-hidden="true" />
+                                                    {toTime24h(appointment.startTime)}
+                                                </span>
+                                                <StatusBadge status={appointment.status} type="appointment" />
                                             </span>
-                                            <StatusBadge status={appointment.status} type="appointment" />
-                                        </span>
-                                        {appointment.serviceType && (
-                                            <span className="mt-2 flex items-center gap-1 text-xs text-body">
-                                                <Stethoscope className="h-3 w-3 text-brand" aria-hidden="true" />
-                                                <span className="truncate">{serviceLabel(appointment.serviceType)}</span>
-                                            </span>
-                                        )}
-                                    </button>
+                                            {appointment.serviceType && (
+                                                <span className="mt-2 flex items-center gap-1 text-xs text-body">
+                                                    <Stethoscope className="h-3 w-3 text-brand" aria-hidden="true" />
+                                                    <span className="truncate">{serviceLabel(appointment.serviceType)}</span>
+                                                </span>
+                                            )}
+                                        </button>
+                                        <VisitStepButton
+                                            appointment={appointment}
+                                            onAdvance={advanceVisit}
+                                            pending={pendingId === appointment.id}
+                                            disabled={Boolean(pendingId)}
+                                            className={`${appointment.status === 'in-progress' ? BUTTON_SECONDARY : BUTTON_PRIMARY} mt-auto w-full`}
+                                        />
+                                    </div>
                                 </li>
                             );
                         })}
@@ -314,17 +383,39 @@ const TreatmentChartingPage = () => {
             </section>
 
             {selectedPatient ? (
-                <div className="space-y-6">
-                    <div className={`grid grid-cols-1 gap-6 ${canBill ? 'md:grid-cols-3' : ''}`}>
-                        <div className={`${CARD} flex flex-col items-start justify-between gap-4 p-6 sm:flex-row ${canBill ? 'md:col-span-2' : ''}`}>
+                <div className="scroll-mt-6 space-y-6">
+                    {selectedPatient.allergies && (
+                        <div role="note" className="flex items-start gap-3 rounded-xl border-2 border-status-danger bg-white p-4 text-status-danger">
+                            <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
+                            <div>
+                                <p className="font-semibold">{t('clinicalFlow.treatment.allergyAlert')}</p>
+                                <p className="text-body">{selectedPatient.allergies}</p>
+                            </div>
+                        </div>
+                    )}
+                    <div className={`grid grid-cols-1 gap-6 ${canBill ? 'lg:grid-cols-3' : ''}`}>
+                        <div className={`${CARD} flex flex-col items-start justify-between gap-4 p-6 sm:flex-row ${canBill ? 'lg:col-span-2' : ''}`}>
                             <div className="flex gap-4">
                                 <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-brand-light" aria-hidden="true">
                                     <User className="h-8 w-8 text-brand" />
                                 </span>
                                 <div>
-                                    <h2 className="text-xl font-medium text-brand-dark">{personName(selectedPatient)}</h2>
+                                    <h2
+                                        ref={recordHeadingRef}
+                                        tabIndex={-1}
+                                        className="scroll-mt-6 text-xl font-medium text-brand-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                                    >
+                                        {personName(selectedPatient)}
+                                    </h2>
+                                    {linkedAppointment && (
+                                        <p className="mt-1 flex items-center gap-2 text-sm text-body">
+                                            <Calendar className="h-4 w-4 text-brand" aria-hidden="true" />
+                                            {t('clinicalFlow.treatment.linkedVisit', { time: toTime24h(linkedAppointment.startTime) })}
+                                            <StatusBadge status={linkedAppointment.status} type="appointment" />
+                                        </p>
+                                    )}
                                     <dl className="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-sm text-body">
-                                        <div><dt className="sr-only">HN</dt><dd className="rounded bg-brand-light px-2 font-medium text-brand-dark">{selectedPatient.hn}</dd></div>
+                                        <div><dt className="sr-only">HN</dt><dd className="rounded-lg bg-brand-light px-2 font-medium text-brand-dark">{selectedPatient.hn}</dd></div>
                                         <div className="flex gap-1"><dt>{t('treatmentCharting.age')}:</dt><dd>{age ?? '-'}</dd></div>
                                         <div className="flex gap-1"><dt>{t('treatmentCharting.gender')}:</dt><dd>{selectedPatient.gender ? t(`patientForm.options.${selectedPatient.gender}`) : '-'}</dd></div>
                                         <div className="flex gap-1"><dt>{t('treatmentCharting.phone')}:</dt><dd>{selectedPatient.phone || '-'}</dd></div>
@@ -334,12 +425,12 @@ const TreatmentChartingPage = () => {
                                             <dt className="inline font-medium">{t('treatmentCharting.medicalHistory')}: </dt>
                                             <dd className="inline">{selectedPatient.medicalHistory || t('treatmentCharting.none')}</dd>
                                         </div>
-                                        <div>
-                                            <dt className="inline font-medium">{t('treatmentCharting.allergies')}: </dt>
-                                            <dd className={`inline ${selectedPatient.allergies ? 'font-medium text-status-danger' : ''}`}>
-                                                {selectedPatient.allergies || t('treatmentCharting.none')}
-                                            </dd>
-                                        </div>
+                                        {!selectedPatient.allergies && (
+                                            <div>
+                                                <dt className="inline font-medium">{t('treatmentCharting.allergies')}: </dt>
+                                                <dd className="inline">{t('treatmentCharting.none')}</dd>
+                                            </div>
+                                        )}
                                     </dl>
                                 </div>
                             </div>
@@ -383,7 +474,7 @@ const TreatmentChartingPage = () => {
                             </div>
                         ) : (
                             <>
-                                <div className="hidden overflow-x-auto md:block">
+                                <div className="hidden overflow-x-auto lg:block">
                                     <table className="w-full border-collapse text-left">
                                         <thead className="bg-brand-light text-sm text-brand-dark">
                                             <tr>
@@ -401,7 +492,7 @@ const TreatmentChartingPage = () => {
                                                 <tr key={treatment.id} className="transition-colors hover:bg-brand-light/20">
                                                     <td className="whitespace-nowrap px-6 py-4 text-sm text-body">{formatDate(treatment.treatmentDate, i18n.language)}</td>
                                                     <td className="max-w-xs px-6 py-4 text-sm text-body">{procedureChips(treatment)}</td>
-                                                    <td className="px-6 py-4 text-sm text-body">{treatment.toothNumbers?.length ? treatment.toothNumbers.join(', ') : '-'}</td>
+                                                    <td className="px-6 py-4 text-sm text-body">{formatTeeth(treatment.toothNumbers) || '-'}</td>
                                                     <td className="px-6 py-4 text-sm text-body">{personName(treatment.dentist) || '-'}</td>
                                                     <td className="px-6 py-4"><StatusBadge status={treatment.status} type="treatment" /></td>
                                                     {canBill && <td className="px-6 py-4 text-right text-sm font-medium text-body">{formatCurrency(treatment.estimatedCost, i18n.language)}</td>}
@@ -411,7 +502,7 @@ const TreatmentChartingPage = () => {
                                         </tbody>
                                     </table>
                                 </div>
-                                <ul className="space-y-3 p-4 md:hidden">
+                                <ul className="space-y-3 p-4 lg:hidden">
                                     {treatments.map((treatment) => (
                                         <li key={treatment.id} className="rounded-xl border border-brand-light p-4">
                                             <div className="mb-2 flex items-center justify-between gap-2">
@@ -421,7 +512,7 @@ const TreatmentChartingPage = () => {
                                             <div className="mb-2">{procedureChips(treatment)}</div>
                                             <dl className="mb-3 grid grid-cols-2 gap-2 text-sm text-body">
                                                 <dt>{t('treatmentCharting.table.teeth')}</dt>
-                                                <dd>{treatment.toothNumbers?.length ? treatment.toothNumbers.join(', ') : '-'}</dd>
+                                                <dd>{formatTeeth(treatment.toothNumbers) || '-'}</dd>
                                                 <dt>{t('treatmentCharting.table.dentist')}</dt>
                                                 <dd>{personName(treatment.dentist) || '-'}</dd>
                                                 {canBill && (
@@ -455,6 +546,7 @@ const TreatmentChartingPage = () => {
                 patient={selectedPatient}
                 isViewMode={modalMode === 'view'}
                 requireDentist={!isDentist}
+                defaultDentistId={modalMode === 'add' && !isDentist ? linkedAppointment?.dentistId || '' : ''}
             />
         </DashboardLayout>
     );

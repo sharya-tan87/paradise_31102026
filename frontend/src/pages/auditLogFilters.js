@@ -6,6 +6,6 @@ export const AUDIT_ACTIONS = [
 ];
 
 export const AUDIT_ENTITY_TYPES = [
-    'user', 'dentist_profile', 'service', 'expense', 'inventory_item', 'patient', 'invoice', 'report',
+    'user', 'dentist_profile', 'service', 'procedure', 'promotion', 'testimonial', 'clinic_setting', 'expense', 'inventory_item', 'patient', 'invoice', 'report',
     'treatment', 'appointment', 'appointment_request'
 ];

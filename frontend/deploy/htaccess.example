@@ -1,0 +1,102 @@
+# Paradise Dental Clinic - .htaccess for public_html on Hostinger (Apache 2.4)
+#
+# Upload as /home/<user>/public_html/.htaccess (the deploy workflow never touches it: see the `P .htaccess`
+# filter in .github/workflows/deploy.yml). It replaces the old "send everything to index.html" rule.
+#
+# The build (npm run build) writes one real HTML file per public page, as flat files:
+#   about.html  blog/scaling.html  en.html  en/about.html  en/blog/scaling.html ...  index.html (Thai home)  404.html
+# so crawlers that do not run JavaScript get the page's own title, text and links. Rules below:
+#   1. real files (assets, images, robots.txt, sitemap.xml) are served as they are;
+#   2. /about is answered by about.html, /en/blog/scaling by en/blog/scaling.html (no redirect, URL unchanged);
+#   3. app-only pages (login, dashboard, booking confirmation ...) get the SPA shell index.html;
+#   4. everything else is a real 404 that shows the prerendered not-found page (404.html).
+#
+# Keep the API proxy lines in step with the port in ~/backend/.env (PORT). If your current .htaccess already
+# has working HTTPS and API proxy rules, keep those and only replace the "single page app" part from rule 1 on.
+#
+# Rollback: put back the old file. The old rules (everything unknown -> index.html) still work with this
+# build, they just skip the prerendered pages (the SPA renders instead of the static HTML).
+
+DirectoryIndex index.html
+Options -Indexes
+
+# en/ and blog/ are real folders next to en.html and blog.html. Without this line Apache answers /en and /blog
+# with a redirect to /en/ and /blog/ before the rules below run. (Needs AllowOverride Indexes or All, the
+# Hostinger default; if the server answers 500 right after uploading, ask Hostinger support to allow it.)
+DirectorySlash Off
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+
+    # HTTPS
+    RewriteCond %{HTTPS} off
+    RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+    # API and health checks -> Node.js backend (requires mod_proxy)
+    RewriteRule ^(api/.*|health|ready)$ http://127.0.0.1:3000/$1 [P,L]
+
+    # Canonical URLs: no ".html" and no trailing slash. /about.html -> /about, /index.html -> /, /en/ -> /en.
+    # (THE_REQUEST is the browser's own request line, so the internal rewrites below do not loop.)
+    RewriteCond %{THE_REQUEST} \s/index\.html[\s?]
+    RewriteRule ^index\.html$ / [R=301,L]
+    RewriteCond %{THE_REQUEST} \s/(.+?)\.html[\s?]
+    RewriteRule ^(.+)\.html$ /$1 [R=301,L]
+    RewriteRule ^(.+)/$ /$1 [R=301,L]
+
+    # The home page
+    RewriteRule ^$ /index.html [L]
+
+    # 1. Existing files are served untouched
+    # (Checked against the URL path, not %{REQUEST_FILENAME}: for /blog/unknown Apache reports blog.html
+    #  as the file plus "/unknown" as extra path, which would loop.)
+    RewriteCond %{DOCUMENT_ROOT}/$1 -f
+    RewriteRule ^(.+)$ - [L]
+
+    # 2. Prerendered pages: /about -> about.html, /en -> en.html, /blog/scaling -> blog/scaling.html
+    RewriteCond %{DOCUMENT_ROOT}/$1.html -f
+    RewriteRule ^(.+)$ /$1.html [L]
+
+    # 3. App-only pages (not indexed): the SPA shell. Keep in step with the routes in src/routes/AppRoutes.jsx.
+    RewriteRule ^(en/)?booking/(success|status)$ /index.html [L]
+    RewriteRule ^(login|register|forgot-password|reset-password|unauthorized|dashboard)(/.*)?$ /index.html [L]
+
+    # 4. Anything else does not exist: 404 status with the prerendered not-found page
+    RewriteRule ^ - [R=404,L]
+</IfModule>
+
+ErrorDocument 404 /404.html
+
+# Security headers
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-XSS-Protection "0"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+</IfModule>
+
+# Compression
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/xml application/xml
+    AddOutputFilterByType DEFLATE text/javascript application/javascript application/json image/svg+xml
+</IfModule>
+
+# Caching: assets under /assets are fingerprinted by Vite, pages must always be revalidated
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 1 year"
+    ExpiresByType application/javascript "access plus 1 year"
+    ExpiresByType text/javascript "access plus 1 year"
+    ExpiresByType image/png "access plus 1 year"
+    ExpiresByType image/jpeg "access plus 1 year"
+    ExpiresByType image/webp "access plus 1 year"
+    ExpiresByType image/svg+xml "access plus 1 year"
+    ExpiresByType font/woff2 "access plus 1 year"
+    ExpiresByType text/html "access plus 0 seconds"
+</IfModule>
+
+# Never serve dotfiles
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>

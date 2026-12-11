@@ -106,6 +106,9 @@ app.use('/api/admin', require('./routes/adminRoutes'));
 app.use('/api/expenses', require('./routes/expenseRoutes'));
 app.use('/api/inventory', require('./routes/inventoryRoutes'));
 app.use('/api/services', require('./routes/serviceRoutes'));
+app.use('/api/procedures', require('./routes/procedureRoutes'));
+app.use('/api/settings', require('./routes/settingsRoutes'));
+app.use('/api/site-content', require('./routes/siteContentRoutes'));
 app.use('/api/dentist-profiles', require('./routes/dentistProfileRoutes'));
 app.use('/api/portal', require('./routes/portalRoutes'));
 

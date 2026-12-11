@@ -82,7 +82,7 @@ const ReportsPage = () => {
         <DashboardLayout title={t('reportsPage.title')}>
             <div className="flex flex-col h-full">
                 <div className="mb-8">
-                    <h1 className="text-3xl font-semibold tracking-tight text-brand-dark flex items-center gap-3">
+                    <h1 className="text-2xl sm:text-3xl font-semibold leading-[1.4] text-brand-dark flex items-center gap-3">
                         <FileText className="text-brand" aria-hidden="true" />
                         {t('reportsPage.title')}
                     </h1>
@@ -172,12 +172,19 @@ const ReportsPage = () => {
                         </div>
                     </fieldset>
 
-                    {downloaded && (
-                        <div role="status" className="p-4 rounded-lg border border-status-success bg-white text-status-success flex items-center gap-3">
-                            <CheckCircle size={20} aria-hidden="true" />
-                            {t('reportsPage.downloaded', { filename: downloaded })}
-                        </div>
-                    )}
+                    {/* Always mounted so screen readers hear the confirmation; only its text changes. */}
+                    <div
+                        role="status"
+                        aria-live="polite"
+                        className={downloaded ? 'p-4 rounded-lg border border-status-success bg-white text-status-success flex items-center gap-3' : 'sr-only'}
+                    >
+                        {downloaded && (
+                            <>
+                                <CheckCircle size={20} aria-hidden="true" />
+                                {t('reportsPage.downloaded', { filename: downloaded })}
+                            </>
+                        )}
+                    </div>
 
                     {error && (
                         <div role="alert" className="p-4 rounded-lg border border-status-danger bg-white text-status-danger flex items-center gap-3">

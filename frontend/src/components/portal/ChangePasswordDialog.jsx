@@ -75,9 +75,15 @@ const ChangePasswordForm = ({ userId, onClose }) => {
         );
     }
 
+    // While the change is in flight the dialog cannot be dismissed (X, Escape, backdrop): closing it
+    // would hide the "signed out on all devices" outcome and the patient would be logged out unexplained.
+    const closeUnlessSubmitting = () => {
+        if (!isSubmitting) onClose();
+    };
+
     const footer = (
         <>
-            <button type="button" onClick={onClose} disabled={isSubmitting} className={BUTTON_SECONDARY}>
+            <button type="button" onClick={closeUnlessSubmitting} disabled={isSubmitting} className={BUTTON_SECONDARY}>
                 {t('common.cancel')}
             </button>
             <button type="submit" form={FORM_ID} disabled={isSubmitting} className={BUTTON_PRIMARY}>
@@ -90,7 +96,7 @@ const ChangePasswordForm = ({ userId, onClose }) => {
     );
 
     return (
-        <Modal open onClose={onClose} title={t('changePassword.title')} size="sm" error={error} footer={footer}>
+        <Modal open onClose={closeUnlessSubmitting} title={t('changePassword.title')} size="sm" error={error} footer={footer}>
             <p className="mb-5 text-sm text-body">{t('changePassword.intro')}</p>
             <form id={FORM_ID} onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
                 <PasswordField

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { LocalizedLink as Link } from '../../utils/localizedRouting';
 import { ArrowRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { normalizeLanguage } from '../../content/blog';
@@ -17,7 +17,7 @@ const BlogCard = ({ post }) => {
     const untranslated = contentLanguage !== normalizeLanguage(i18n.language);
 
     return (
-        <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-brand-light bg-white shadow-soft transition-shadow focus-within:ring-2 focus-within:ring-brand focus-within:ring-offset-2 hover:shadow-lg motion-reduce:transition-none">
+        <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-brand-light bg-white shadow-soft transition-colors focus-within:ring-2 focus-within:ring-brand focus-within:ring-offset-2 hover:border-brand motion-reduce:transition-none">
             {/* The image is taken out of flow so a tall cover cannot stretch the 16:9 box */}
             <div className="relative aspect-[16/9] w-full overflow-hidden bg-brand-light/40">
                 {post.coverImage?.src && (

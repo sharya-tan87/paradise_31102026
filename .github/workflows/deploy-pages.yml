@@ -80,6 +80,10 @@ jobs:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
           # Pages serves the site under /<repository name>/.
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
+          # This is a demo, not the public site: keep it out of search results (adds <meta name="robots" content="noindex">,
+          # and no sitemap/canonical) and point absolute URLs at the demo itself.
+          VITE_NOINDEX: 'true'
+          VITE_SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

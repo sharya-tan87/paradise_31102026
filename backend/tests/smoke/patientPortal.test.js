@@ -10,7 +10,7 @@ process.env.JWT_SECRET = 'patient-portal-test-secret';
 const { Op, UniqueConstraintError, Utils } = require('sequelize');
 const app = require('../../app');
 const {
-    Appointment, AppointmentRequest, Invoice, Patient, TokenBlacklist, Treatment, User, sequelize
+    Appointment, AppointmentRequest, Invoice, Patient, Procedure, TokenBlacklist, Treatment, User, sequelize
 } = require('../../models');
 const { todayInClinic, addDays } = require('../../services/clinicCalendar');
 
@@ -44,6 +44,7 @@ let patients;
 let appointments;
 let treatments;
 let invoices;
+let procedures;
 let requests;
 
 const resetData = () => {
@@ -69,6 +70,11 @@ const resetData = () => {
         // lineItems stored as a JSON string, the way MariaDB may return a JSON (LONGTEXT) column.
         { id: 'i-me-partial', invoiceNumber: 'INV-2026-00002', patientHN: 'HN-00001', invoiceDate: addDays(today, -10), dueDate: addDays(today, 20), lineItems: JSON.stringify([{ treatmentId: 't-me-new', description: 'Filling', date: addDays(today, -10), cost: '1221.96' }]), subtotal: '1221.96', discount: '100.00', vatIncluded: true, taxAmount: '78.54', totalAmount: '1200.50', amountPaid: '200.25', paymentStatus: 'partially-paid', created_at: new Date(2), payments: [{ amount: '200.25', paymentDate: addDays(today, -9), paymentMethod: 'promptpay' }] },
         { id: 'i-other', invoiceNumber: 'INV-2026-00003', patientHN: 'HN-00002', invoiceDate: addDays(today, -5), lineItems: [], totalAmount: '9999.00', amountPaid: '0.00', paymentStatus: 'unpaid', created_at: new Date(3), payments: [] }
+    ];
+    // The clinic's procedure list; the portal may see only names, and only for codes in the caller's records.
+    procedures = [
+        { code: 'D0120', label: 'Periodic Oral Evaluation', labelTh: 'ตรวจสุขภาพช่องปากตามระยะ', patientLabel: 'Routine check-up', patientLabelTh: 'ตรวจสุขภาพช่องปาก', price: '500.00', active: false, sortOrder: 10 },
+        { code: 'D1110', label: 'Prophylaxis (Adult)', labelTh: null, patientLabel: 'Scale and clean', patientLabelTh: null, price: '800.00', active: true, sortOrder: 20 }
     ];
     requests = [
         { requestId: 'REQ-2026-00001', email: 'me@example.com', phone: '0811111111', notes: 'REQ-NOTE', ipAddress: '10.0.0.1', userAgent: 'UA', preferredDate: addDays(today, 8), preferredTime: 'morning', serviceType: 'Cleaning', status: 'pending', appointmentId: null, created_at: new Date('2026-12-01T00:00:00Z') },
@@ -144,6 +150,7 @@ const stubModels = () => {
     jest.spyOn(Appointment, 'findAll').mockImplementation(findAllIn(() => appointments));
     jest.spyOn(Treatment, 'findAll').mockImplementation(findAllIn(() => treatments));
     jest.spyOn(Invoice, 'findAll').mockImplementation(findAllIn(() => invoices));
+    jest.spyOn(Procedure, 'findAll').mockImplementation(findAllIn(() => procedures));
     jest.spyOn(AppointmentRequest, 'findAll').mockImplementation(findAllIn(() => requests));
     jest.spyOn(sequelize, 'transaction').mockImplementation(async (callback) => callback(transactionHandle));
 };
@@ -284,6 +291,17 @@ describe('a linked patient', () => {
         expect(list[1].procedureCodes).toEqual(['D0120']);
         expect(list[1].toothNumbers).toEqual([]);
         expect(Treatment.findAll.mock.calls[0][0].attributes).not.toEqual(expect.arrayContaining(['clinicalNotes']));
+    });
+
+    it('GET /treatments adds names, never prices, for only the procedures in the caller\'s own records', async () => {
+        const response = await get('/api/portal/treatments', users.me);
+        // D2391 is not in the clinic list (unknown codes simply have no entry); an inactive D0120 still resolves.
+        expect(response.body.data.procedures).toEqual([
+            { code: 'D0120', label: 'Periodic Oral Evaluation', labelTh: 'ตรวจสุขภาพช่องปากตามระยะ', patientLabel: 'Routine check-up', patientLabelTh: 'ตรวจสุขภาพช่องปาก' }
+        ]);
+        const query = Procedure.findAll.mock.calls[0][0];
+        expect(query.attributes).not.toContain('price');
+        expect(JSON.stringify(response.body)).not.toContain('800');
     });
 
     it('GET /invoices returns own invoices with numeric money and the outstanding balance', async () => {

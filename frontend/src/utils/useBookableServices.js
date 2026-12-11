@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getPublicServices } from '../services/api';
 import businessConfig from '../config/business';
+import useStartedStatic from './useStaticFirstRender';
 
 /**
  * The services a patient (or staff for a patient) can request, for the booking forms, and the
@@ -61,7 +62,10 @@ const lower = (value) => String(value ?? '').trim().toLowerCase();
 const useBookableServices = () => {
     const { t, i18n } = useTranslation();
     const [services, setServices] = useState(null); // null = loading or failed
-    const [loading, setLoading] = useState(true);
+    // Prerendered HTML (and its hydration) offers the built-in service types; the clinic's own list replaces them
+    // when it arrives, without a disabled "loading" state in between
+    const startedStatic = useStartedStatic();
+    const [loading, setLoading] = useState(!startedStatic);
 
     useEffect(() => {
         let cancelled = false;

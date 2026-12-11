@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import {
-    Search, FileText, Loader2, User, ChevronRight, Receipt, Clock, ArrowLeft, CheckCircle2
+    Search, FileText, Loader2, User, ChevronRight, Receipt, Clock, ArrowLeft, CheckCircle2, CreditCard
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Modal from './ui/Modal';
 import { formatDate } from './clinical/format';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, FIELD_ERROR, INPUT, INPUT_INVALID, LABEL } from './ui/styles';
 import { searchPatients, getTreatments, createInvoice } from '../services/api';
-import { computeInvoiceTotals, formatTHB, roundMoney, sumMoney, toAmount, VAT_PERCENT } from '../utils/money';
+import useProcedures from '../utils/useProcedures';
+import { computeInvoiceTotals, formatTHB, getInvoiceAmounts, roundMoney, sumMoney, toAmount, VAT_PERCENT } from '../utils/money';
 
 const RECENT_PATIENTS_KEY = 'recentInvoicePatients';
 const MAX_RECENT_PATIENTS = 5;
@@ -46,11 +47,12 @@ const parseDiscount = (rawValue, type, subtotal) => {
     return { amount: value, error: null };
 };
 
-const describeTreatment = (treatment, fallback) =>
-    treatment.description || (treatment.procedureCodes?.length ? treatment.procedureCodes.join(', ') : fallback);
+const describeTreatment = (treatment, fallback, procedureLabel) =>
+    treatment.description || (treatment.procedureCodes?.length ? treatment.procedureCodes.map(procedureLabel).join(', ') : fallback);
 
-const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
+const CreateInvoiceWizard = ({ open, onClose, onSuccess, onTakePayment, initialPatient }) => {
     const { t, i18n } = useTranslation();
+    const { labelFor: procedureLabel } = useProcedures();
 
     const [selectedPatient, setSelectedPatient] = useState(initialPatient ?? null);
     const [searchTerm, setSearchTerm] = useState('');
@@ -67,7 +69,7 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
 
     const [isSaving, setIsSaving] = useState(false);
     const [submitError, setSubmitError] = useState(null);
-    const [created, setCreated] = useState(false);
+    const [created, setCreated] = useState(null); // the invoice the API returned
 
     const step = selectedPatient ? 2 : 1;
     const isLoadingTreatments = Boolean(selectedPatient) && treatmentState.patientHN !== selectedPatient.hn;
@@ -144,13 +146,14 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
         setIsSaving(true);
         setSubmitError(null);
         try {
-            await createInvoice({
+            const invoice = await createInvoice({
                 patientHN: selectedPatient.hn,
                 treatmentIds: selectedItems.map(treatment => treatment.id),
                 discount: totals.discount,
                 vatIncluded: addVat
             });
-            setCreated(true);
+            // The API answers without the patient include; the payment form and receipt show the name.
+            setCreated({ ...invoice, patient: invoice?.patient ?? selectedPatient });
             onSuccess();
         } catch (error) {
             setSubmitError({
@@ -162,8 +165,21 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
         }
     };
 
+    // Without onTakePayment (or with nothing left to pay) the success screen only offers Close.
+    const canTakePayment = Boolean(created?.id && onTakePayment) && getInvoiceAmounts(created).balance > 0;
+
     const footer = created ? (
-        <button type="button" onClick={onClose} className={BUTTON_PRIMARY}>{t('billingPage.close')}</button>
+        canTakePayment ? (
+            <>
+                <button type="button" onClick={onClose} className={BUTTON_SECONDARY}>{t('billingPage.close')}</button>
+                <button type="button" onClick={() => onTakePayment(created)} className={BUTTON_PRIMARY} autoFocus>
+                    <CreditCard size={18} aria-hidden="true" />
+                    {t('billingPage.actions.takePayment')}
+                </button>
+            </>
+        ) : (
+            <button type="button" onClick={onClose} className={BUTTON_PRIMARY}>{t('billingPage.close')}</button>
+        )
     ) : (
         <>
             {step === 2 && !initialPatient && (
@@ -214,7 +230,7 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
                 <div className="text-center py-12" role="status">
                     <CheckCircle2 className="text-status-success mx-auto mb-4" size={48} aria-hidden="true" />
                     <p className="text-2xl font-medium tracking-tight text-brand-dark mb-2">{t('billingPage.createModal.successTitle')}</p>
-                    <p className="text-body">{t('billingPage.createModal.successDesc', { total: formatTHB(totals.totalAmount) })}</p>
+                    <p className="text-body">{t('billingPage.createModal.successDesc', { total: formatTHB(created.totalAmount ?? totals.totalAmount) })}</p>
                 </div>
             ) : (
                 <>
@@ -342,7 +358,7 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
                                                                 className="h-5 w-5 shrink-0 rounded border-brand-light text-brand focus:ring-brand"
                                                             />
                                                             <span className="min-w-0">
-                                                                <span className="block font-medium text-body">{describeTreatment(treatment, t('billingPage.createModal.treatmentFallback'))}</span>
+                                                                <span className="block font-medium text-body">{describeTreatment(treatment, t('billingPage.createModal.treatmentFallback'), procedureLabel)}</span>
                                                                 <span className="flex items-center gap-2 text-sm text-body/80 mt-0.5">
                                                                     <Clock size={14} className="text-brand" aria-hidden="true" />
                                                                     {formatDate(treatment.treatmentDate, i18n.language)}
@@ -449,7 +465,7 @@ const CreateInvoiceWizard = ({ open, onClose, onSuccess, initialPatient }) => {
  * that opens it registers its outside-click listener in time to close it again immediately.
  * Every close remounts the wizard (new key) while hidden, so the next opening starts clean.
  */
-const CreateInvoiceModal = ({ isOpen, onClose, onSuccess, initialPatient }) => {
+const CreateInvoiceModal = ({ isOpen, onClose, onSuccess, onTakePayment, initialPatient }) => {
     const [session, setSession] = useState(0);
     const [wasOpen, setWasOpen] = useState(isOpen);
     if (isOpen !== wasOpen) {
@@ -462,6 +478,7 @@ const CreateInvoiceModal = ({ isOpen, onClose, onSuccess, initialPatient }) => {
             open={isOpen}
             onClose={onClose}
             onSuccess={onSuccess}
+            onTakePayment={onTakePayment}
             initialPatient={initialPatient}
         />
     );

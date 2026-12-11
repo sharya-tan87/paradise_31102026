@@ -10,13 +10,15 @@
     "blog:index": "node src/content/blog/buildIndex.mjs",
     "predev": "npm run blog:index",
     "dev": "vite",
-    "prebuild": "npm run blog:index",
-    "build": "vite build",
+    "prebuild": "npm run blog:index && node scripts/fetchSiteSnapshot.mjs",
+    "build": "vite build && node scripts/prerender.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "build:client": "vite build",
+    "check:prerender": "node scripts/checkPrerender.mjs"
   },
   "dependencies": {
     "@fullcalendar/core": "^6.1.20",

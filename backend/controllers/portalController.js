@@ -12,6 +12,7 @@
 const { Appointment, AppointmentRequest, Invoice, Patient, Payment, Treatment, User, Sequelize } = require('../models');
 const { sendError } = require('../services/errors');
 const { todayInClinic } = require('../services/clinicCalendar');
+const { findProceduresByCodes, LABEL_ATTRIBUTES } = require('../services/procedureService');
 const { toSatang, toBaht } = require('../utils/money');
 
 const { Op, fn, col, where: sqlWhere } = Sequelize;
@@ -74,6 +75,14 @@ const toRequest = (request) => ({
     serviceType: request.serviceType,
     status: request.status,
     createdAt: request.created_at ?? request.createdAt ?? null
+});
+
+const toProcedureLabels = (procedure) => ({
+    code: procedure.code,
+    label: procedure.label,
+    labelTh: procedure.labelTh ?? null,
+    patientLabel: procedure.patientLabel ?? null,
+    patientLabelTh: procedure.patientLabelTh ?? null
 });
 
 const toTreatment = (treatment) => ({
@@ -238,9 +247,15 @@ exports.getTreatments = async (req, res) => {
             limit: LIST_LIMIT
         });
 
+        // Names (never prices) of just the procedures in this patient's own records, so the portal
+        // can show plain-language names without any access to the clinic's procedure list.
+        const codes = treatments.flatMap((treatment) => toStringArray(treatment.procedureCodes));
+        const procedures = [...(await findProceduresByCodes(codes, { attributes: LABEL_ATTRIBUTES })).values()]
+            .map(toProcedureLabels);
+
         return res.status(200).json({
             success: true,
-            data: { linked: true, treatments: treatments.map(toTreatment) }
+            data: { linked: true, treatments: treatments.map(toTreatment), procedures }
         });
     } catch (error) {
         return sendError(res, error, 'Failed to load your treatment history', { userId: req.user.userId });

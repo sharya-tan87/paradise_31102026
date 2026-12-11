@@ -6,11 +6,11 @@ import Header from '../components/Header';
 import Footer from '../components/Footer';
 import { clearSession } from '../services/api';
 import useSession from '../utils/useSession';
-import usePageTitle from '../utils/usePageTitle';
+import useRouteMeta from '../utils/useRouteMeta';
 
 const UnauthorizedPage = () => {
     const { t } = useTranslation();
-    usePageTitle(t('unauthorized.title'));
+    useRouteMeta('unauthorized', { pageName: t('unauthorized.title') });
     const navigate = useNavigate();
     const session = useSession();
 
@@ -26,7 +26,7 @@ const UnauthorizedPage = () => {
                 <div className="max-w-md w-full text-center">
                     <ShieldAlert className="w-20 h-20 text-status-danger mx-auto mb-6" aria-hidden="true" />
 
-                    <h1 className="text-3xl font-semibold tracking-tight text-brand-dark mb-4">
+                    <h1 className="text-3xl md:text-4xl font-bold leading-[1.35] text-brand-dark mb-4">
                         {t('unauthorized.title')}
                     </h1>
 
@@ -43,7 +43,7 @@ const UnauthorizedPage = () => {
                         <button
                             type="button"
                             onClick={() => navigate(-1)}
-                            className="bg-white border border-brand text-brand min-h-[44px] px-6 py-2 rounded-lg hover:bg-brand-light transition-colors font-medium"
+                            className="bg-white border border-brand text-brand-dark min-h-[44px] px-6 py-2 rounded-lg hover:bg-brand-light transition-colors font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                         >
                             {t('unauthorized.goBack')}
                         </button>

@@ -1,5 +1,6 @@
 /**
- * Derives the article metadata indexes (no blocks) from the post files:
+ * Derives the article metadata indexes (no blocks) from the post files. An article may set an optional
+ * `seoTitle` (the full <title> of the page; otherwise it is generated from `title` by seo/blogSeo.js):
  * - postIndex.json    from ./posts/*.json    (Thai, every article; the master list)
  * - postIndex.en.json from ./posts-en/*.json (English translations; only the translated
  *   fields, because category, publishedAt and image files are shared with the Thai article)
@@ -28,9 +29,10 @@ const readPosts = (dir) =>
     : []
 
 export const buildIndex = (postsDir = POSTS_DIR) =>
-  readPosts(postsDir).map(({ slug, post: { title, excerpt, metaDescription, category, publishedAt, coverImage } }) => ({
+  readPosts(postsDir).map(({ slug, post: { title, seoTitle, excerpt, metaDescription, category, publishedAt, coverImage } }) => ({
     slug,
     title,
+    seoTitle,
     excerpt,
     metaDescription,
     category,
@@ -39,9 +41,10 @@ export const buildIndex = (postsDir = POSTS_DIR) =>
   }))
 
 export const buildEnIndex = (postsDir = POSTS_EN_DIR) =>
-  readPosts(postsDir).map(({ slug, post: { title, excerpt, metaDescription, coverImage } }) => ({
+  readPosts(postsDir).map(({ slug, post: { title, seoTitle, excerpt, metaDescription, coverImage } }) => ({
     slug,
     title,
+    seoTitle,
     excerpt,
     metaDescription,
     coverImage,

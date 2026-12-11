@@ -2,22 +2,25 @@ const Joi = require('joi');
 const { Treatment, User, Patient, Appointment } = require('../models');
 const logger = require('../utils/logger');
 const { recordAudit, snapshot } = require('../services/auditService');
-const procedureCodes = require('../config/procedureCodes');
 const { dateOnly } = require('../utils/validation');
 const { validateInput, badRequest, conflict, forbidden, notFound, sendError } = require('../services/errors');
 const { assertActiveDentist, USER_PUBLIC_ATTRIBUTES } = require('../services/appointmentService');
 const { todayInClinic } = require('../services/clinicCalendar');
+const { resolveOfferedProcedures } = require('../services/procedureService');
+const { toSatang, toBaht } = require('../utils/money');
 
-const PROCEDURE_CODES = procedureCodes.map((procedure) => procedure.code);
 const STATUSES = ['planned', 'in-progress', 'completed'];
 const MANAGING_ROLES = ['admin', 'manager'];
 
 const fields = {
     appointmentId: Joi.string().guid().allow(null),
     treatmentDate: dateOnly,
-    procedureCodes: Joi.array().items(Joi.string().valid(...PROCEDURE_CODES)).min(1).unique(),
+    // Whether a code exists and is offered is checked against the procedures table (the clinic
+    // maintains it), not here; this only normalises the shape.
+    procedureCodes: Joi.array().items(Joi.string().trim().uppercase().max(20)).min(1).max(30).unique(),
     description: Joi.string().trim().max(2000).allow(null, ''),
-    // Universal tooth numbering, as used by the charting UI
+    // Always Universal numbers (1-32). The clinic's toothNumbering setting only changes how the
+    // screens show and accept them (utils/toothNumbering.js); the API and the database never do.
     toothNumbers: Joi.array().items(Joi.number().integer().min(1).max(32)).unique(),
     performedBy: Joi.string().guid(),
     clinicalNotes: Joi.string().trim().max(5000).allow(null, ''),
@@ -129,12 +132,15 @@ exports.createTreatment = async (req, res) => {
             await assertAppointmentForPatient(value.appointmentId, value.patientHN);
         }
         const performedBy = await resolvePerformedBy(value.performedBy, req.user);
+        const procedures = await resolveOfferedProcedures(value.procedureCodes);
+        // No cost sent: the estimate is the sum of the procedures' current prices.
+        const catalogueCost = toBaht(procedures.reduce((sum, procedure) => sum + toSatang(procedure.price), 0));
 
         const treatment = await Treatment.create({
             ...value,
             appointmentId: value.appointmentId ?? null,
             toothNumbers: value.toothNumbers ?? [],
-            estimatedCost: value.estimatedCost ?? 0,
+            estimatedCost: value.estimatedCost ?? catalogueCost,
             status: value.status ?? 'planned',
             performedBy
         });
@@ -171,6 +177,10 @@ exports.updateTreatment = async (req, res) => {
         }
         if (changes.appointmentId) {
             await assertAppointmentForPatient(changes.appointmentId, treatment.patientHN);
+        }
+        if (changes.procedureCodes) {
+            // Codes already on the record stay valid even if the clinic has deactivated them since.
+            await resolveOfferedProcedures(changes.procedureCodes, { allowedInactive: treatment.procedureCodes || [] });
         }
         if (changes.performedBy) {
             await assertActiveDentist(changes.performedBy, { field: 'performedBy' });

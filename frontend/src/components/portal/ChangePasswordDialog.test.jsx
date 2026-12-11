@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
@@ -120,6 +120,21 @@ describe('Patient portal change password', () => {
 
     expect(await screen.findByText('login page')).toBeInTheDocument()
     expect(api.getStoredUser()).toBeNull()
+  })
+
+  it('cannot be dismissed while the change is being saved, so the sign-out notice is always seen', async () => {
+    let finish
+    api.updateUserProfile.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    renderAction()
+    const dialog = openAndFill(th)
+
+    await waitFor(() => expect(api.updateUserProfile).toHaveBeenCalled())
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    fireEvent.click(within(dialog).getByRole('button', { name: th.modal.close }))
+    expect(screen.getByRole('dialog', { name: th.changePassword.title })).toBeInTheDocument()
+
+    await act(async () => finish({ success: true }))
+    expect(await screen.findByText(th.changePassword.done)).toBeInTheDocument()
   })
 
   it('can be cancelled without calling the API', async () => {

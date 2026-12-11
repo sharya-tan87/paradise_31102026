@@ -9,6 +9,7 @@ import CreateInvoiceModal from '../components/CreateInvoiceModal';
 import ViewInvoiceModal from '../components/ViewInvoiceModal';
 import RecordPaymentModal from '../components/RecordPaymentModal';
 import ViewReceiptModal from '../components/ViewReceiptModal';
+import StatusBadge from '../components/StatusBadge';
 import ErrorNotice from '../components/ui/ErrorNotice';
 import { formatDate } from '../components/clinical/format';
 import { getInvoices, getInvoice } from '../services/api';
@@ -16,13 +17,6 @@ import { formatTHB, getInvoiceAmounts, sumMoney } from '../utils/money';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, ICON_BUTTON, INPUT, LABEL, CARD } from '../components/ui/styles';
 
 const EMPTY_FILTERS = { search: '', status: 'all', startDate: '', endDate: '' };
-
-const STATUS_BADGE_CLASS = {
-    paid: 'border-status-success text-status-success',
-    'partially-paid': 'border-status-warning text-status-warning',
-    unpaid: 'border-status-danger text-status-danger'
-};
-
 
 const BillingPage = () => {
     const { t, i18n } = useTranslation();
@@ -43,6 +37,8 @@ const BillingPage = () => {
     const [selectedInvoice, setSelectedInvoice] = useState(null);
     const [receiptPaymentId, setReceiptPaymentId] = useState(null); // null = latest payment
     const [actionError, setActionError] = useState('');
+    // The row action whose invoice is loading ({ invoiceId, key }); other row actions wait for it.
+    const [pendingAction, setPendingAction] = useState(null);
 
     // Consume the one-shot navigation state so a page refresh does not re-open the create modal.
     useEffect(() => {
@@ -86,8 +82,10 @@ const BillingPage = () => {
         setAppliedFilters({ ...draftFilters });
     };
 
-    const openInvoiceModal = async (invoice, modal) => {
+    const openInvoiceModal = async (invoice, modal, key) => {
+        if (pendingAction) return;
         setActionError('');
+        setPendingAction({ invoiceId: invoice.id, key });
         try {
             const fullInvoice = await getInvoice(invoice.invoiceNumber);
             setSelectedInvoice(fullInvoice);
@@ -95,6 +93,8 @@ const BillingPage = () => {
             setActiveModal(modal);
         } catch (error) {
             setActionError(error.message || t('billingPage.errors.invoiceLoadFailed'));
+        } finally {
+            setPendingAction(null);
         }
     };
 
@@ -118,15 +118,20 @@ const BillingPage = () => {
         setPreSelectedPatient(null);
     };
 
+    // Invoice created -> payment: the payment dialog replaces the create dialog (never stacked).
+    // The new invoice has no payments yet, so it needs no reload before taking one.
+    const takePaymentForNewInvoice = (invoice) => {
+        closeCreateModal();
+        setSelectedInvoice(invoice);
+        setReceiptPaymentId(null);
+        setActiveModal('payment');
+    };
+
     const amountsById = Object.fromEntries(invoices.map(inv => [inv.id, getInvoiceAmounts(inv)]));
     const totalOutstanding = sumMoney(invoices.map(inv => amountsById[inv.id].balance));
     const totalCollected = sumMoney(invoices.map(inv => amountsById[inv.id].amountPaid));
 
-    const renderStatusBadge = (status) => (
-        <span className={`inline-block whitespace-nowrap px-2 py-1 rounded-full border bg-white text-xs font-medium ${STATUS_BADGE_CLASS[status] || 'border-brand-light text-body'}`}>
-            {t(`billingPage.status.${status}`, { defaultValue: status })}
-        </span>
-    );
+    const renderStatusBadge = (status) => <StatusBadge type="invoice" status={status} />;
 
     const renderActions = (invoice, variant) => {
         const { amountPaid, balance } = amountsById[invoice.id];
@@ -136,24 +141,32 @@ const BillingPage = () => {
             balance > 0 && { key: 'pay', icon: <CreditCard size={20} aria-hidden="true" />, label: t('billingPage.actions.pay'), modal: 'payment' }
         ].filter(Boolean);
 
-        return actions.map(({ key, icon, label, modal }) => (
-            variant === 'icon' ? (
+        return actions.map(({ key, icon, label, modal }) => {
+            const isBusy = pendingAction?.invoiceId === invoice.id && pendingAction.key === key;
+            const busyIcon = <Loader2 size={20} className="animate-spin" aria-hidden="true" />;
+            const shared = {
+                type: 'button',
+                onClick: () => openInvoiceModal(invoice, modal, key),
+                disabled: Boolean(pendingAction),
+                'aria-busy': isBusy || undefined
+            };
+            return variant === 'icon' ? (
                 <button
                     key={key}
-                    type="button"
-                    onClick={() => openInvoiceModal(invoice, modal)}
+                    {...shared}
                     className={ICON_BUTTON}
                     aria-label={`${label} ${invoice.invoiceNumber}`}
                     title={label}
                 >
-                    {icon}
+                    {isBusy ? busyIcon : icon}
                 </button>
             ) : (
-                <button key={key} type="button" onClick={() => openInvoiceModal(invoice, modal)} className={`${BUTTON_SECONDARY} text-sm px-3`}>
+                <button key={key} {...shared} className={`${BUTTON_SECONDARY} text-sm px-3`}>
+                    {isBusy && busyIcon}
                     {label}
                 </button>
-            )
-        ));
+            );
+        });
     };
 
     return (
@@ -161,7 +174,7 @@ const BillingPage = () => {
             <div className="flex flex-col h-full">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
                     <div>
-                        <h1 className="text-3xl font-semibold tracking-tight text-brand-dark flex items-center gap-3">
+                        <h1 className="text-2xl sm:text-3xl font-semibold leading-[1.4] text-brand-dark flex items-center gap-3">
                             <DollarSign className="text-brand" aria-hidden="true" />
                             {t('billingPage.title')}
                         </h1>
@@ -252,13 +265,13 @@ const BillingPage = () => {
                 ) : invoices.length === 0 ? (
                     <div className="bg-white rounded-xl border border-dashed border-brand-light p-12 text-center">
                         <FileText className="h-12 w-12 text-brand mx-auto mb-4" aria-hidden="true" />
-                        <h2 className="text-lg font-medium text-brand-dark">{t('billingPage.noInvoices')}</h2>
+                        <h2 className="text-lg font-semibold leading-[1.4] text-brand-dark">{t('billingPage.noInvoices')}</h2>
                         <p className="text-body mt-1">{t('billingPage.noInvoicesDesc')}</p>
                     </div>
                 ) : (
                     <>
                         {/* Desktop table */}
-                        <div className="hidden md:block bg-white rounded-xl shadow-soft border border-brand-light overflow-x-auto">
+                        <div className="hidden lg:block bg-white rounded-xl shadow-soft border border-brand-light overflow-x-auto">
                             <table className="w-full text-left border-collapse">
                                 <thead>
                                     <tr className="bg-brand-light text-brand-dark text-sm">
@@ -300,7 +313,7 @@ const BillingPage = () => {
                         </div>
 
                         {/* Mobile cards */}
-                        <ul className="md:hidden space-y-4">
+                        <ul className="lg:hidden space-y-4">
                             {invoices.map((invoice) => {
                                 const { totalAmount, amountPaid, balance } = amountsById[invoice.id];
                                 return (
@@ -341,6 +354,7 @@ const BillingPage = () => {
                     isOpen={isCreateModalOpen}
                     onClose={closeCreateModal}
                     onSuccess={fetchInvoices}
+                    onTakePayment={takePaymentForNewInvoice}
                     initialPatient={preSelectedPatient}
                 />
                 <ViewInvoiceModal
@@ -348,6 +362,7 @@ const BillingPage = () => {
                     onClose={closeInvoiceModal}
                     invoice={selectedInvoice}
                     onViewReceipt={showReceipt}
+                    onTakePayment={() => setActiveModal('payment')}
                 />
                 <ViewReceiptModal
                     isOpen={activeModal === 'receipt'}

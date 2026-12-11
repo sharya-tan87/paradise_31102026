@@ -1,20 +1,18 @@
 import React from 'react';
-import { Printer, Receipt } from 'lucide-react';
+import { CreditCard, Printer, Receipt } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Modal from './ui/Modal';
 import { formatDate, personName } from './clinical/format';
 import PrintableDocument from './PrintableDocument';
+import StatusBadge from './StatusBadge';
 import { BUTTON_PRIMARY, BUTTON_SECONDARY, ICON_BUTTON } from './ui/styles';
 import businessConfig from '../config/business';
 import { formatTHB, getInvoiceAmounts, toAmount, VAT_PERCENT } from '../utils/money';
 
-const STATUS_TEXT_CLASS = {
-    paid: 'border-status-success text-status-success',
-    'partially-paid': 'border-status-warning text-status-warning',
-    unpaid: 'border-status-danger text-status-danger'
-};
-
-/** `onViewReceipt` adds a receipt button per payment (screen only; the printed copy omits it). */
+/**
+ * `onViewReceipt` adds a receipt button per payment (screen only; the printed copy omits it).
+ * Headings start at h3: on screen the document sits under the dialog's own h2 title.
+ */
 const InvoiceDocument = ({ invoice, onViewReceipt }) => {
     const { t, i18n } = useTranslation();
     const { totalAmount, amountPaid, balance } = getInvoiceAmounts(invoice);
@@ -28,26 +26,26 @@ const InvoiceDocument = ({ invoice, onViewReceipt }) => {
     return (
         <article className="text-body">
             <header className="text-center mb-8">
-                <h1 className="text-3xl font-semibold tracking-tight text-brand-dark">{clinicName}</h1>
+                <h3 className="text-3xl font-semibold tracking-tight text-brand-dark">{clinicName}</h3>
                 <p className="mt-1">{clinicAddress}</p>
                 <p>{t('billingPage.invoice.phone', { phone: businessConfig.clinic.phone })}</p>
             </header>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-8">
                 <section>
-                    <h2 className="text-sm font-medium text-brand mb-2">{t('billingPage.invoice.billTo')}</h2>
+                    <h4 className="text-sm font-medium text-brand mb-2">{t('billingPage.invoice.billTo')}</h4>
                     <p className="font-medium text-brand-dark">{invoice.patient?.firstName} {invoice.patient?.lastName}</p>
                     <p className="text-sm">HN: {invoice.patientHN}</p>
                     {invoice.patient?.phone && <p className="text-sm">{t('billingPage.invoice.phone', { phone: invoice.patient.phone })}</p>}
                 </section>
                 <section className="sm:text-right">
-                    <h2 className="text-sm font-medium text-brand mb-2">{t('billingPage.invoice.heading')}</h2>
+                    <h4 className="text-sm font-medium text-brand mb-2">{t('billingPage.invoice.heading')}</h4>
                     <p className="tabular-nums font-medium text-xl text-brand-dark">{invoice.invoiceNumber}</p>
                     <p className="text-sm">{t('billingPage.invoice.date')}: {formatDate(invoice.invoiceDate, i18n.language)}</p>
                     {invoice.dueDate && <p className="text-sm">{t('billingPage.invoice.dueDate')}: {formatDate(invoice.dueDate, i18n.language)}</p>}
-                    <span className={`inline-block mt-2 px-3 py-1 rounded-full border bg-white text-xs font-medium ${STATUS_TEXT_CLASS[invoice.paymentStatus] || 'border-brand-light'}`}>
-                        {t(`billingPage.status.${invoice.paymentStatus}`, { defaultValue: invoice.paymentStatus })}
-                    </span>
+                    <div className="mt-2">
+                        <StatusBadge type="invoice" status={invoice.paymentStatus} />
+                    </div>
                 </section>
             </div>
 
@@ -103,7 +101,7 @@ const InvoiceDocument = ({ invoice, onViewReceipt }) => {
 
             {payments.length > 0 && (
                 <section className="mt-8" aria-labelledby="invoice-payments-heading">
-                    <h2 id="invoice-payments-heading" className="text-sm font-medium text-brand mb-2">{t('billingPage.invoice.payments')}</h2>
+                    <h4 id="invoice-payments-heading" className="text-sm font-medium text-brand mb-2">{t('billingPage.invoice.payments')}</h4>
                     <table className="w-full text-sm">
                         <thead>
                             <tr className="border-b border-brand-light text-brand-dark">
@@ -148,9 +146,11 @@ const InvoiceDocument = ({ invoice, onViewReceipt }) => {
     );
 };
 
-const ViewInvoiceModal = ({ isOpen, onClose, invoice, onViewReceipt }) => {
+/** `onTakePayment` adds a primary "Take payment now" action while a balance is due. */
+const ViewInvoiceModal = ({ isOpen, onClose, invoice, onViewReceipt, onTakePayment }) => {
     const { t } = useTranslation();
     const open = Boolean(isOpen && invoice);
+    const canTakePayment = Boolean(onTakePayment) && open && getInvoiceAmounts(invoice).balance > 0;
 
     return (
         <Modal
@@ -163,10 +163,16 @@ const ViewInvoiceModal = ({ isOpen, onClose, invoice, onViewReceipt }) => {
                     <button type="button" onClick={onClose} className={BUTTON_SECONDARY}>
                         {t('billingPage.close')}
                     </button>
-                    <button type="button" onClick={() => window.print()} className={BUTTON_PRIMARY}>
+                    <button type="button" onClick={() => window.print()} className={canTakePayment ? BUTTON_SECONDARY : BUTTON_PRIMARY}>
                         <Printer size={18} aria-hidden="true" />
                         {t('billingPage.print')}
                     </button>
+                    {canTakePayment && (
+                        <button type="button" onClick={onTakePayment} className={BUTTON_PRIMARY}>
+                            <CreditCard size={18} aria-hidden="true" />
+                            {t('billingPage.actions.takePayment')}
+                        </button>
+                    )}
                 </>
             )}
         >

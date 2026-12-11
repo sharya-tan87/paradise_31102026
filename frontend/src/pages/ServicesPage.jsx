@@ -9,13 +9,19 @@ import {
     FlaskConical,
     Heart,
     Scissors,
-    Smile,
-    CheckCircle
+    Smile
 } from 'lucide-react';
+import MobileBookingBar from '../components/MobileBookingBar';
+import PageHero from '../components/PageHero';
+import { BUTTON_PRIMARY, BUTTON_SECONDARY } from '../components/ui/styles';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
+import { LocalizedLink as Link } from '../utils/localizedRouting';
 import { getPublicServices } from '../services/api';
-import usePageTitle from '../utils/usePageTitle';
+import useStartedStatic from '../utils/useStaticFirstRender';
+import useRouteMeta from '../utils/useRouteMeta';
+import { getServiceArticleSlug } from '../utils/serviceBlogLinks';
+import { getPostMeta, normalizeLanguage } from '../content/blog';
 
 const CATEGORY_ICONS = {
     general: ShieldCheck,
@@ -46,9 +52,12 @@ const toServiceList = (response) => {
 
 const ServicesPage = () => {
     const { t, i18n } = useTranslation();
-    usePageTitle(t('header.services'));
+    useRouteMeta('services', { pageName: t('header.services') });
     const [apiServices, setApiServices] = useState(null);
-    const [loading, setLoading] = useState(true);
+    // Prerendered HTML (and its hydration) shows the built-in list instead of a skeleton; the clinic's own
+    // list replaces it when the API answers
+    const startedStatic = useStartedStatic();
+    const [loading, setLoading] = useState(!startedStatic);
 
     useEffect(() => {
         let cancelled = false;
@@ -73,85 +82,41 @@ const ServicesPage = () => {
             id: service.id,
             icon: CATEGORY_ICONS[service.category] || ShieldCheck,
             title: (isThai && service.nameTh) || service.name,
-            description: (isThai && service.descriptionTh) || service.description
+            description: (isThai && service.descriptionTh) || service.description,
+            articleSlug: getServiceArticleSlug(service)
         }))
         : FALLBACK_SERVICES.map((service) => ({
             id: service.key,
             icon: service.icon,
             title: t(`services.${service.key}.title`),
-            description: t(`services.${service.key}.desc`)
-        }));
+            description: t(`services.${service.key}.desc`),
+            articleSlug: getServiceArticleSlug({ key: service.key })
+        }))
+        // A link is only offered when the article really exists
+        .map((service) => ({ ...service, articleSlug: getPostMeta(service.articleSlug, normalizeLanguage(i18n.language)) ? service.articleSlug : null }));
 
     return (
-        <div className="min-h-screen bg-white font-prompt flex flex-col overflow-x-hidden">
+        <div className="min-h-screen bg-white font-prompt flex flex-col overflow-x-hidden pb-20 lg:pb-0">
             <Header />
 
             <main className="flex-grow -mt-[88px]">
-                {/* Hero Section - Same Style as HomePage */}
-                <section className="relative min-h-screen flex items-center overflow-hidden pt-24 pb-0" style={{ background: 'linear-gradient(120deg, #ffffff 0%, #ffffff 60%, rgba(206, 224, 243, 0.6) 100%)' }}>
-                    {/* Background Blobs - Enhanced */}
-                    <div className="absolute top-[-10%] right-[-5%] w-[600px] h-[600px] bg-gradient-to-br from-brand-light/30 to-brand-light/20 rounded-full blur-3xl opacity-60 animate-pulse-slow"></div>
-                    <div className="absolute bottom-[-10%] left-[-10%] w-[700px] h-[700px] bg-gradient-to-tr from-brand-light/20 to-brand-light/30 rounded-full blur-3xl opacity-50"></div>
-
-                    <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-16 xl:px-20 w-full relative z-10">
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20 items-center">
-
-                            {/* Mobile Order: Text First, Desktop Order: Mascot First */}
-                            {/* Mascot Image - Shows second on mobile, first on desktop (LEFT) */}
-                            <div className="relative flex justify-center lg:justify-start lg:h-[700px] items-center order-2 lg:order-1">
-                                <img
-                                    src={`${import.meta.env.BASE_URL}img/paradise_service.svg`}
-                                    alt=""
-                                    className="w-full max-w-[435px] lg:max-w-[490px] h-auto drop-shadow-2xl animate-float relative z-10 hover:scale-105 transition-transform duration-500 ease-out"
-                                />
-                            </div>
-
-                            {/* Content - Shows first on mobile, second on desktop (RIGHT) */}
-                            <div className="text-center lg:text-left space-y-8 animate-fade-in-up order-1 lg:order-2">
-                                <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight leading-[1.35] text-brand-dark">
-                                    {t('services.hero.title_part1')} <br />
-                                    {t('services.hero.title_part2')}
-                                </h1>
-
-                                <p className="text-xl text-text-secondary leading-relaxed max-w-2xl mx-auto lg:mx-0">
-                                    {t('services.hero.description')}
-                                </p>
-
-                                <div className="flex flex-col sm:flex-row gap-5 justify-center lg:justify-start pt-4">
-                                    <Link
-                                        to="/booking"
-                                        className="group relative bg-brand text-white px-10 py-4 rounded-full font-semibold text-lg shadow-lg shadow-brand/30 hover:shadow-brand/50 hover:-translate-y-1 transition-all duration-300 overflow-hidden whitespace-nowrap"
-                                    >
-                                        <span className="relative z-10">{t('services.hero.cta_primary')}</span>
-                                        <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300"></div>
-                                    </Link>
-                                    <a
-                                        href="#list"
-                                        className="group bg-white text-brand border-2 border-brand px-10 py-4 rounded-full font-medium text-lg hover:bg-brand-light/10 hover:-translate-y-1 transition-all duration-300 whitespace-nowrap"
-                                    >
-                                        {t('services.hero.cta_secondary')}
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Trust Indicators - Below CTAs, Centered */}
-                        <div className="flex flex-wrap justify-center gap-x-8 gap-y-4 pt-12 pb-8 text-sm font-medium text-text-secondary w-full">
-                            <div className="flex items-center gap-2 p-2 rounded-lg hover:bg-white/50 transition-colors">
-                                <CheckCircle className="h-5 w-5 text-brand" aria-hidden="true" />
-                                <span>{t('services.hero.trust_1')}</span>
-                            </div>
-                            <div className="flex items-center gap-2 p-2 rounded-lg hover:bg-white/50 transition-colors">
-                                <CheckCircle className="h-5 w-5 text-brand" aria-hidden="true" />
-                                <span>{t('services.hero.trust_2')}</span>
-                            </div>
-                            <div className="flex items-center gap-2 p-2 rounded-lg hover:bg-white/50 transition-colors">
-                                <CheckCircle className="h-5 w-5 text-brand" aria-hidden="true" />
-                                <span>{t('services.hero.trust_3')}</span>
-                            </div>
-                        </div>
-                    </div>
-                </section>
+                <PageHero
+                    imageSrc={`${import.meta.env.BASE_URL}img/paradise-service.webp`}
+                    title={<>
+                        {t('services.hero.title_part1')} <br />
+                        {t('services.hero.title_part2')}
+                    </>}
+                    description={t('services.hero.description')}
+                    actions={<>
+                        <Link to="/booking" data-booking-cta className={`${BUTTON_PRIMARY} w-full sm:w-auto px-8 py-3 text-lg`}>
+                            {t('services.hero.cta_primary')}
+                        </Link>
+                        <a href="#list" className={`${BUTTON_SECONDARY} w-full sm:w-auto px-8 py-3 text-lg`}>
+                            {t('services.hero.cta_secondary')}
+                        </a>
+                    </>}
+                    trustItems={[t('services.hero.trust_1'), t('services.hero.trust_2'), t('services.hero.trust_3')]}
+                />
 
                 {/* Services Grid */}
                 <section id="list" className="py-24 md:py-32 lg:py-40 bg-white">
@@ -164,9 +129,11 @@ const ServicesPage = () => {
                                 ))}
                             </div>
                         ) : (
+                            <>
+                            <h2 className="sr-only">{t('services.title')}</h2>
                             <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10 lg:gap-12">
                                 {services.map((service) => (
-                                    <li key={service.id} className="bg-white rounded-xl border border-brand-light shadow-soft p-8 hover:shadow-lg motion-safe:hover:-translate-y-2 transition-all duration-300 flex flex-col items-center">
+                                    <li key={service.id} className="relative bg-white rounded-xl border border-brand-light shadow-soft p-8 hover:border-brand transition-colors flex flex-col items-center focus-within:ring-2 focus-within:ring-brand focus-within:ring-offset-2">
                                         <div className="flex justify-center mb-6">
                                             <div className="h-20 w-20 rounded-full bg-brand-light/50 flex items-center justify-center">
                                                 <service.icon className="h-10 w-10 text-brand" aria-hidden="true" />
@@ -176,19 +143,32 @@ const ServicesPage = () => {
                                             {service.title}
                                         </h3>
                                         {service.description && (
-                                            <p className="text-text-secondary leading-relaxed text-center">
+                                            <p className="text-body leading-relaxed text-center">
                                                 {service.description}
                                             </p>
+                                        )}
+                                        {service.articleSlug && (
+                                            // Stretched link: the whole card is the click target, the visible text is "Learn more"
+                                            <Link
+                                                to={`/blog/${service.articleSlug}`}
+                                                aria-label={`${t('services.learn_more')}: ${service.title}`}
+                                                className="mt-6 inline-flex min-h-[44px] items-center gap-1 font-medium text-brand hover:text-brand-dark focus:outline-none after:absolute after:inset-0 after:content-['']"
+                                            >
+                                                {t('services.learn_more')}
+                                                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                                            </Link>
                                         )}
                                     </li>
                                 ))}
                             </ul>
+                            </>
                         )}
 
                         <div className="text-center mt-16">
                             <Link
                                 to="/booking"
-                                className="inline-block bg-brand text-white px-10 py-4 rounded-full font-semibold text-lg shadow-lg shadow-brand/30 hover:bg-brand-dark transition-colors"
+                                data-booking-cta
+                                className={`${BUTTON_PRIMARY} w-full sm:w-auto px-8 py-3 text-lg`}
                             >
                                 {t('services.hero.cta_primary')}
                             </Link>
@@ -197,6 +177,7 @@ const ServicesPage = () => {
                 </section>
             </main>
 
+            <MobileBookingBar />
             <Footer />
         </div>
     );

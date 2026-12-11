@@ -115,7 +115,8 @@ describe('stored service values', () => {
         initialData={{ id: 'a1', patientHN: 'HN1', patient: { hn: 'HN1', firstName: 'A' }, appointmentDate: '2026-12-20', startTime: '10:00', endTime: '11:00', serviceType: 'Cosmetic Dentistry', status: 'scheduled' }}
       />,
     )
-    const select = screen.getByLabelText(i18n.t('appointmentForm.serviceTypeLabel'))
+    // The label ends with an aria-hidden required marker (" *")
+    const select = screen.getByLabelText(i18n.t('appointmentForm.serviceTypeLabel'), { exact: false })
 
     await waitFor(() => expect(within(select).getByRole('option', { name: 'รักษารากฟัน' })).toBeInTheDocument())
     expect(select).toHaveValue('Cosmetic Dentistry')

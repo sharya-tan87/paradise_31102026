@@ -21,7 +21,7 @@ const Heading = ({ block, index }) => {
         );
     }
     return (
-        <h2 id={id} className="scroll-mt-28 mt-12 mb-4 text-2xl font-semibold leading-snug text-brand-dark">
+        <h2 id={id} className="scroll-mt-28 mt-12 mb-4 text-2xl font-semibold leading-[1.4] text-brand-dark">
             {block.text}
         </h2>
     );

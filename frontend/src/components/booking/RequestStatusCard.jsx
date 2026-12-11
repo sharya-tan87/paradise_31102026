@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { LocalizedLink as Link } from '../../utils/localizedRouting';
 import { useTranslation } from 'react-i18next';
 import { CalendarCheck, CalendarPlus, Phone } from 'lucide-react';
 import StatusBadge from '../StatusBadge';
@@ -34,7 +34,7 @@ const RequestStatusCard = ({ request, serviceLabel }) => {
         <section aria-labelledby="request-status-heading" aria-live="polite" className={`${CARD} p-6 md:p-8`}>
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <h2 id="request-status-heading" className="text-xl font-semibold tracking-tight text-brand-dark">
+                    <h2 id="request-status-heading" className="text-lg font-semibold leading-[1.4] text-brand-dark">
                         {t('bookingStatus.result.title')}
                     </h2>
                     <p className="mt-1 text-sm text-body">
@@ -42,7 +42,8 @@ const RequestStatusCard = ({ request, serviceLabel }) => {
                         <span className="font-semibold text-brand">{request.requestId}</span>
                     </p>
                 </div>
-                <StatusBadge status={status} type="request" />
+                {/* Patient wording: a pending request reads "Awaiting confirmation", as in the portal */}
+                <StatusBadge status={status} type="request" size="md" audience="patient" />
             </div>
 
             <p className="mt-4 text-body">
@@ -55,7 +56,7 @@ const RequestStatusCard = ({ request, serviceLabel }) => {
                     <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                             <h3 className="font-medium text-brand-dark">{t('bookingStatus.result.appointmentTitle')}</h3>
-                            {appointment.status && <StatusBadge status={appointment.status} type="appointment" />}
+                            {appointment.status && <StatusBadge status={appointment.status} type="appointment" size="md" audience="patient" />}
                         </div>
                         <p className="mt-2 text-lg font-semibold text-brand-dark">
                             {formatDate(appointment.appointmentDate, language, LONG_DATE)}

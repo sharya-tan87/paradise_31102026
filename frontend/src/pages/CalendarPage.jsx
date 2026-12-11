@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import timeGridPlugin from '@fullcalendar/timegrid';
@@ -8,23 +9,31 @@ import { Plus, Filter, Calendar as CalendarIcon, Loader2 } from 'lucide-react';
 import DashboardLayout from '../components/DashboardLayout';
 import AppointmentFormModal from '../components/AppointmentFormModal';
 import ErrorNotice from '../components/ui/ErrorNotice';
+import LiveNotice from '../components/LiveNotice';
+import useNotice from '../utils/useNotice';
 import { BUTTON_PRIMARY, INPUT } from '../components/ui/styles';
 import {
     getCalendarAppointments, createAppointment, updateAppointment, deleteAppointment, getDentists
 } from '../services/api';
 import useSession from '../utils/useSession';
 import { clinicNow, toLocalDateString, todayLocal } from '../utils/date';
-import { addMinutesToTime, personName, toTime24h } from '../components/clinical/format';
+import { addMinutesToTime, formatDate, personName, toTime24h } from '../components/clinical/format';
 import {
     CALENDAR_THEME_CLASSES, CLINIC_CLOSE, CLINIC_OPEN, DEFAULT_APPOINTMENT_MINUTES
 } from '../components/clinical/appointments';
-import { appointmentEventClasses } from '../components/clinical/status';
+import { APPOINTMENT_STATUSES, appointmentEventClasses, getStatusDefinition } from '../components/clinical/status';
 import businessConfig from '../config/business';
 import useBookableServices from '../utils/useBookableServices';
 
 const OPEN_DAYS = [0, 1, 2, 3, 4, 5, 6].filter((day) => !businessConfig.businessHours.closedDays.includes(day));
 
 const toLocalTime = (date) => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+
+// Phones get one day at a time; a week of time columns is unreadable below md (768px)
+const WIDE_QUERY = '(min-width: 768px)';
+const isWideScreen = () => (typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(WIDE_QUERY).matches
+    : true);
 
 // FullCalendar's range end is exclusive; the API expects an inclusive end date
 const toInclusiveRange = ({ start, end }) => {
@@ -37,6 +46,15 @@ const CalendarPage = () => {
     const { t, i18n } = useTranslation();
     const { labelFor: serviceLabel } = useBookableServices();
     const user = useSession();
+    const location = useLocation();
+    const navigate = useNavigate();
+    const { notice, show: showNotice, clear: clearNotice } = useNotice();
+    const [initialView] = useState(() => (isWideScreen() ? 'timeGridWeek' : 'timeGridDay'));
+
+    const statusLabel = useCallback((status) => {
+        const key = getStatusDefinition('appointment', status).labelKey;
+        return key ? t(key) : status;
+    }, [t]);
 
     const [appointments, setAppointments] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -87,8 +105,10 @@ const CalendarPage = () => {
     }, [loadAppointments]);
 
     const events = useMemo(() => appointments.map((appointment) => {
+        // The status is part of the text: colour alone does not convey it
         const parts = [
             personName(appointment.patient) || t('calendarPage.unknownPatient'),
+            statusLabel(appointment.status),
             serviceLabel(appointment.serviceType),
             personName(appointment.dentist) && `(${personName(appointment.dentist)})`,
         ].filter(Boolean);
@@ -100,7 +120,7 @@ const CalendarPage = () => {
             classNames: appointmentEventClasses(appointment.status),
             extendedProps: { appointment },
         };
-    }), [appointments, t, serviceLabel]);
+    }), [appointments, t, serviceLabel, statusLabel]);
 
     // Default 08:00-21:00 view, widened so an appointment outside it is never hidden.
     const slotRange = useMemo(() => {
@@ -126,29 +146,41 @@ const CalendarPage = () => {
     const isOtherDentistsAppointment = (appointment) =>
         user?.role === 'dentist' && appointment.dentistId && appointment.dentistId !== user.id;
 
-    const openCreate = (date, startTime) => {
+    const openCreate = useCallback((date, startTime, patient = null) => {
         setActionError(null);
         setModalData({
             appointmentDate: date,
             startTime,
             endTime: addMinutesToTime(startTime, DEFAULT_APPOINTMENT_MINUTES),
             status: 'scheduled',
+            ...(patient ? { patient, patientHN: patient.hn } : {}),
         });
         setIsEditMode(false);
         setIsModalOpen(true);
-    };
+    }, []);
 
     const handleDateClick = (arg) => {
         const startTime = arg.allDay ? CLINIC_OPEN : toLocalTime(arg.date);
         openCreate(toLocalDateString(arg.date), startTime);
     };
 
-    const handleNewAppointment = () => {
+    const handleNewAppointment = useCallback((patient = null) => {
         const now = clinicNow();
         const nextHour = `${String(Math.min(now.getHours() + 1, 23)).padStart(2, '0')}:00`;
         const startTime = nextHour < CLINIC_OPEN || nextHour >= CLINIC_CLOSE ? CLINIC_OPEN : nextHour;
-        openCreate(todayLocal(), startTime);
-    };
+        openCreate(todayLocal(), startTime, patient);
+    }, [openCreate]);
+
+    // "New appointment" / "Book appointment" from the dashboard or a patient: { openCreate, patient? }.
+    // The state is consumed so a reload or Back does not reopen the form.
+    useEffect(() => {
+        const { openCreate: requested, patient } = location.state || {};
+        if (!requested) return;
+        handleNewAppointment(patient?.hn ? patient : null);
+        navigate(location.pathname, { replace: true, state: null });
+    }, [location.state, location.pathname, navigate, handleNewAppointment]);
+
+    const appointmentName = (appointment) => personName(appointment?.patient) || appointment?.patientHN || t('calendarPage.unknownPatient');
 
     const handleEventClick = (info) => {
         const { appointment } = info.event.extendedProps;
@@ -164,11 +196,18 @@ const CalendarPage = () => {
 
     const closeModal = () => setIsModalOpen(false);
 
-    const handleFormSubmit = async (payload) => {
+    const handleFormSubmit = async (payload, patient) => {
         if (isEditMode) {
-            await updateAppointment(modalData.id, payload);
+            const response = await updateAppointment(modalData.id, payload);
+            showNotice(t('clinicalFlow.appointment.updated', { name: appointmentName(response?.data || modalData) }));
         } else {
-            await createAppointment(payload);
+            const response = await createAppointment(payload);
+            const created = response?.data || payload;
+            showNotice(t('clinicalFlow.appointment.created', {
+                name: personName(created.patient) || personName(patient) || payload.patientHN,
+                date: formatDate(payload.appointmentDate, i18n.language),
+                time: payload.startTime,
+            }));
         }
         setIsModalOpen(false);
         loadAppointments();
@@ -177,11 +216,12 @@ const CalendarPage = () => {
     const handleDelete = async () => {
         await deleteAppointment(modalData.id);
         setIsModalOpen(false);
+        showNotice(t('clinicalFlow.appointment.deleted'));
         loadAppointments();
     };
 
-    // Drag (move) and resize send only the changed schedule fields
-    const handleEventChange = async ({ event, revert }) => {
+    // Drag (move) and resize send only the changed schedule fields; the notice offers Undo
+    const handleEventChange = async ({ event, oldEvent, revert }) => {
         const { appointment } = event.extendedProps;
         if (isOtherDentistsAppointment(appointment)) {
             setActionError({ message: t('calendarPage.errors.cannotManageOtherDentist') });
@@ -191,13 +231,36 @@ const CalendarPage = () => {
         const startTime = toLocalTime(event.start);
         const endTime = event.end ? toLocalTime(event.end) : addMinutesToTime(startTime, DEFAULT_APPOINTMENT_MINUTES);
         setActionError(null);
+        clearNotice();
+        const appointmentDate = toLocalDateString(event.start);
+        const previous = {
+            appointmentDate: toLocalDateString(oldEvent.start),
+            startTime: toLocalTime(oldEvent.start),
+            endTime: oldEvent.end ? toLocalTime(oldEvent.end) : addMinutesToTime(toLocalTime(oldEvent.start), DEFAULT_APPOINTMENT_MINUTES),
+        };
         try {
-            await updateAppointment(appointment.id, {
-                appointmentDate: toLocalDateString(event.start),
-                startTime,
-                endTime,
-            });
+            await updateAppointment(appointment.id, { appointmentDate, startTime, endTime });
             loadAppointments();
+            showNotice({
+                message: t('clinicalFlow.appointment.moved', {
+                    name: appointmentName(appointment),
+                    date: formatDate(appointmentDate, i18n.language),
+                    time: startTime,
+                }),
+                actions: [{
+                    label: t('clinicalFlow.appointment.undo'),
+                    onClick: async () => {
+                        clearNotice();
+                        try {
+                            await updateAppointment(appointment.id, previous);
+                            showNotice(t('clinicalFlow.appointment.undone'));
+                        } catch (error) {
+                            setActionError(error);
+                        }
+                        loadAppointments();
+                    },
+                }],
+            }, 15000);
         } catch (error) {
             revert();
             setActionError(error);
@@ -208,7 +271,7 @@ const CalendarPage = () => {
         <DashboardLayout title={t('calendarPage.title')}>
             <div className="mb-6 flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
                 <div>
-                    <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-brand-dark sm:text-3xl">
+                    <h1 className="flex items-center gap-3 text-2xl font-semibold leading-[1.4] text-brand-dark sm:text-3xl">
                         <span className="rounded-lg bg-brand-light p-2 text-brand" aria-hidden="true">
                             <CalendarIcon size={24} />
                         </span>
@@ -233,7 +296,7 @@ const CalendarPage = () => {
                             ))}
                         </select>
                     </div>
-                    <button type="button" onClick={handleNewAppointment} className={BUTTON_PRIMARY}>
+                    <button type="button" onClick={() => handleNewAppointment()} className={BUTTON_PRIMARY}>
                         <Plus size={20} aria-hidden="true" />
                         {t('calendarPage.newAppointment')}
                     </button>
@@ -243,6 +306,22 @@ const CalendarPage = () => {
             <ErrorNotice error={loadError} title={t('calendarPage.errors.loadFailed')} onRetry={loadAppointments} />
             <ErrorNotice error={dentistsError} title={t('calendarPage.errors.dentistsFailed')} onRetry={loadDentists} />
             <ErrorNotice error={actionError} onDismiss={() => setActionError(null)} />
+            <LiveNotice notice={notice} onDismiss={clearNotice} />
+
+            <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-body">
+                <span id="calendar-legend-label" className="font-medium text-brand-dark">{t('clinicalFlow.appointment.legend')}:</span>
+                <ul className="flex flex-wrap gap-x-4 gap-y-2" aria-labelledby="calendar-legend-label">
+                    {APPOINTMENT_STATUSES.map((status) => (
+                        <li key={status} className="flex items-center gap-2">
+                            <span
+                                className={`h-3.5 w-3.5 rounded-full border-2 border-[var(--fc-event-border-color)] bg-[var(--fc-event-bg-color)] ${appointmentEventClasses(status).join(' ')}`}
+                                aria-hidden="true"
+                            />
+                            {statusLabel(status)}
+                        </li>
+                    ))}
+                </ul>
+            </div>
 
             <div className={`relative min-h-[600px] rounded-xl border border-brand-light bg-white p-3 shadow-soft sm:p-6 ${CALENDAR_THEME_CLASSES} [&_.fc-non-business]:!bg-brand-light/40`}>
                 {loading && (
@@ -254,11 +333,11 @@ const CalendarPage = () => {
 
                 <FullCalendar
                     plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
-                    initialView="timeGridWeek"
+                    initialView={initialView}
                     headerToolbar={{
                         left: 'prev,next today',
                         center: 'title',
-                        right: 'dayGridMonth,timeGridWeek,timeGridDay',
+                        right: initialView === 'timeGridDay' ? 'timeGridDay,dayGridMonth' : 'dayGridMonth,timeGridWeek,timeGridDay',
                     }}
                     buttonText={{
                         today: t('calendarPage.buttons.today'),
@@ -276,6 +355,7 @@ const CalendarPage = () => {
                     dateClick={handleDateClick}
                     eventClick={handleEventClick}
                     events={events}
+                    eventDidMount={(info) => info.el.setAttribute('aria-label', info.event.title)}
                     nowIndicator
                     now={clinicNow}
                     editable

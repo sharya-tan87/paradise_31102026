@@ -38,7 +38,7 @@ describe('Saving your own profile', () => {
     const edit = screen.getByRole('button', { name: i18n.t('staffDashboard.editProfile') })
     edit.focus()
     fireEvent.click(edit)
-    fireEvent.change(await screen.findByLabelText(p('username')), { target: { value: 'frontdesk2' } })
+    fireEvent.change(await screen.findByLabelText(p('username'), { exact: false }), { target: { value: 'frontdesk2' } })
     fireEvent.click(screen.getByRole('button', { name: p('save') }))
 
     expect(await screen.findByText('บันทึกโปรไฟล์เรียบร้อยแล้ว')).toBeInTheDocument()
