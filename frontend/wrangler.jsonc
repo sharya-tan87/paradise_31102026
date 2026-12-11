@@ -1,0 +1,12 @@
+// Cloudflare Workers static hosting for the frontend. Build first, then `npx wrangler deploy`:
+//   VITE_BASE_PATH=/ VITE_API_BASE_URL=<public API URL>/api npm run build
+{
+  "name": "paradise-dental",
+  "compatibility_date": "2026-12-08",
+  "main": "deploy/cloudflare-worker.js",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page"
+  }
+}
